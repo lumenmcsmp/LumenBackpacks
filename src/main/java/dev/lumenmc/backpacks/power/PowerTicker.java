@@ -51,6 +51,7 @@ public final class PowerTicker {
         ItemStack bag = WornBackpack.get(p);
         ItemStack item = bag.isEmpty() || !BackpackData.isBackpack(bag) ? ItemStack.EMPTY : BackpackData.powerItem(bag);
         BackpackPower power = p.isAlive() ? PowerRegistry.forItem(item) : null;
+        if (power != null && !PowerRegistry.isEnabled(power)) power = null; // switched off in the server config
         Identifier running = ACTIVE.get(p.getUUID());
         if (running != null && (power == null || !power.id().equals(running))) {
             BackpackPower old = PowerRegistry.get(running);

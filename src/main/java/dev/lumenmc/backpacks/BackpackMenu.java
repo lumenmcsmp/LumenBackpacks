@@ -1,12 +1,16 @@
 package dev.lumenmc.backpacks;
 
+import dev.lumenmc.backpacks.power.BackpackPower;
 import dev.lumenmc.backpacks.power.PowerRegistry;
+import dev.lumenmc.backpacks.power.PowerState;
+import dev.lumenmc.backpacks.power.Powers;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
@@ -25,6 +29,8 @@ public class BackpackMenu extends AbstractContainerMenu {
     private final int storage;
     private final int extras;
     private final int playerStart;
+    private final DataSlot powerOn;
+    private int powerSlotIndex = -1;
 
     /** Client side: a plain container the server fills in. */
     public BackpackMenu(int id, Inventory inventory, OpenData data) {
@@ -48,8 +54,20 @@ public class BackpackMenu extends AbstractContainerMenu {
         }
         int extra = 0;
         if (data.toolSlot()) { addSlot(new BackpackSlot(container, BackpackLayout.TOOL_SLOT, 134, HEADER - 1)); extra++; }
-        if (data.powerSlot()) { addSlot(new BackpackSlot(container, BackpackLayout.POWER_SLOT, 152, HEADER - 1)); extra++; }
+        if (data.powerSlot()) { powerSlotIndex = slots.size(); addSlot(new BackpackSlot(container, BackpackLayout.POWER_SLOT, 152, HEADER - 1)); extra++; }
         this.extras = extra;
+        // the window's on/off button shows the player's switch for the power in the slot; the server computes it, vanilla syncs it
+        this.powerOn = container instanceof StackContainer sc ? new DataSlot() {
+            @Override
+            public int get() {
+                BackpackPower power = PowerRegistry.forItem(BackpackData.powerItem(sc.owner()));
+                return power == null || new PowerState(sc.owner(), power.id()).getBoolean(Powers.ENABLED, true) ? 1 : 0;
+            }
+
+            @Override
+            public void set(int value) {}
+        } : DataSlot.standalone();
+        addDataSlot(powerOn);
         this.playerStart = slots.size();
         int top = HEADER + 18 + data.rows() * 18 + 13;
         for (int row = 0; row < 3; row++) for (int col = 0; col < 9; col++) {
@@ -59,6 +77,16 @@ public class BackpackMenu extends AbstractContainerMenu {
         for (int col = 0; col < 9; col++) {
             addSlot(new PlayerSlot(inventory, col, 8 + col * 18, top + 58, col == data.lockedSlot()));
         }
+    }
+
+    /** The item in the power slot (empty when there is none or the slot is hidden). */
+    public ItemStack powerItem() {
+        return powerSlotIndex < 0 ? ItemStack.EMPTY : slots.get(powerSlotIndex).getItem();
+    }
+
+    /** The player's on/off switch for the power in the slot (true when none). */
+    public boolean powerOn() {
+        return powerOn.get() != 0;
     }
 
     public OpenData data() {

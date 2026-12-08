@@ -29,7 +29,9 @@
     "fabric-api": "*"
   },
   "recommends": {
-    "lumenui": ">=0.3.0"
+    "lumenui": ">=0.3.0",
+    "lumenenderchest": "*",
+    "lumentotemrefill": "*"
   },
   "mixins": [
     "lumenbackpacks.mixins.json"

@@ -3,7 +3,13 @@ package dev.lumenmc.backpacks.client;
 import dev.lumenmc.backpacks.BackpackLayout;
 import dev.lumenmc.backpacks.BackpackMenu;
 import dev.lumenmc.backpacks.net.AppearanceRequest;
+import dev.lumenmc.backpacks.BackpackAccess;
+import dev.lumenmc.backpacks.net.PowerRequest;
 import dev.lumenmc.backpacks.net.WearRequest;
+import dev.lumenmc.backpacks.power.BackpackPower;
+import dev.lumenmc.backpacks.power.EnderChestPower;
+import dev.lumenmc.backpacks.power.PowerRegistry;
+import net.minecraft.client.gui.components.Tooltip;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -26,6 +32,8 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
     /** What the backpack looks like now (the open data plus any change made from this screen). */
     private Identifier skin;
     private String customName;
+    private Button powerToggle;
+    private Button enderButton;
 
     public BackpackScreen(BackpackMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, 176, menu.imageHeight());
@@ -59,12 +67,51 @@ public class BackpackScreen extends AbstractContainerScreen<BackpackMenu> {
         addRenderableWidget(Button.builder(wear, b -> ClientPlayNetworking.send(WearRequest.INSTANCE))
                 .bounds(bx, topPos + 22, 70, 20).tooltip(net.minecraft.client.gui.components.Tooltip.create(
                         Component.translatable(menu.data().worn() ? "lumenbackpacks.button.take_off.tip" : "lumenbackpacks.button.wear.tip"))).build());
+        powerToggle = Button.builder(Component.translatable("lumenbackpacks.button.power_on"), b -> ClientPlayNetworking.send(new PowerRequest(BackpackAccess.POWER_TOGGLE)))
+                .bounds(bx, topPos + 66, 70, 20).tooltip(Tooltip.create(Component.translatable("lumenbackpacks.button.power.tip"))).build();
+        enderButton = Button.builder(Component.translatable("lumenbackpacks.button.ender"), b -> ClientPlayNetworking.send(new PowerRequest(BackpackAccess.POWER_ENDER)))
+                .bounds(bx, topPos + 88, 70, 20).tooltip(Tooltip.create(Component.translatable("lumenbackpacks.button.ender.tip"))).build();
+        placePowerButton(powerToggle, new AbstractWidgetPos("lumenbackpacks:power", "lumenbackpacks.button.power_name", 66));
+        placePowerButton(enderButton, new AbstractWidgetPos("lumenbackpacks:ender", "lumenbackpacks.button.ender", 88));
+        containerTick();
+    }
+
+    /** The power in the power slot, or null. Same registry as the server: the item decides. */
+    private BackpackPower power() {
+        return PowerRegistry.forItem(menu.powerItem());
+    }
+
+    private void placePowerButton(Button b, AbstractWidgetPos pos) {
+        // plain buttons in the right column; with LumenUI they can be moved or hidden like the inventory button
+        if (UiBridge.hasLumenUi()) UiBridge.addScreenButton(this, pos.id, pos.nameKey, b, () -> new int[]{leftPos + imageWidth + 4, topPos + pos.dy});
+        else {
+            b.setX(leftPos + imageWidth + 4);
+            b.setY(topPos + pos.dy);
+            addRenderableWidget(b);
+        }
+    }
+
+    private record AbstractWidgetPos(String id, String nameKey, int dy) {}
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        BackpackPower power = power();
+        boolean has = power != null;
+        powerToggle.visible = has;
+        powerToggle.setMessage(Component.translatable(menu.powerOn() ? "lumenbackpacks.button.power_on" : "lumenbackpacks.button.power_off"));
+        enderButton.visible = has && power.id().equals(EnderChestPower.ID) && menu.data().worn();
     }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
         super.extractBackground(g, mouseX, mouseY, a);
         int x = leftPos, y = topPos;
+        BackpackPower power = power();
+        if (power != null) {
+            g.text(this.font, Component.translatable("lumenbackpacks.power.active"), x + imageWidth + 6, y + 46, 0xFFAAAAAA, true);
+            g.text(this.font, menu.powerItem().getHoverName(), x + imageWidth + 6, y + 56, menu.powerOn() ? 0xFF55FFFF : 0xFF888888, true);
+        }
         g.fill(x, y, x + imageWidth, y + imageHeight, 0xFF000000);
         g.fill(x + 1, y + 1, x + imageWidth - 1, y + imageHeight - 1, LIGHT);
         g.fill(x + 2, y + 2, x + imageWidth - 1, y + imageHeight - 1, DARK);

@@ -2,6 +2,9 @@
   "required": true,
   "package": "dev.lumenmc.backpacks.mixin",
   "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ItemEntityAccessor"
+  ],
   "client": [
     "AbstractContainerScreenAccessor",
     "AvatarRendererMixin"

@@ -18,12 +18,16 @@ public final class PowerRegistry {
 
     public static void init() {
         register(new ExamplePower());
+        register(new MagnetPower());
+        register(new AutofeedPower());
+        register(new EnderChestPower());
+        register(new TotemPower());
     }
 
     /** Adds a power. Its default options are added to the config file. Registering an id twice replaces the first. */
     public static synchronized void register(BackpackPower power) {
         if (POWERS.put(power.id(), power) != null) LumenBackpacks.LOGGER.warn("Backpack power {} registered twice, using the last", power.id());
-        Config.INSTANCE.powerConfig(power.id().toString(), power.defaultConfig());
+        Config.INSTANCE.powerConfig(power.id().toString(), defaultsOf(power));
     }
 
     public static synchronized BackpackPower get(Identifier id) {
@@ -45,8 +49,21 @@ public final class PowerRegistry {
         return forItem(item) != null;
     }
 
+    /** The power's defaults with the common {@code enabled} switch first (the power may define its own). */
+    static JsonObject defaultsOf(BackpackPower power) {
+        JsonObject out = new JsonObject();
+        out.addProperty("enabled", true);
+        power.defaultConfig().entrySet().forEach(e -> out.add(e.getKey(), e.getValue().deepCopy()));
+        return out;
+    }
+
+    /** Whether the server config lets the power run at all ({@code powers.<id>.enabled}). */
+    public static boolean isEnabled(BackpackPower power) {
+        return Opts.bool(configOf(power), "enabled", true);
+    }
+
     /** The power's options as configured (defaults filled in). */
     public static JsonObject configOf(BackpackPower power) {
-        return Config.INSTANCE.powerConfig(power.id().toString(), power.defaultConfig());
+        return Config.INSTANCE.powerConfig(power.id().toString(), defaultsOf(power));
     }
 }

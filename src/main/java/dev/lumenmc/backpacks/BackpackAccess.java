@@ -1,5 +1,10 @@
 package dev.lumenmc.backpacks;
 
+import dev.lumenmc.backpacks.power.BackpackPower;
+import dev.lumenmc.backpacks.power.EnderChestPower;
+import dev.lumenmc.backpacks.power.PowerRegistry;
+import dev.lumenmc.backpacks.power.PowerState;
+import dev.lumenmc.backpacks.power.Powers;
 import dev.lumenmc.backpacks.skin.Skins;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.minecraft.network.chat.Component;
@@ -154,6 +159,28 @@ public final class BackpackAccess {
         else stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal(n));
         if (menu.ref() instanceof BackpackRef.Worn) WornBackpack.set(player, stack); // re-sync the look to the others
         player.getInventory().setChanged();
+        return true;
+    }
+
+    // ---- powers ----
+
+    public static final int POWER_TOGGLE = 0;
+    public static final int POWER_ENDER = 1;
+
+    /** A button of the open backpack window: switch its power on/off, or open the ender chest (worn backpack with that power only). */
+    public static boolean powerAction(ServerPlayer player, int action) {
+        if (action == POWER_ENDER) return EnderChestPower.openFromButton(player);
+        if (action != POWER_TOGGLE) return false;
+        BackpackMenu menu = openMenu(player);
+        if (menu == null) return false;
+        ItemStack stack = menu.serverContainer().owner();
+        BackpackPower power = PowerRegistry.forItem(BackpackData.powerItem(stack));
+        if (power == null) return false;
+        PowerState st = new PowerState(stack, power.id());
+        boolean on = !st.getBoolean(Powers.ENABLED, true);
+        if (on) st.remove(Powers.ENABLED);
+        else st.setBoolean(Powers.ENABLED, false);
+        msg(player, on ? "lumenbackpacks.msg.power_on" : "lumenbackpacks.msg.power_off", BackpackData.powerItem(stack).getHoverName().getString());
         return true;
     }
 

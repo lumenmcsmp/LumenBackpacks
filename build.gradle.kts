@@ -14,6 +14,11 @@ dependencies {
     // LumenUI: optional client-side GUI library (screen buttons, skin screen). Release jar in libs/, not committed.
     compileOnly(files("libs/lumenui-${property("deps.lumenui")}+${property("deps.minecraft")}.jar"))
     localRuntime(files("libs/lumenui-${property("deps.lumenui")}+${property("deps.minecraft")}.jar"))
+    // Optional integrations (isolated classes, guarded by FabricLoader.isModLoaded). Release jars in libs/, not committed.
+    compileOnly(files("libs/lumenenderchest-${property("deps.lumenenderchest")}+${property("deps.minecraft")}.jar"))
+    localRuntime(files("libs/lumenenderchest-${property("deps.lumenenderchest")}+${property("deps.minecraft")}.jar"))
+    compileOnly(files("libs/lumentotemrefill-${property("deps.lumentotemrefill")}+${property("deps.minecraft")}.jar"))
+    localRuntime(files("libs/lumentotemrefill-${property("deps.lumentotemrefill")}+${property("deps.minecraft")}.jar"))
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -66,7 +71,7 @@ tasks.register("prepareServerTest") {
         File(d, "server.properties").writeText(
             "online-mode=false\nlevel-type=minecraft\\:flat\nspawn-protection=0\nview-distance=4\n" +
             "simulation-distance=4\nspawn-monsters=false\nspawn-animals=false\ngenerate-structures=false\n" +
-            "level-name=world\nmax-tick-time=-1\n")
+            "level-name=world\nmax-tick-time=-1\nserver-port=25677\n")
         File(d, "world").deleteRecursively()
         File(d, "config").deleteRecursively()
     }

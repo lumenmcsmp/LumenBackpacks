@@ -10,6 +10,13 @@ import net.minecraft.world.item.ItemStack;
 public record PowerContext(ServerPlayer player, ItemStack backpack, ItemStack powerItem, PowerState state, JsonObject config) {
     /** The backpack's storage, as a safe view (for powers that read or move the backpack's items). */
     public ItemContainerView contents() {
+        // go through the API's player view so an open backpack window and the power never overwrite each other
+        for (ItemContainerView v : ItemContainers.backpacksOf(player)) if (v.owner() == backpack) return v;
         return ItemContainers.viewOf(backpack).orElseThrow();
+    }
+
+    /** The player's own on/off switch for this power (the toggle in the backpack window). */
+    public boolean enabled() {
+        return state.getBoolean(Powers.ENABLED, true);
     }
 }
