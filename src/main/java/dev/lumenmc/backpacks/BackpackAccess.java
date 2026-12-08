@@ -55,6 +55,13 @@ public final class BackpackAccess {
         return -1;
     }
 
+    /** The inventory slot holding exactly this stack instance, or -1. */
+    private static int slotOf(ServerPlayer player, ItemStack stack) {
+        Inventory inv = player.getInventory();
+        for (int i = 0; i <= Inventory.SLOT_OFFHAND; i++) if (inv.getItem(i) == stack) return i;
+        return -1;
+    }
+
     private static boolean open(ServerPlayer player, BackpackRef ref) {
         if (!player.isAlive() || player.isSpectator()) return false;
         ItemStack stack = ref.get(player);
@@ -114,9 +121,11 @@ public final class BackpackAccess {
             msg(player, "lumenbackpacks.msg.no_space");
             return false;
         }
-        player.closeContainer();
+        player.closeContainer(); // returns the cursor item to the inventory: it may take the slot found above, so look again
         WornBackpack.take(player);
-        inv.setItem(free, stack);
+        int slot = inv.getFreeSlot();
+        if (slot >= 0 && slot < Inventory.INVENTORY_SIZE) inv.setItem(slot, stack);
+        else if (!inv.add(stack)) player.level().addFreshEntity(player.createItemStackToDrop(stack, false, false)); // never overwrite what is in a slot, never lose the backpack
         msg(player, "lumenbackpacks.msg.taken_off");
         return true;
     }
@@ -138,8 +147,9 @@ public final class BackpackAccess {
         }
         boolean ok;
         if (menu.ref() instanceof BackpackRef.Worn) {
+            ItemStack taken = WornBackpack.get(player);
             ok = unequip(player);
-            if (ok) openFromInventory(player, firstCarried(player));
+            if (ok) openFromInventory(player, slotOf(player, taken)); // this very backpack, not just the first one carried
             else openWorn(player);
         } else {
             int slot = ((BackpackRef.InSlot) menu.ref()).slot();

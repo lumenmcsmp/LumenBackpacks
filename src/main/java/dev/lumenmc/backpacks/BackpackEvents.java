@@ -10,7 +10,11 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.dispenser.DispenseItemBehavior;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.gamerules.GameRules;
 
 /** Death and respawn: a worn backpack behaves like the inventory (drops unless keepInventory) and never vanishes. */
@@ -45,7 +49,18 @@ public final class BackpackEvents {
                     return slot >= 0 && BackpackAccess.equip(p, slot) ? 1 : 0;
                 }))
                 .then(Commands.literal("takeoff").executes(ctx -> BackpackAccess.unequip(ctx.getSource().getPlayerOrException()) ? 1 : 0))));
+        guardDispenser();
         ServerLifecycleEvents.SERVER_STARTED.register(server -> Config.save()); // powers added their default options by now
+    }
+
+    /**
+     * A dispenser holding a chest equips it on a tamed chestless donkey/mule/llama in front of it and consumes it: a backpack would be
+     * eaten with its contents. For a backpack the dispenser just drops it like any item; any other chest keeps the vanilla behavior.
+     */
+    static void guardDispenser() {
+        DispenseItemBehavior vanilla = DispenserBlock.DISPENSER_REGISTRY.get(Items.CHEST);
+        DispenserBlock.registerBehavior(Items.CHEST, (source, stack) ->
+                BackpackData.isBackpack(stack) || vanilla == null ? new DefaultDispenseItemBehavior().dispense(source, stack) : vanilla.dispense(source, stack));
     }
 
     /** Drops the worn backpack, contents and all, as an ordinary (fire proof) item unless the keepInventory rule is on. */

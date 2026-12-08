@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -47,7 +48,7 @@ public final class MigrationClaim {
         void give(ServerPlayer player, List<ItemStack> backpacks, List<ItemStack> loose);
     }
 
-    public enum Result { NO_FILE, DELIVERED, ALREADY_CLAIMED, INVALID, FAILED }
+    public enum Result { NO_FILE, DELIVERED, ALREADY_CLAIMED, INVALID, FAILED, DEFERRED }
 
     /** Items that were skipped (invalid) are reported here and in the log. */
     public record Outcome(Result result, int backpacks, int items, int skipped) {}
@@ -55,13 +56,17 @@ public final class MigrationClaim {
     private MigrationClaim() {}
 
     public static void init() {
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            try {
-                claim(handler.getPlayer());
-            } catch (Throwable t) {
-                LumenBackpacks.LOGGER.error("Migration claim crashed for {}", handler.getPlayer().getGameProfile().name(), t);
-            }
-        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> tryClaim(handler.getPlayer()));
+        // a player who joined on the death screen is served once they respawn
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> tryClaim(newPlayer));
+    }
+
+    private static void tryClaim(ServerPlayer player) {
+        try {
+            claim(player);
+        } catch (Throwable t) {
+            LumenBackpacks.LOGGER.error("Migration claim crashed for {}", player.getGameProfile().name(), t);
+        }
     }
 
     public static Path fileFor(ServerPlayer player) {
@@ -76,6 +81,8 @@ public final class MigrationClaim {
     public static Outcome claim(ServerPlayer player, Path file, Delivery delivery) {
         String who = player.getGameProfile().name() + " (" + player.getUUID() + ")";
         if (!Files.isRegularFile(file)) return new Outcome(Result.NO_FILE, 0, 0, 0);
+        // a dead player's inventory is thrown away by the respawn: giving anything now would lose it
+        if (!player.isAlive()) return new Outcome(Result.DEFERRED, 0, 0, 0);
         CompoundTag root;
         try {
             if (Files.size(file) > MAX_FILE_BYTES) throw new IOException("file is larger than " + MAX_FILE_BYTES + " bytes");
@@ -212,6 +219,7 @@ public final class MigrationClaim {
             if (!player.getInventory().add(s) && !s.isEmpty()) {
                 var e = new net.minecraft.world.entity.item.ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), s);
                 e.setPickUpDelay(0);
+                e.setUnlimitedLifetime(); // a big claim must not despawn after 5 minutes if the player logs off
                 if (!player.level().addFreshEntity(e)) LumenBackpacks.LOGGER.error("Could not drop a claimed stack at {}'s feet: {}", player.getGameProfile().name(), s);
                 dropped = true;
             }

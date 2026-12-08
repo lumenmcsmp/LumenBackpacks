@@ -17,7 +17,7 @@ public record SkinsPayload(Map<Identifier, Skin> skins) implements CustomPacketP
         p.skins.forEach((id, s) -> {
             buf.writeUtf(id.toString());
             buf.writeUtf(s.texture().map(Identifier::toString).orElse(""));
-            buf.writeUtf(s.name().orElse(""), 256);
+            buf.writeUtf(clip(s.name().orElse(""), 256), 256); // a data pack name longer than the limit must not break every join
             buf.writeInt(s.color());
             buf.writeInt(s.order());
         });
@@ -34,6 +34,10 @@ public record SkinsPayload(Map<Identifier, Skin> skins) implements CustomPacketP
         }
         return new SkinsPayload(out);
     });
+
+    static String clip(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
+    }
 
     @Override
     public Type<SkinsPayload> type() {

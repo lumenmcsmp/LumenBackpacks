@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased - Traveler's Backpack converter
+## 0.4.1 - bug pass: item loss and nesting holes
+Item loss:
+- Taking the worn backpack off with an item on the cursor and one free slot no longer overwrites the cursor item (it was destroyed).
+- A tamed donkey, mule or llama no longer takes a backpack as its chest, by hand or from a dispenser (the backpack and its contents were consumed).
+- A dropped backpack now also survives cactus, explosions and lightning, not only fire and lava (`/kill` and the void still remove it).
+- Migration claim: a player who joins on the death screen is served after respawning (before, everything but the worn backpack was discarded by the respawn). Stacks that do not fit and drop at the feet no longer despawn.
+- Layout 1 conversion: a layout 2 backpack that lost its marker keeps storage slot 45/46 items and its power/tool items (they could overwrite each other).
+
+Nesting:
+- Hoppers and droppers cannot put a backpack (or a shulker box holding one) into a placed shulker box.
+- The container API's shulker box view refuses them too.
+
+Other:
+- Autofeed skips suspicious stew with a harmful effect.
+- A broken `config/lumenbackpacks.json` is no longer overwritten with the defaults.
+- A data pack skin name or a custom backpack name longer than 256 characters no longer breaks the network payloads.
+- "Take off" in the window reopens that same backpack, not the first one carried.
+- Built and tested against LumenTotemRefill 0.1.1.
+
+Also in this release - Traveler's Backpack converter
 - `tools/travelers_migrate.py`: offline converter from Traveler's Backpack player data (and placed blocks, read only) to migration claims, with a per-item balance (exit 1 when it does not close), `scan`/`convert`, dry-run by default. Guide: `tools/TRAVELERS_MIGRATION.md`. Tests: `python3 -I -m unittest discover -s tools -p 'test_*.py'` and a new server-test section that feeds the mod a claim made by the tool.
 
 ## 0.4.0 - sizes, scrolling, migration claim

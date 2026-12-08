@@ -19,6 +19,10 @@ public record OpenedPayload(int containerId, boolean worn, Identifier skin, Stri
             ByteBufCodecs.stringUtf8(256), OpenedPayload::name,
             OpenedPayload::new);
 
+    public OpenedPayload {
+        if (name.length() > 256) name = name.substring(0, 256); // a /give name longer than the codec limit must not kick the player
+    }
+
     @Override
     public Type<OpenedPayload> type() {
         return TYPE;

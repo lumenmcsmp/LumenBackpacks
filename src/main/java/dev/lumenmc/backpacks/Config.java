@@ -14,6 +14,8 @@ import java.util.Map;
 public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     public static Config INSTANCE = new Config();
+    /** True when the file on disk could not be parsed: it is the user's, so it is never overwritten (fix it and restart). */
+    private static boolean brokenFile;
 
     /**
      * Storage slots per backpack: 27, 54, 81 or 108 (default 54). Other values are rounded to the nearest valid one. A backpack never
@@ -45,10 +47,12 @@ public final class Config {
     /** Loads (and rewrites, so new options show up) the config file; falls back to defaults when it is unreadable. */
     public static void load() {
         Config c = null;
+        brokenFile = false;
         try {
             if (Files.exists(path())) c = GSON.fromJson(Files.readString(path()), Config.class);
         } catch (Exception e) {
-            LumenBackpacks.LOGGER.error("Bad config {}, using defaults", path(), e);
+            brokenFile = true;
+            LumenBackpacks.LOGGER.error("Bad config {}: using defaults for now and NOT overwriting the file; fix it and restart", path(), e);
         }
         if (c == null) c = new Config();
         c.fix();
@@ -57,6 +61,7 @@ public final class Config {
     }
 
     public static void save() {
+        if (brokenFile) return;
         try {
             Files.createDirectories(path().getParent());
             Files.writeString(path(), GSON.toJson(INSTANCE));

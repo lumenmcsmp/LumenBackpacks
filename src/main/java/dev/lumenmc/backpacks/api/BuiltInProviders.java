@@ -68,7 +68,7 @@ final class BuiltInProviders {
         @Override
         public ItemContainerView open(ItemStack stack, Runnable afterCommit) {
             StackContainer c = new StackContainer(stack, SHULKER_SLOTS, BuiltInProviders::readShulker, BuiltInProviders::writeShulker, afterCommit);
-            return new StackContainerView(SHULKER, c, SHULKER_SLOTS, (slot, s) -> s.isEmpty() || s.getItem().canFitInsideContainerItems());
+            return new StackContainerView(SHULKER, c, SHULKER_SLOTS, (slot, s) -> s.isEmpty() || s.getItem().canFitInsideContainerItems() && !BackpackRules.holdsBackpack(s, 0));
         }
     };
 

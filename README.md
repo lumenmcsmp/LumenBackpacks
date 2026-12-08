@@ -13,7 +13,7 @@ One backpack, many skins. Wear it on your back, open it with a key or a button, 
 - **Wear it:** right click with it in hand (when the back slot is free; Shift + right click opens it instead, and with a backpack already worn right click opens the carried one). It goes in its own back slot, so it does not compete with armor, an elytra or the offhand. Also the **wear button** in its window and, with the mod, a **W** button next to the inventory.
 - **Opens with** right click (see above), `/backpack` (opens the worn one, or the first carried; `/backpack wear`, `/backpack takeoff`), and, with the mod, a key (Controls > LumenBackpacks, **unbound by default**: no mod of ours claims a default key, pick one yourself) or the backpack button next to your inventory.
 - **Inside:** 27, 54, 81 or 108 slots of storage (server config, default 54; the window shows 5 rows and scrolls), a **power slot** (put a power item in it, see Powers) and a **tool slot**. Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
-- **Safe:** every change is saved on the spot, nothing is ever lost or duplicated. If you die the worn backpack drops as an item with everything in it (fire proof item; `keepInventory` is respected).
+- **Safe:** every change is saved on the spot, nothing is ever lost or duplicated. If you die the worn backpack drops as an item with everything in it (an item that fire, cactus and explosions cannot destroy, though it despawns like any drop; `keepInventory` is respected).
 - **Tooltip** (item lore, rebuilt on every change) lists the biggest item totals and the power.
 - **Recipe:** 6 leather, 1 string, 1 chest (data pack file `data/lumenbackpacks/recipe/backpack.json`, replace it freely).
 - Translations: en_us, es_ar (server messages follow the player's game language).
@@ -52,7 +52,7 @@ Nothing is registered (no Item, MenuType, DataComponentType, block, block entity
 | On your back | the skin model, for you and others | nothing is drawn (it is a chest in a hidden slot) |
 | Key / inventory buttons | yes | no: use right click with the item in hand, or `/backpack` |
 
-Things the server does so the chest does not behave like a chest: placing it is cancelled (right click on a block wears/opens it), vanilla recipes never match it or a power item (a hopper recipe would eat the contents), it is not furnace fuel, it survives fire and lava as an item, and shulker boxes/bundles refuse it. A vanilla client may show a chest ghost for a moment when right clicking a block; the server corrects it.
+Things the server does so the chest does not behave like a chest: placing it is cancelled (right click on a block wears/opens it), vanilla recipes never match it or a power item (a hopper recipe would eat the contents), it is not furnace fuel, as a dropped item it survives fire, lava, cactus, explosions and lightning, donkeys, mules and llamas do not take it as their chest (nor does a dispenser put it on them), and shulker boxes (also through hoppers) and bundles refuse it. A vanilla client may show a chest ghost for a moment when right clicking a block; the server corrects it.
 
 ## Server config
 `config/lumenbackpacks.json`, read when the server starts:

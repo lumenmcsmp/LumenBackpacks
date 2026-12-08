@@ -9,11 +9,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** A dropped backpack survives fire and lava (a vanilla chest would burn, taking the contents with it). */
+/** A dropped backpack survives fire, lava, cactus, explosions and lightning (a vanilla chest item would be destroyed, taking the contents with it). */
 @Mixin(ItemStack.class)
 public abstract class ItemStackMixin {
     @Inject(method = "canBeHurtBy", at = @At("HEAD"), cancellable = true)
     private void lumenbackpacks$fireProof(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
-        if (source.is(DamageTypeTags.IS_FIRE) && ModItems.isBackpack((ItemStack) (Object) this)) cir.setReturnValue(false);
+        // fire, lava, cactus, explosions, lightning...: everything but /kill and the void (those bypass invulnerability anyway)
+        if (!source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && ModItems.isBackpack((ItemStack) (Object) this)) cir.setReturnValue(false);
     }
 }

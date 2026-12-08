@@ -265,6 +265,13 @@ public class ServerTest implements ModInitializer {
             check(false, "migration tests threw " + ex);
         }
 
+        try {
+            bugPass041();
+        } catch (Throwable ex) {
+            ex.printStackTrace();
+            check(false, "0.4.1 regression tests threw " + ex);
+        }
+
         // ---- 10b. the real powers ----
         powers();
 
@@ -297,6 +304,163 @@ public class ServerTest implements ModInitializer {
     }
 
 
+
+    // ---- 0.4.1 bug pass regressions ----
+
+    private int looseItems(ServerPlayer q, Item item) {
+        int n = 0;
+        for (ItemEntity e : q.level().getEntitiesOfClass(ItemEntity.class, new AABB(q.blockPosition()).inflate(6))) if (e.getItem().is(item)) n += e.getItem().getCount();
+        return n;
+    }
+
+    private void bugPass041() throws Exception {
+        // taking off the worn backpack with an item on the cursor and ONE free slot: the cursor item used to be overwritten
+        ServerPlayer q = freshPlayer("TakeOff");
+        ItemStack bag = ModItems.backpack();
+        WornBackpack.set(q, bag);
+        for (int i = 0; i < 36; i++) q.getInventory().setItem(i, new ItemStack(Items.COBBLESTONE));
+        q.getInventory().setItem(7, ItemStack.EMPTY);
+        BackpackAccess.openWorn(q);
+        q.containerMenu.setCarried(new ItemStack(Items.DIAMOND, 5));
+        int stonesBefore = 35;
+        check(BackpackAccess.unequip(q), "0.4.1 take off with a full inventory and a cursor item");
+        int diamonds = invCount(q, Items.DIAMOND) + looseItems(q, Items.DIAMOND);
+        int bags = countBackpacks(q.getInventory());
+        int bagsLoose = 0;
+        for (ItemEntity e : q.level().getEntitiesOfClass(ItemEntity.class, new AABB(q.blockPosition()).inflate(6))) if (e.getItem() == bag) bagsLoose++;
+        check(diamonds == 5, "0.4.1 take off: the cursor item survives (" + diamonds + ")");
+        check(bags + bagsLoose == 1 && WornBackpack.get(q).isEmpty(), "0.4.1 take off: the backpack ends in the inventory or at the feet, once");
+        check(invCount(q, Items.COBBLESTONE) == stonesBefore, "0.4.1 take off: nothing else was overwritten");
+
+        // a dropped backpack survives cactus, explosions and lightning (not /kill)
+        ItemStack b2 = ModItems.backpack();
+        var ds = q.damageSources();
+        check(!b2.canBeHurtBy(ds.cactus()) && !b2.canBeHurtBy(ds.explosion(null, null)) && !b2.canBeHurtBy(ds.lightningBolt())
+                && !b2.canBeHurtBy(ds.lava()) && !b2.canBeHurtBy(ds.inFire()), "0.4.1 backpack item is immune to cactus, explosion, lightning, lava, fire");
+        check(b2.canBeHurtBy(ds.genericKill()), "0.4.1 /kill still works on the item");
+        check(new ItemStack(Items.CHEST).canBeHurtBy(ds.cactus()), "0.4.1 a plain chest item is untouched by the guard");
+
+        // a tamed chestless donkey must not eat the backpack
+        net.minecraft.world.entity.animal.equine.Donkey donkey = net.minecraft.world.entity.EntityTypes.DONKEY.create(server.overworld(),
+                net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        donkey.setPos(20.5, 100, 20.5);
+        donkey.setTamed(true);
+        ServerPlayer rider = freshPlayer("Horse");
+        ItemStack b3 = ModItems.backpack();
+        rider.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, b3);
+        var res = donkey.mobInteract(rider, net.minecraft.world.InteractionHand.MAIN_HAND);
+        check(!donkey.hasChest() && rider.getMainHandItem() == b3 && !b3.isEmpty() && res == net.minecraft.world.InteractionResult.PASS,
+                "0.4.1 a tamed donkey does not take the backpack as its chest");
+        ItemStack plain = new ItemStack(Items.CHEST);
+        rider.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, plain);
+        donkey.mobInteract(rider, net.minecraft.world.InteractionHand.MAIN_HAND);
+        check(donkey.hasChest(), "0.4.1 control: a plain chest still goes on the donkey");
+
+        // dispenser: a backpack aimed at a tamed chestless donkey is just dropped
+        net.minecraft.world.entity.animal.equine.Donkey d2 = net.minecraft.world.entity.EntityTypes.DONKEY.create(server.overworld(),
+                net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        d2.setTamed(true);
+        net.minecraft.core.BlockPos dpos = new net.minecraft.core.BlockPos(2, 100, 2);
+        d2.setPos(dpos.getX() + 1.5, dpos.getY(), dpos.getZ() + 0.5);
+        server.overworld().addFreshEntity(d2);
+        var dstate = net.minecraft.world.level.block.Blocks.DISPENSER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.DispenserBlock.FACING, net.minecraft.core.Direction.EAST);
+        server.overworld().setBlock(dpos, dstate, 3);
+        var be = (net.minecraft.world.level.block.entity.DispenserBlockEntity) server.overworld().getBlockEntity(dpos);
+        ItemStack b4 = ModItems.backpack();
+        var src = new net.minecraft.core.dispenser.BlockSource(server.overworld(), dpos, dstate, be);
+        var behavior = net.minecraft.world.level.block.DispenserBlock.DISPENSER_REGISTRY.get(Items.CHEST);
+        behavior.dispense(src, b4);
+        check(!d2.hasChest(), "0.4.1 a dispenser does not put the backpack on a donkey");
+        ItemStack c4 = new ItemStack(Items.CHEST);
+        behavior.dispense(src, c4);
+        check(d2.hasChest(), "0.4.1 control: a plain chest from a dispenser still goes on the donkey");
+        server.overworld().setBlock(dpos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+
+        // hoppers/droppers cannot push a backpack (or a shulker holding one) into a placed shulker box
+        var shulkerBe = new net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity(dpos, net.minecraft.world.level.block.Blocks.SHULKER_BOX.defaultBlockState());
+        ItemStack boxWithBag = new ItemStack(Items.SHULKER_BOX);
+        boxWithBag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(ModItems.backpack())));
+        check(!shulkerBe.canPlaceItemThroughFace(0, ModItems.backpack(), net.minecraft.core.Direction.UP), "0.4.1 hopper cannot put a backpack in a shulker box");
+        check(!shulkerBe.canPlaceItemThroughFace(0, boxWithBag, net.minecraft.core.Direction.UP), "0.4.1 ...nor a shulker holding one");
+        check(shulkerBe.canPlaceItemThroughFace(0, new ItemStack(Items.STONE), net.minecraft.core.Direction.UP)
+                && shulkerBe.canPlaceItemThroughFace(0, new ItemStack(Items.CHEST), net.minecraft.core.Direction.UP), "0.4.1 control: ordinary items and plain chests are accepted");
+
+        // config: a broken file is never overwritten
+        java.nio.file.Path cfgFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("lumenbackpacks.json");
+        String good = java.nio.file.Files.readString(cfgFile);
+        Config keep = Config.INSTANCE;
+        try {
+            java.nio.file.Files.writeString(cfgFile, "{ \"storageSlots\": 81, oops this is not json");
+            Config.load();
+            Config.save();
+            check(java.nio.file.Files.readString(cfgFile).contains("oops this is not json"), "0.4.1 a broken config is not overwritten by save()");
+            check(Config.INSTANCE.storageSlots == BackpackLayout.DEFAULT_STORAGE, "0.4.1 a broken config falls back to defaults in memory");
+        } finally {
+            java.nio.file.Files.writeString(cfgFile, good);
+            Config.load();
+            Config.INSTANCE = keep;
+        }
+
+        // a data pack skin with a very long name must not break the skins payload (it is sent on every join)
+        var longName = new dev.lumenmc.backpacks.skin.Skin(java.util.Optional.empty(), java.util.Optional.of("x".repeat(600)), 0xFF112233, 5);
+        var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), server.registryAccess());
+        try {
+            dev.lumenmc.backpacks.net.SkinsPayload.CODEC.encode(buf, new dev.lumenmc.backpacks.net.SkinsPayload(Map.of(Identifier.parse("x:long"), longName)));
+            var back = dev.lumenmc.backpacks.net.SkinsPayload.CODEC.decode(buf);
+            check(back.skins().get(Identifier.parse("x:long")).name().get().length() == 256, "0.4.1 a skin name longer than 256 is clipped, not an exception");
+        } catch (Throwable t) {
+            t.printStackTrace();
+            check(false, "0.4.1 long skin name breaks the payload: " + t);
+        }
+
+        // a migrated claim that does not fit goes to the feet with an unlimited lifetime
+        ItemStack heavy = new ItemStack(Items.DIAMOND, 3);
+        ServerPlayer full = freshPlayer("Full");
+        for (int i = 0; i < 36; i++) full.getInventory().setItem(i, new ItemStack(Items.OAK_PLANKS));
+        dev.lumenmc.backpacks.MigrationClaim.deliver(full, List.of(), List.of(heavy));
+        boolean unlimited = false;
+        for (ItemEntity e : full.level().getEntitiesOfClass(ItemEntity.class, new AABB(full.blockPosition()).inflate(4))) if (e.getItem() == heavy) unlimited = e.getAge() == -32768;
+        check(unlimited, "0.4.1 claim stacks dropped at the feet never despawn");
+
+        // the container API's shulker view refuses backpacks (and shulkers holding one)
+        ItemStack apiBox = new ItemStack(Items.SHULKER_BOX);
+        ItemContainerView boxView = ItemContainers.viewOf(apiBox).orElseThrow();
+        ItemStack rest = boxView.insert(ModItems.backpack());
+        check(BackpackData.isBackpack(rest) && boxView.find(BackpackData::isBackpack).isEmpty() && !boxView.canPlace(0, boxWithBag),
+                "0.4.1 the API never nests a backpack (or a box holding one) in a shulker box");
+        check(boxView.insert(new ItemStack(Items.CHEST)).isEmpty(), "0.4.1 control: the API still puts a plain chest in a shulker box");
+
+        // a claim for a player on the death screen waits: nothing is given to an inventory the respawn will discard
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("lbclaim041");
+        java.nio.file.Path claimFile = dir.resolve("x.nbt");
+        net.minecraft.nbt.NbtIo.writeCompressed(claimTag(1, "", List.of(new ItemStack(Items.DIAMOND, 4)), false), claimFile);
+        ServerPlayer dead = freshPlayer("DeadClaim");
+        dead.setHealth(0);
+        var outcome = dev.lumenmc.backpacks.MigrationClaim.claim(dead, claimFile, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(outcome.backpacks() == 0 && !fileClaimed(claimFile) && WornBackpack.get(dead).isEmpty() && countBackpacks(dead.getInventory()) == 0,
+                "0.4.1 a dead player's claim is deferred (" + outcome.result() + ")");
+        dead.setHealth(20);
+        var later = dev.lumenmc.backpacks.MigrationClaim.claim(dead, claimFile, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(later.backpacks() == 1 && fileClaimed(claimFile), "0.4.1 ...and delivered once alive");
+
+        // "take off" in the worn window reopens the SAME backpack, not the first one carried
+        ServerPlayer two = freshPlayer("TwoBags");
+        ItemStack carried = ModItems.backpack(), wornBag = ModItems.backpack();
+        two.getInventory().setItem(0, carried); // sits before the slot the worn one will land in
+        for (int i = 1; i < 4; i++) two.getInventory().setItem(i, new ItemStack(Items.STONE));
+        WornBackpack.set(two, wornBag);
+        BackpackAccess.openWorn(two);
+        BackpackAccess.toggleWear(two);
+        check(two.containerMenu instanceof BackpackMenu bm && bm.serverContainer().owner() == wornBag,
+                "0.4.1 taking off from the window reopens that backpack");
+        two.closeContainer();
+
+        // a name past the payload limit does not break opened_v3
+        var opened = new dev.lumenmc.backpacks.net.OpenedPayload(1, false, Identifier.parse("x:y"), "n".repeat(400));
+        check(opened.name().length() == 256, "0.4.1 opened_v3 clips an oversized custom name");
+    }
+
     // ---- nothing registered, window buttons, both equip paths ----
 
     private void noOwnRegistrations() {
@@ -311,7 +475,7 @@ public class ServerTest implements ModInitializer {
         ItemStack bag = ModItems.backpack();
         check(bag.is(Items.CHEST) && BackpackData.isBackpack(bag) && !BackpackData.isBackpack(new ItemStack(Items.CHEST)), "a backpack is a chest identified by custom_data");
         check(!bag.has(DataComponents.COOKING_FUEL), "a backpack is no furnace fuel");
-        check(!bag.canBeHurtBy(p.damageSources().lava()) && !bag.canBeHurtBy(p.damageSources().inFire()) && bag.canBeHurtBy(p.damageSources().generic())
+        check(!bag.canBeHurtBy(p.damageSources().lava()) && !bag.canBeHurtBy(p.damageSources().inFire()) && !bag.canBeHurtBy(p.damageSources().generic())
                 && new ItemStack(Items.CHEST).canBeHurtBy(p.damageSources().lava()), "a backpack survives fire and lava, a plain chest does not");
         // vanilla recipes never match our items (a hopper recipe would eat the backpack and its contents)
         var hopperRows = List.of(new ItemStack(Items.IRON_INGOT), ItemStack.EMPTY, new ItemStack(Items.IRON_INGOT),
@@ -1045,7 +1209,7 @@ public class ServerTest implements ModInitializer {
         // through LumenTotemRefill itself (a real server: the mod is on the test classpath)
         try {
             Class<?> refill = Class.forName("dev.lumenmc.totemrefill.LumenTotemRefill");
-            var f = refill.getDeclaredField("SOURCES");
+            var f = refill.getDeclaredField("EXTRA");
             f.setAccessible(true);
             boolean registered = ((java.util.Collection<?>) f.get(null)).stream().anyMatch(x -> x.getClass().getName().contains("TotemBridge"));
             check(registered, "totem: the backpack source is registered in LumenTotemRefill");

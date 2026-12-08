@@ -17,6 +17,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.Consumable;
+import net.minecraft.world.item.component.SuspiciousStewEffects;
 import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
 import net.minecraft.world.item.consume_effects.ConsumeEffect;
 import net.minecraft.world.item.consume_effects.TeleportRandomlyConsumeEffect;
@@ -66,6 +67,8 @@ public final class FoodRules {
 
     /** True for anything with a bad side effect: harmful status effects (pufferfish, spider eye, rotten flesh...) or a random teleport (chorus fruit). */
     public static boolean hasBadEffects(ItemStack s) {
+        SuspiciousStewEffects stew = s.get(DataComponents.SUSPICIOUS_STEW_EFFECTS); // a stew's effects are not consume effects
+        if (stew != null) for (SuspiciousStewEffects.Entry e : stew.effects()) if (e.effect().value().getCategory() == MobEffectCategory.HARMFUL) return true;
         Consumable c = s.get(DataComponents.CONSUMABLE);
         if (c == null) return false;
         for (ConsumeEffect e : c.onConsumeEffects()) {

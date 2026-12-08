@@ -42,15 +42,27 @@ public final class BackpackData {
         if (c != null) {
             NonNullList<ItemStack> raw = NonNullList.withSize(Math.max(BackpackLayout.TOTAL, c.size()), ItemStack.EMPTY);
             c.copyInto(raw);
-            boolean legacy = data(backpack).getIntOr(LAYOUT_KEY, 1) < BackpackLayout.LAYOUT_VERSION;
+            boolean legacy = data(backpack).getIntOr(LAYOUT_KEY, 1) < BackpackLayout.LAYOUT_VERSION && !reachesPastLegacy(raw);
             for (int i = 0; i < raw.size(); i++) {
+                ItemStack s = raw.get(i);
+                if (s.isEmpty()) continue;
                 int to = i;
-                if (legacy && i == BackpackLayout.LEGACY_POWER_SLOT) to = BackpackLayout.POWER_SLOT;
-                else if (legacy && i == BackpackLayout.LEGACY_TOOL_SLOT) to = BackpackLayout.TOOL_SLOT;
-                if (to < items.size() && !raw.get(i).isEmpty()) items.set(to, raw.get(i));
+                // Only a real layout 1 power/tool item moves. A missing or corrupt marker on a layout 2 backpack must never push a
+                // storage item into the power/tool slot (or over what is already there): that item stays where it is.
+                if (legacy && i == BackpackLayout.LEGACY_POWER_SLOT && ModItems.isOurs(s) && !ModItems.isBackpack(s)
+                        && raw.get(BackpackLayout.POWER_SLOT).isEmpty()) to = BackpackLayout.POWER_SLOT;
+                else if (legacy && i == BackpackLayout.LEGACY_TOOL_SLOT && !ModItems.isOurs(s)
+                        && raw.get(BackpackLayout.TOOL_SLOT).isEmpty()) to = BackpackLayout.TOOL_SLOT;
+                if (to < items.size()) items.set(to, s);
             }
         }
         return items;
+    }
+
+    /** Layout 1 never stored anything past its tool slot (46): a stack beyond it proves the list is layout 2 whatever the marker says. */
+    private static boolean reachesPastLegacy(List<ItemStack> raw) {
+        for (int i = BackpackLayout.LEGACY_TOOL_SLOT + 1; i < raw.size(); i++) if (!raw.get(i).isEmpty()) return true;
+        return false;
     }
 
     /** Stores the stacks (copied) on the backpack and stamps the layout version. Slots past {@link BackpackLayout#TOTAL} are ignored. */
