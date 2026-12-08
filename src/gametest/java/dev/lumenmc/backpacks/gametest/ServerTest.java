@@ -240,6 +240,15 @@ public class ServerTest implements ModInitializer {
         // ---- 11. fuzz: nothing is created or destroyed ----
         fuzz(bag);
 
+        // ---- 11b. keepInventory: the worn backpack stays worn ----
+        ServerPlayer keeper = newPlayer("Keeper");
+        ItemStack keptBag = new ItemStack(ModItems.BACKPACK);
+        WornBackpack.set(keeper, keptBag);
+        server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, server);
+        keeper.die(keeper.damageSources().generic());
+        server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, false, server);
+        check(WornBackpack.get(keeper) == keptBag, "keepInventory: the worn backpack is kept");
+
         // ---- 12. death: worn backpack drops as an item with its contents ----
         // (done last: it ends this player)
         ItemStack worn = WornBackpack.get(p);
