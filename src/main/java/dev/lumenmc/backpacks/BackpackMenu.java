@@ -228,8 +228,16 @@ public class BackpackMenu extends ChestMenu {
             }
             return;
         }
+        if (input == ContainerInput.PICKUP && slotIndex >= 0 && slotIndex < storage + BackpackLayout.COLUMNS) {
+            int b = view.backingIndex(slotIndex);
+            if (b >= 0 && !getCarried().isEmpty() && !BackpackSize.fits(container.getItems(), b, getCarried())) tooHeavy();
+        }
         super.clicked(slotIndex, button, input, player);
         if (ModItems.isUiFiller(getCarried())) setCarried(ItemStack.EMPTY);
+    }
+
+    private void tooHeavy() {
+        if (owner != null) BackpackAccess.msg(owner, "lumenbackpacks.msg.too_heavy");
     }
 
     private void action(int control, int button, ContainerInput input) {
@@ -296,6 +304,10 @@ public class BackpackMenu extends ChestMenu {
                     stack.shrink(moved);
                     container.setChanged();
                 } else if (in.isEmpty()) {
+                    if (!BackpackSize.fits(container.getItems(), i, stack)) {
+                        tooHeavy();
+                        return;
+                    }
                     int moved = Math.min(stack.getCount(), Math.min(stack.getMaxStackSize(), container.getMaxStackSize()));
                     container.setItem(i, stack.split(moved));
                 }
@@ -338,7 +350,7 @@ public class BackpackMenu extends ChestMenu {
         @Override
         public boolean mayPlace(ItemStack stack) {
             int b = backing();
-            return b >= 0 && BackpackRules.canPlace(b, stack);
+            return b >= 0 && BackpackRules.canPlace(b, stack) && BackpackSize.fits(view.contents(), b, stack);
         }
 
         @Override

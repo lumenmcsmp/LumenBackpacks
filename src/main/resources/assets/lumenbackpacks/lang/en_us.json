@@ -19,6 +19,7 @@
   "lumenbackpacks.skins.title": "Backpack look",
   "lumenbackpacks.skins.name": "Backpack name",
   "lumenbackpacks.skins.name_hint": "Name (optional)",
+  "lumenbackpacks.msg.too_heavy": "The backpack cannot hold that much data (heavy books, heads...)",
   "lumenbackpacks.msg.none": "You have no backpack",
   "lumenbackpacks.msg.already_worn": "You already wear a backpack",
   "lumenbackpacks.msg.worn": "Backpack on your back",

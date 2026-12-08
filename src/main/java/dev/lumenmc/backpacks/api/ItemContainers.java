@@ -3,11 +3,13 @@ package dev.lumenmc.backpacks.api;
 import dev.lumenmc.backpacks.BackpackData;
 import dev.lumenmc.backpacks.BackpackMenu;
 import dev.lumenmc.backpacks.BackpackRef;
+import dev.lumenmc.backpacks.BackpackSize;
 import dev.lumenmc.backpacks.WornBackpack;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -57,7 +59,7 @@ public final class ItemContainers {
         for (int i = 0; i < parent.size(); i++) {
             ItemStack s = parent.get(i);
             if (s.isEmpty()) continue;
-            viewOf(s, parent::commit).ifPresent(out::add);
+            viewOf(s, parent::commit).ifPresent(v -> out.add(parent.kind().equals(BuiltInProviders.BACKPACK) ? new InBackpack(v, parent) : v));
         }
         return out;
     }
@@ -85,6 +87,49 @@ public final class ItemContainers {
             for (ItemContainerView child : childrenOf(bag)) if (child.kind().equals(BuiltInProviders.SHULKER)) out.add(child);
         }
         return out;
+    }
+
+    /** A container inside a backpack: what goes into it counts against the backpack's size cap too. */
+    private record InBackpack(ItemContainerView box, ItemContainerView bag) implements ItemContainerView {
+        @Override
+        public Identifier kind() {
+            return box.kind();
+        }
+
+        @Override
+        public ItemStack owner() {
+            return box.owner();
+        }
+
+        @Override
+        public int size() {
+            return box.size();
+        }
+
+        @Override
+        public ItemStack get(int slot) {
+            return box.get(slot);
+        }
+
+        @Override
+        public boolean canPlace(int slot, ItemStack stack) {
+            if (!box.canPlace(slot, stack)) return false;
+            if (stack.isEmpty()) return true;
+            long total = 0;
+            for (ItemStack s : bag.stacks()) total += BackpackSize.of(s);
+            return total + BackpackSize.of(stack) <= BackpackSize.MAX_BYTES;
+        }
+
+        @Override
+        public void set(int slot, ItemStack stack) {
+            if (!canPlace(slot, stack)) throw new IllegalArgumentException("Slot " + slot + " of " + kind() + " does not accept " + stack);
+            box.set(slot, stack);
+        }
+
+        @Override
+        public void commit() {
+            box.commit();
+        }
     }
 
     private static ItemContainerView viewOfBackpack(ServerPlayer player, ItemStack bag) {

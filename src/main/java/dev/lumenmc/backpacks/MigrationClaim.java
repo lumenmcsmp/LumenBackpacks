@@ -110,11 +110,17 @@ public final class MigrationClaim {
         for (int i = 0; i < list.size(); i++) {
             Tag t = list.get(i);
             var parsed = ItemStack.CODEC.parse(ops, t);
-            if (parsed.result().isEmpty() || parsed.result().get().isEmpty()) {
+            // the partial result keeps everything readable (a shulker box minus the one item of a removed mod), like vanilla does on load
+            var readable = parsed.resultOrPartial().filter(s -> !s.isEmpty());
+            if (readable.isEmpty()) {
                 skipped++;
                 LumenBackpacks.LOGGER.warn("Migration {}: item #{} is invalid and was skipped: {}", who, i, parsed.error().map(Object::toString).orElse("empty"));
             } else {
-                decoded.add(parsed.result().get());
+                if (parsed.error().isPresent()) {
+                    LumenBackpacks.LOGGER.warn("Migration {}: item #{} was only partly readable; the original stays in the claim file: {}",
+                            who, i, parsed.error().get());
+                }
+                decoded.add(readable.get());
             }
         }
 
@@ -180,14 +186,24 @@ public final class MigrationClaim {
                 stacks.add(part);
             }
         }
-        List<ItemStack> storable = new ArrayList<>();
-        for (ItemStack s : stacks) (BackpackRules.holdsBackpack(s, 0) ? loose : storable).add(s);
         List<ItemStack> out = new ArrayList<>();
-        for (int from = 0; from < storable.size() || out.isEmpty(); from += BackpackLayout.STORAGE_MAX) {
-            List<ItemStack> contents = new ArrayList<>(java.util.Collections.nCopies(BackpackLayout.TOTAL, ItemStack.EMPTY));
-            for (int i = 0; from + i < storable.size() && i < BackpackLayout.STORAGE_MAX; i++) contents.set(i, storable.get(from + i));
-            out.add(finish(contents, type));
+        List<ItemStack> contents = new ArrayList<>();
+        long bytes = 0;
+        for (ItemStack s : stacks) {
+            int size = BackpackSize.of(s);
+            if (BackpackRules.holdsBackpack(s, 0) || size > BackpackSize.MAX_BYTES) {
+                loose.add(s);
+                continue;
+            }
+            if (contents.size() >= BackpackLayout.STORAGE_MAX || bytes + size > BackpackSize.MAX_BYTES) {
+                out.add(finish(contents, type));
+                contents = new ArrayList<>();
+                bytes = 0;
+            }
+            contents.add(s);
+            bytes += size;
         }
+        if (!contents.isEmpty() || out.isEmpty()) out.add(finish(contents, type));
         return out;
     }
 

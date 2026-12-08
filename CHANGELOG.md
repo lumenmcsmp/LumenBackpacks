@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2 - size cap, partly readable claim items
+- **Size cap:** a backpack's contents may take at most 1,000,000 bytes on the network. An insert over it is refused (window clicks, shift-click, number keys, container API including shulkers inside the backpack) with a message. Without it, heavy items (custom heads, long books) could make the backpack larger than one packet and kick players for good. Nothing already stored is touched. The migration claim splits heavy items over more backpacks. A mod that writes to the backpack through its own slots (not the API) is not checked.
+- Migration claim: a stack that is only partly readable (a shulker box with one item of a removed mod, an unknown component) is delivered without the unreadable part instead of being skipped whole. The claim file keeps the original.
+- Items of a removed mod inside a backpack: vanilla already drops only the unreadable item (or component) and keeps the backpack and everything else, carried, worn or in a chest, exactly like a shulker box. Now covered by the server test. The dropped item is gone after the next save.
+
 ## 0.4.1 - bug pass: item loss and nesting holes
 Item loss:
 - Taking the worn backpack off with an item on the cursor and one free slot no longer overwrites the cursor item (it was destroyed).

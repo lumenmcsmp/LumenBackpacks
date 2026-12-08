@@ -19,6 +19,7 @@
   "lumenbackpacks.skins.title": "Aspecto de la mochila",
   "lumenbackpacks.skins.name": "Nombre de la mochila",
   "lumenbackpacks.skins.name_hint": "Nombre (opcional)",
+  "lumenbackpacks.msg.too_heavy": "La mochila no aguanta tantos datos (libros pesados, cabezas...)",
   "lumenbackpacks.msg.none": "No tenés ninguna mochila",
   "lumenbackpacks.msg.already_worn": "Ya llevás una mochila puesta",
   "lumenbackpacks.msg.worn": "Mochila en la espalda",

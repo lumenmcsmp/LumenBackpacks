@@ -3,6 +3,7 @@ package dev.lumenmc.backpacks.api;
 import dev.lumenmc.backpacks.BackpackData;
 import dev.lumenmc.backpacks.BackpackLayout;
 import dev.lumenmc.backpacks.BackpackRules;
+import dev.lumenmc.backpacks.BackpackSize;
 import dev.lumenmc.backpacks.Config;
 import dev.lumenmc.backpacks.LumenBackpacks;
 import dev.lumenmc.backpacks.StackContainer;
@@ -51,7 +52,7 @@ final class BuiltInProviders {
 
     /** Same, with an explicit size (the open menu's own, so the API and the window agree). */
     static ItemContainerView wrap(StackContainer c, int size) {
-        return new StackContainerView(BACKPACK, c, size, BackpackRules::canPlace);
+        return new StackContainerView(BACKPACK, c, size, (slot, s) -> BackpackRules.canPlace(slot, s) && BackpackSize.fits(c.getItems(), slot, s));
     }
 
     static final ItemContainerProvider SHULKERS = new ItemContainerProvider() {

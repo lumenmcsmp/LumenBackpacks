@@ -272,6 +272,13 @@ public class ServerTest implements ModInitializer {
             check(false, "0.4.1 regression tests threw " + ex);
         }
 
+        try {
+            bugPass042();
+        } catch (Throwable ex) {
+            ex.printStackTrace();
+            check(false, "0.4.2 tests threw " + ex);
+        }
+
         // ---- 10b. the real powers ----
         powers();
 
@@ -459,6 +466,139 @@ public class ServerTest implements ModInitializer {
         // a name past the payload limit does not break opened_v3
         var opened = new dev.lumenmc.backpacks.net.OpenedPayload(1, false, Identifier.parse("x:y"), "n".repeat(400));
         check(opened.name().length() == 256, "0.4.1 opened_v3 clips an oversized custom name");
+    }
+
+
+    // ---- 0.4.2: unreadable items and the size cap ----
+
+    private static final String UNREADABLE_BOX = "{id:\"minecraft:shulker_box\",count:1,components:{\"minecraft:container\":["
+            + "{slot:0,item:{id:\"gonemod:x\",count:2}},{slot:1,item:{id:\"minecraft:emerald\",count:2}}]}}";
+
+    private static String rawBag(String bad) {
+        return "{id:\"minecraft:chest\",count:1,components:{\"minecraft:custom_data\":{lumenbackpacks:\"backpack\",lumenbackpacks_layout:2},\"minecraft:max_stack_size\":1,"
+                + "\"minecraft:container\":[{slot:0,item:{id:\"minecraft:diamond\",count:5}},{slot:1,item:" + bad + "},"
+                + "{slot:70,item:{id:\"minecraft:apple\",count:3}},{slot:109,item:{id:\"minecraft:iron_pickaxe\",count:1}}]}}";
+    }
+
+    private boolean survived(ItemStack bag) {
+        if (!BackpackData.isBackpack(bag)) return false;
+        var c = BackpackData.read(bag);
+        return c.get(0).is(Items.DIAMOND) && c.get(0).getCount() == 5 && c.get(70).is(Items.APPLE) && c.get(70).getCount() == 3
+                && c.get(BackpackLayout.TOOL_SLOT).is(Items.IRON_PICKAXE);
+    }
+
+    /** A paper whose components weigh about {@code kb} thousand bytes, different every time. */
+    private ItemStack heavy(int kb, int seed) {
+        byte[] noise = new byte[kb * 1000];
+        new Random(seed).nextBytes(noise);
+        var t = new net.minecraft.nbt.CompoundTag();
+        t.putByteArray("noise", noise);
+        ItemStack s = new ItemStack(Items.PAPER);
+        s.set(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(t));
+        return s;
+    }
+
+    private void unreadableItems() throws Exception {
+        var reg = server.registryAccess();
+        String[] bads = {"{id:\"gonemod:x\",count:7}", "{id:\"minecraft:stick\",count:7,components:{\"gonemod:comp\":1}}",
+                "{id:\"minecraft:stick\",count:7,components:{\"minecraft:damage\":\"abc\"}}", UNREADABLE_BOX};
+        for (int n = 0; n < bads.length; n++) {
+            var raw = net.minecraft.nbt.TagParser.parseCompoundFully(rawBag(bads[n]));
+            ServerPlayer a = freshPlayer("Raw" + n);
+            a.getInventory().setItem(0, ModItems.backpack());
+            WornBackpack.set(a, ModItems.backpack());
+            var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, reg);
+            a.saveWithoutId(out);
+            var data = out.buildResult();
+            var entry = raw.copy();
+            entry.putByte("Slot", (byte) 0);
+            data.getListOrEmpty("Inventory").set(0, entry);
+            data.getCompoundOrEmpty("fabric:attachments").put("lumenbackpacks:worn", raw.copy());
+            ServerPlayer c = freshPlayer("Raw" + n + "b");
+            c.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, reg, data));
+            check(survived(c.getInventory().getItem(0)), "0.4.2 unreadable #" + n + ": carried backpack and its other items load");
+            check(survived(WornBackpack.get(c)), "0.4.2 unreadable #" + n + ": worn backpack (attachment) and its other items load");
+            var items = new net.minecraft.nbt.CompoundTag();
+            var list = new net.minecraft.nbt.ListTag();
+            list.add(entry.copy());
+            items.put("Items", list);
+            var chest = new net.minecraft.world.level.block.entity.ChestBlockEntity(net.minecraft.core.BlockPos.ZERO,
+                    net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState());
+            chest.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, reg, items));
+            check(survived(chest.getItem(0)), "0.4.2 unreadable #" + n + ": backpack in a chest loads");
+        }
+
+        // claim: a partly readable stack is delivered without the unreadable part, not skipped whole
+        var list = new net.minecraft.nbt.ListTag();
+        list.add(net.minecraft.nbt.TagParser.parseCompoundFully(UNREADABLE_BOX));
+        list.add(net.minecraft.nbt.TagParser.parseCompoundFully("{id:\"minecraft:stick\",count:7,components:{\"gonemod:comp\":1}}"));
+        list.add(net.minecraft.nbt.TagParser.parseCompoundFully("{id:\"gonemod:x\",count:1}"));
+        var root = claimTag(1, "", List.of(), false);
+        root.put("items", list);
+        java.nio.file.Path file = java.nio.file.Files.createTempDirectory("lbclaim042").resolve("x.nbt");
+        net.minecraft.nbt.NbtIo.writeCompressed(root, file);
+        ServerPlayer q = freshPlayer("Partial");
+        var o = dev.lumenmc.backpacks.MigrationClaim.claim(q, file, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        var got = census(q);
+        check(o.skipped() == 1 && got.getOrDefault("minecraft:emerald", 0) == 2 && got.getOrDefault("minecraft:stick", 0) == 7
+                && got.getOrDefault("minecraft:shulker_box", 0) == 1, "0.4.2 claim keeps every readable item " + got);
+        check(net.minecraft.nbt.NbtIo.readCompressed(file, net.minecraft.nbt.NbtAccounter.unlimitedHeap()).getListOrEmpty("items").equals(list),
+                "0.4.2 the claim file keeps the raw items");
+    }
+
+    private void sizeCap() {
+        ServerPlayer q = freshPlayer("Heavy");
+        ItemStack bag = ModItems.backpack();
+        BackpackMenu m = openBag(q, bag);
+        for (int i = 0; i < 6; i++) q.getInventory().setItem(10 + i, heavy(300, i));
+        for (int i = 0; i < 6; i++) m.quickMoveStack(q, playerMenuSlot(q, m, 10 + i));
+        var c = BackpackData.read(bag);
+        long stored = c.stream().filter(s -> s.is(Items.PAPER)).count();
+        check(stored == 3 && census(q).get("minecraft:paper") == 6, "0.4.2 shift-click stops at the size cap, the rest stays in the inventory (" + stored + ")");
+        q.containerMenu.setCarried(heavy(300, 50));
+        m.clicked(20, 0, ContainerInput.PICKUP, q);
+        check(BackpackData.read(bag).get(20).isEmpty() && !q.containerMenu.getCarried().isEmpty(), "0.4.2 a click over the cap is refused, the item stays on the cursor");
+        q.containerMenu.setCarried(ItemStack.EMPTY);
+        q.getInventory().setItem(0, heavy(300, 51));
+        m.clicked(20, 0, ContainerInput.SWAP, q);
+        check(BackpackData.read(bag).get(20).isEmpty() && !q.getInventory().getItem(0).isEmpty(), "0.4.2 a number-key swap over the cap is refused");
+        ItemContainerView view = ItemContainers.backpacksOf(q).get(0);
+        check(!view.insert(heavy(300, 52)).isEmpty(), "0.4.2 the API returns what does not fit under the cap");
+        check(view.insert(new ItemStack(Items.COBBLESTONE, 64)).isEmpty(), "0.4.2 ordinary items still go in");
+        q.containerMenu.setCarried(heavy(10, 53));
+        m.clicked(20, 0, ContainerInput.PICKUP, q);
+        check(!BackpackData.read(bag).get(20).isEmpty(), "0.4.2 something small enough still goes in");
+
+        var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), server.registryAccess());
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, bag);
+        check(buf.readableBytes() < 1_100_000, "0.4.2 a backpack at the cap is far under the 2,097,151 byte frame (" + buf.readableBytes() + ")");
+
+        // shulker inside the backpack, filled through the API (AutoShulker): counts against the same cap
+        ItemContainerView live = ItemContainers.backpacksOf(q).get(0);
+        live.set(30, new ItemStack(Items.SHULKER_BOX));
+        ItemContainerView box = ItemContainers.childrenOf(live).get(0);
+        check(!box.insert(heavy(300, 54)).isEmpty() && box.insert(new ItemStack(Items.STONE, 64)).isEmpty(), "0.4.2 the cap covers shulkers inside the backpack");
+
+        // a backpack already over the cap loses nothing and can be emptied
+        ItemStack over = ModItems.backpack();
+        var five = BackpackData.read(over);
+        for (int i = 0; i < 5; i++) five.set(i, heavy(300, 60 + i));
+        BackpackData.write(over, five);
+        BackpackMenu om = openBag(q, over);
+        for (int i = 0; i < q.getInventory().getContainerSize(); i++) if (i != 9) q.getInventory().setItem(i, ItemStack.EMPTY);
+        om.quickMoveStack(q, 0);
+        check(BackpackData.read(over).get(0).isEmpty() && census(q).get("minecraft:paper") == 5, "0.4.2 an over-cap backpack can be emptied, nothing lost");
+        q.closeContainer();
+
+        // claim: heavy items are split over more backpacks
+        var loose = new java.util.ArrayList<ItemStack>();
+        var packs = dev.lumenmc.backpacks.MigrationClaim.pack(List.of(heavy(300, 1), heavy(300, 2), heavy(300, 3), heavy(300, 4), heavy(1200, 5)), "", loose);
+        check(packs.size() == 2 && loose.size() == 1, "0.4.2 claim splits heavy items by size (" + packs.size() + " backpacks, " + loose.size() + " loose)");
+    }
+
+    private void bugPass042() throws Exception {
+        unreadableItems();
+        sizeCap();
     }
 
     // ---- nothing registered, window buttons, both equip paths ----

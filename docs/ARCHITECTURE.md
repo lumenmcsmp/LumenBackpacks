@@ -46,7 +46,8 @@ Payload ids end in `_v3`; bump the suffix if a field is ever added so old client
 2. **Same instance.** Wearing / taking off / opening moves the same `ItemStack` object; nothing is copied (no duplication window).
 3. **No backpack inside a backpack.** `BackpackRules.canPlace` for storage slots, recursing into shulker boxes and bundles (`holdsBackpack`); the shulker slot and bundle mixins refuse backpacks too. Shulker boxes ARE allowed inside a backpack (a requirement); they are never emptied by this mod.
 4. **The API never creates or destroys items** (`insert` returns the remainder, `extract` returns exactly what left).
-5. Tests that enforce this: the fuzz in `ServerTest` (3 rounds x 4000 random clicks, the third on a 108-slot backpack with random scrolls (filler, wheel, direct) and `storageSlots` changes mid-run; incl. shift-click, swap, double-click, drag; checks per-item totals everywhere, write-through equality and "no nesting") and `ViewTest`.
+5. **Size cap** (`BackpackSize`, 1,000,000 network bytes of contents). A carried, held or dropped backpack travels whole in one packet (limit 2,097,151 compressed). Every path that ADDS to a backpack must check `BackpackSize.fits`; paths that only remove or rearrange are never blocked.
+6. Tests that enforce this: the fuzz in `ServerTest` (3 rounds x 4000 random clicks, the third on a 108-slot backpack with random scrolls (filler, wheel, direct) and `storageSlots` changes mid-run; incl. shift-click, swap, double-click, drag; checks per-item totals everywhere, write-through equality and "no nesting") and `ViewTest`.
 
 ## Skins
 A skin is a data pack file `data/<ns>/lumenbackpacks/skin/<name>.json`, **not a registry** (a registry would be synced to every client): `skin/Skins` registers a `SimpleJsonResourceReloadListener` with Fabric's `ResourceLoader`; the loaded map is static and replaced on every reload.

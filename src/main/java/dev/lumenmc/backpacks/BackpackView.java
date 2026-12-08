@@ -32,6 +32,11 @@ public final class BackpackView implements Container {
         java.util.Arrays.fill(fillers, ItemStack.EMPTY);
     }
 
+    /** The backpack's whole saved layout (live). */
+    java.util.List<ItemStack> contents() {
+        return backing.getItems();
+    }
+
     /** Storage slots the window shows at once (menu slots {@code 0..n-1}). */
     public int visibleStorageSlots() {
         return visible;
