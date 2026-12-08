@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "dev.lumenmc.backpacks.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "AbstractContainerScreenAccessor",
+    "AvatarRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

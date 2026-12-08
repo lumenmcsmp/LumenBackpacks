@@ -1,0 +1,80 @@
+package dev.lumenmc.backpacks;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** config/lumenbackpacks.json. Read when the server starts. */
+public final class Config {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    public static Config INSTANCE = new Config();
+
+    /** Storage rows shown (1 to 6). Items in rows a smaller value would hide stay visible, so lowering it never loses anything. */
+    public int rows = 3;
+    /** Show the power slot (where a power item goes). */
+    public boolean powerSlot = true;
+    /** Show the tool slot (one tool or damageable item). */
+    public boolean toolSlot = true;
+    /** Sneak + right click with the backpack in hand wears it. When off, wear it from the backpack screen. */
+    public boolean sneakUseEquips = true;
+    /** Skin given to a backpack that never picked one (an id of the lumenbackpacks:skin registry). */
+    public String defaultSkin = "lumenbackpacks:forest";
+    /** Item lines the tooltip lists before "and N more". */
+    public int tooltipLines = 5;
+    /** One section per power id: the power's own options. Powers add their defaults here the first time they register. */
+    public Map<String, JsonObject> powers = new LinkedHashMap<>();
+
+    private static Path path() {
+        return FabricLoader.getInstance().getConfigDir().resolve("lumenbackpacks.json");
+    }
+
+    /** Loads (and rewrites, so new options show up) the config file; falls back to defaults when it is unreadable. */
+    public static void load() {
+        Config c = null;
+        try {
+            if (Files.exists(path())) c = GSON.fromJson(Files.readString(path()), Config.class);
+        } catch (Exception e) {
+            LumenBackpacks.LOGGER.error("Bad config {}, using defaults", path(), e);
+        }
+        if (c == null) c = new Config();
+        c.fix();
+        INSTANCE = c;
+        save();
+    }
+
+    public static void save() {
+        try {
+            Files.createDirectories(path().getParent());
+            Files.writeString(path(), GSON.toJson(INSTANCE));
+        } catch (Exception e) {
+            LumenBackpacks.LOGGER.error("Could not save {}", path(), e);
+        }
+    }
+
+    /** Repairs values a hand edit can break. */
+    public void fix() {
+        rows = BackpackLayout.clampRows(rows);
+        if (tooltipLines < 0) tooltipLines = 0;
+        if (defaultSkin == null || defaultSkin.isBlank()) defaultSkin = "lumenbackpacks:forest";
+        if (powers == null) powers = new LinkedHashMap<>();
+        powers.values().removeIf(v -> v == null);
+    }
+
+    /**
+     * The options of one power: its defaults overlaid with what the config says. Missing keys are added to the config (saved on the
+     * next {@link #save()}), so the file lists every option of every registered power.
+     */
+    public JsonObject powerConfig(String id, JsonObject defaults) {
+        JsonObject mine = powers.computeIfAbsent(id, k -> new JsonObject());
+        defaults.entrySet().forEach(e -> {
+            if (!mine.has(e.getKey())) mine.add(e.getKey(), e.getValue().deepCopy());
+        });
+        return mine;
+    }
+}

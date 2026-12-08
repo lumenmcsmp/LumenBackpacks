@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "lumenbackpacks",
+  "version": "${version}",
+  "name": "LumenBackpacks",
+  "description": "One backpack with swappable skins, a power slot and a tool slot. Wear it on your back, open it with a key, and store shulker boxes in it.\n\nReport issues to: https://github.com/lumenmcsmp/LumenBackpacks/issues",
+  "authors": [
+    "LumenMC"
+  ],
+  "contact": {
+    "homepage": "https://github.com/lumenmcsmp/LumenBackpacks",
+    "sources": "https://github.com/lumenmcsmp/LumenBackpacks",
+    "issues": "https://github.com/lumenmcsmp/LumenBackpacks/issues"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.lumenmc.backpacks.LumenBackpacks"
+    ],
+    "client": [
+      "dev.lumenmc.backpacks.client.LumenBackpacksClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.3-",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "recommends": {
+    "lumenui": ">=0.3.0"
+  },
+  "mixins": [
+    "lumenbackpacks.mixins.json"
+  ],
+  "icon": "assets/lumenbackpacks/icon.png"
+}
