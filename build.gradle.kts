@@ -37,6 +37,9 @@ fabricApi {
     }
 }
 
+// the serverTest reads the synthetic claim written by tools/travelers_migrate.py
+sourceSets["gametest"].resources.srcDir("src/test/resources")
+
 java {
     withSourcesJar()
     sourceCompatibility = JavaVersion.VERSION_25

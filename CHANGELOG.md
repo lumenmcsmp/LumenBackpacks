@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased - Traveler's Backpack converter
+- `tools/travelers_migrate.py`: offline converter from Traveler's Backpack player data (and placed blocks, read only) to migration claims, with a per-item balance (exit 1 when it does not close), `scan`/`convert`, dry-run by default. Guide: `tools/TRAVELERS_MIGRATION.md`. Tests: `python3 -I -m unittest discover -s tools -p 'test_*.py'` and a new server-test section that feeds the mod a claim made by the tool.
+
 ## 0.4.0 - sizes, scrolling, migration claim
 - **Configurable size** `storageSlots` in `config/lumenbackpacks.json`: 27, 54, 81 or 108 (default 54). Other values are rounded to the nearest valid one with a warning in the log. The old `rows` option is gone (ignored if still in the file). A backpack's **effective size** = max(config, what its last occupied slot needs, rounded up to 27): lowering the config never trims a full backpack, raising it grows existing ones.
 - **Scrolling.** The window still shows at most 5 storage rows + the control row. The control row is now: look, wear, **scroll up**, **rows X-Y of Z**, **scroll down**, tool, power, power switch, ender chest (the two label panes are gone). Click = one row, right click = a page, Shift-click = the end; texts in en/es. With the mod: mouse wheel over the window (`scroll_v3`, validated + max 20/s). Scroll state is per open menu, never saved; the cursor stack is untouched and a drag in progress is cancelled. Shift-click from the inventory fills the whole backpack, including hidden rows.

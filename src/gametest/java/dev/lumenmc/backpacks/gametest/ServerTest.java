@@ -780,6 +780,36 @@ public class ServerTest implements ModInitializer {
         net.minecraft.nbt.NbtIo.writeCompressed(claimTag(1, "standard", List.of(new ItemStack(Items.DIAMOND, 2)), false), real);
         out = dev.lumenmc.backpacks.MigrationClaim.claim(j);
         check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && fileClaimed(real), "claim by uuid from the world folder works");
+
+        // 7. a claim written by tools/travelers_migrate.py (synthetic example in src/test/resources/migration) is accepted and fully delivered
+        ServerPlayer k = freshPlayer("ClaimK");
+        java.nio.file.Path example = java.nio.file.Files.createTempDirectory("lbclaim").resolve("example.nbt");
+        try (var in2 = ServerTest.class.getResourceAsStream("/migration/example-claim.nbt")) {
+            check(in2 != null, "tool claim: the example claim resource is on the classpath");
+            java.nio.file.Files.copy(in2, example);
+        }
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(k, example, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && out.skipped() == 0 && out.items() == 7 && out.backpacks() == 1,
+                "tool claim: accepted, 7 items, none skipped, one backpack (" + out + ")");
+        ItemStack worn = WornBackpack.get(k);
+        Map<String, Integer> ck = census(k);
+        check(countAll(worn, "minecraft:stone") == 64 && countAll(worn, "minecraft:diamond") == 3 && countAll(worn, "minecraft:coal") == 20
+                && countAll(worn, "minecraft:netherite_pickaxe") == 1, "tool claim: loose items, the tool-slot item and the second backpack's coal are delivered (" + ck + ")");
+        check(countAll(worn, "minecraft:dirt") == 64 && countAll(worn, "minecraft:diamond_pickaxe") == 1,
+                "tool claim: shulker contents are delivered (" + ck + ")");
+        boolean blade = false, boxOk = false, bundleOk = false;
+        for (ItemStack st : BackpackData.read(worn)) {
+            if (st.is(Items.DIAMOND_SWORD)) {
+                var ench = st.get(DataComponents.ENCHANTMENTS);
+                blade = st.get(DataComponents.CUSTOM_NAME) != null && st.get(DataComponents.CUSTOM_NAME).getString().equals("Example Blade")
+                        && ench != null && ench.size() == 1;
+            }
+            if (st.is(Items.SHULKER_BOX)) boxOk = st.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyItemCopyStream().count() == 2;
+            if (st.is(Items.BUNDLE)) bundleOk = st.get(DataComponents.BUNDLE_CONTENTS) != null && st.get(DataComponents.BUNDLE_CONTENTS).size() == 1;
+        }
+        check(blade, "tool claim: the named, enchanted sword keeps its components");
+        check(boxOk && bundleOk, "tool claim: the shulker holds 2 stacks and the bundle 1 (the Traveler's items were cleaned out)");
+        check(fileClaimed(example), "tool claim: the file is marked claimed");
     }
 
     // ---- powers ----

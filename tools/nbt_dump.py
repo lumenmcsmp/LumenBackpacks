@@ -1,51 +1,9 @@
 #!/usr/bin/env python3
 """Minimal read-only NBT reader (stdlib only). Usage: python3 -I nbt_dump.py FILE [--max-depth N]
 Auto-detects gzip. Prints the tree as indented text."""
-import gzip, struct, sys
-
-NAMES = {1:'byte',2:'short',3:'int',4:'long',5:'float',6:'double',7:'byte[]',8:'string',9:'list',10:'compound',11:'int[]',12:'long[]'}
-
-def load(path):
-    raw = open(path, 'rb').read()
-    if raw[:2] == b'\x1f\x8b':
-        raw = gzip.decompress(raw)
-    return parse(raw)
-
-def parse(buf):
-    pos = 0
-    def u(fmt, n):
-        nonlocal pos
-        v = struct.unpack_from('>' + fmt, buf, pos)[0]; pos += n; return v
-    def string():
-        nonlocal pos
-        n = u('H', 2); s = buf[pos:pos+n].decode('utf-8', 'replace'); pos += n; return s
-    def payload(t):
-        nonlocal pos
-        if t == 1: return u('b', 1)
-        if t == 2: return u('h', 2)
-        if t == 3: return u('i', 4)
-        if t == 4: return u('q', 8)
-        if t == 5: return u('f', 4)
-        if t == 6: return u('d', 8)
-        if t == 7:
-            n = u('i', 4); v = list(buf[pos:pos+n]); pos += n; return v
-        if t == 8: return string()
-        if t == 9:
-            et = u('B', 1); n = u('i', 4); return [payload(et) for _ in range(n)]
-        if t == 10:
-            d = {}
-            while True:
-                tt = u('B', 1)
-                if tt == 0: return d
-                k = string(); d[k] = payload(tt)
-        if t == 11:
-            n = u('i', 4); return [u('i', 4) for _ in range(n)]
-        if t == 12:
-            n = u('i', 4); return [u('q', 8) for _ in range(n)]
-        raise ValueError('bad tag %d at %d' % (t, pos))
-    t = u('B', 1)
-    string()  # root name
-    return payload(t)
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python3 -I does not add the script dir
+from lumen_nbt import load, parse  # noqa: F401  (typed reader/writer shared with travelers_migrate.py)
 
 def dump(v, ind=0, depth=99, key=None):
     p = '  ' * ind + (f'{key}: ' if key is not None else '')
