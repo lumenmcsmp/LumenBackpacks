@@ -7,3 +7,7 @@ logs/
 
 # LumenUI jar for compiling (copy it from the LumenUI build, not committed)
 /libs/
+
+# private analysis (player data, coordinates) stays local
+docs/travelers-migration-cases.md
+tools/__pycache__/
