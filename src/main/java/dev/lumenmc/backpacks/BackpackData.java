@@ -23,6 +23,7 @@ import net.minecraft.world.item.component.ItemLore;
 public final class BackpackData {
     public static final String SKIN_KEY = "lumenbackpacks_skin";
     public static final String STATE_KEY = "lumenbackpacks_state";
+    public static final String LAYOUT_KEY = "lumenbackpacks_layout";
 
     private BackpackData() {}
 
@@ -30,18 +31,33 @@ public final class BackpackData {
         return ModItems.isBackpack(stack);
     }
 
-    /** A fresh list of {@link BackpackLayout#TOTAL} copies of the stored stacks. */
+    /**
+     * A fresh list of {@link BackpackLayout#TOTAL} copies of the stored stacks. A backpack written by 0.1-0.3 (no layout marker) keeps
+     * its power/tool items at 45/46: they are moved to {@link BackpackLayout#POWER_SLOT}/{@link BackpackLayout#TOOL_SLOT} here (saved by
+     * the next write), so nothing is lost and nothing collides with the storage that now reaches slot 107.
+     */
     public static NonNullList<ItemStack> read(ItemStack backpack) {
         NonNullList<ItemStack> items = NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
         ItemContainerContents c = backpack.get(DataComponents.CONTAINER);
-        if (c != null) c.copyInto(items);
+        if (c != null) {
+            NonNullList<ItemStack> raw = NonNullList.withSize(Math.max(BackpackLayout.TOTAL, c.size()), ItemStack.EMPTY);
+            c.copyInto(raw);
+            boolean legacy = data(backpack).getIntOr(LAYOUT_KEY, 1) < BackpackLayout.LAYOUT_VERSION;
+            for (int i = 0; i < raw.size(); i++) {
+                int to = i;
+                if (legacy && i == BackpackLayout.LEGACY_POWER_SLOT) to = BackpackLayout.POWER_SLOT;
+                else if (legacy && i == BackpackLayout.LEGACY_TOOL_SLOT) to = BackpackLayout.TOOL_SLOT;
+                if (to < items.size() && !raw.get(i).isEmpty()) items.set(to, raw.get(i));
+            }
+        }
         return items;
     }
 
-    /** Stores the stacks (copied) on the backpack. Slots past {@link BackpackLayout#TOTAL} are ignored. */
+    /** Stores the stacks (copied) on the backpack and stamps the layout version. Slots past {@link BackpackLayout#TOTAL} are ignored. */
     public static void write(ItemStack backpack, List<ItemStack> items) {
         List<ItemStack> trimmed = items.size() > BackpackLayout.TOTAL ? items.subList(0, BackpackLayout.TOTAL) : items;
         backpack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(trimmed));
+        if (data(backpack).getIntOr(LAYOUT_KEY, 1) < BackpackLayout.LAYOUT_VERSION) edit(backpack, t -> t.putInt(LAYOUT_KEY, BackpackLayout.LAYOUT_VERSION));
         refreshLore(backpack);
     }
 
@@ -81,8 +97,7 @@ public final class BackpackData {
     }
 
     public static ItemStack powerItem(ItemStack backpack) {
-        ItemContainerContents c = backpack.get(DataComponents.CONTAINER);
-        if (c == null || c.size() <= BackpackLayout.POWER_SLOT) return ItemStack.EMPTY;
+        if (backpack.get(DataComponents.CONTAINER) == null) return ItemStack.EMPTY;
         return read(backpack).get(BackpackLayout.POWER_SLOT);
     }
 

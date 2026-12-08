@@ -13,6 +13,9 @@ public interface AbstractContainerScreenAccessor {
     @Accessor("imageWidth")
     int lumenbackpacks$imageWidth();
 
+    @Accessor("imageHeight")
+    int lumenbackpacks$imageHeight();
+
     @Accessor("topPos")
     int lumenbackpacks$topPos();
 }

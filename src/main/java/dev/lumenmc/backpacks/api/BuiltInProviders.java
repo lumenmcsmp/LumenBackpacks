@@ -44,10 +44,14 @@ final class BuiltInProviders {
         }
     };
 
-    /** A backpack view over an already-built container (the live one of an open menu). Shows the storage rows, not the power/tool slots. */
+    /** A backpack view over an already-built container: ALL effective storage slots (not just the visible window), not power/tool. */
     static ItemContainerView wrap(StackContainer c) {
-        int rows = BackpackLayout.effectiveRows(Config.INSTANCE.rows, c.getItems());
-        return new StackContainerView(BACKPACK, c, rows * BackpackLayout.COLUMNS, BackpackRules::canPlace);
+        return wrap(c, BackpackLayout.effectiveSize(Config.INSTANCE.storageSlots, c.getItems()));
+    }
+
+    /** Same, with an explicit size (the open menu's own, so the API and the window agree). */
+    static ItemContainerView wrap(StackContainer c, int size) {
+        return new StackContainerView(BACKPACK, c, size, BackpackRules::canPlace);
     }
 
     static final ItemContainerProvider SHULKERS = new ItemContainerProvider() {

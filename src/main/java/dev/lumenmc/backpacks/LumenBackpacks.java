@@ -29,5 +29,6 @@ public final class LumenBackpacks implements ModInitializer {
         Net.init();
         dev.lumenmc.backpacks.compat.Compat.init();
         BackpackEvents.init();
+        MigrationClaim.init();
     }
 }

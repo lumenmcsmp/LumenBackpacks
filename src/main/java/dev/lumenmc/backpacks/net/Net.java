@@ -18,6 +18,7 @@ public final class Net {
         PayloadTypeRegistry.serverboundPlay().register(WearRequest.TYPE, WearRequest.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(AppearanceRequest.TYPE, AppearanceRequest.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PowerRequest.TYPE, PowerRequest.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ScrollRequest.TYPE, ScrollRequest.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SkinsPayload.TYPE, SkinsPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenedPayload.TYPE, OpenedPayload.CODEC);
         // optional channels: only clients that declared them (the mod installed) are ever sent anything
@@ -31,6 +32,11 @@ public final class Net {
                 }));
         ServerPlayNetworking.registerGlobalReceiver(PowerRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> BackpackAccess.powerAction(ctx.player(), p.action())));
+        ServerPlayNetworking.registerGlobalReceiver(ScrollRequest.TYPE, (p, ctx) ->
+                ctx.server().execute(() -> {
+                    var m = BackpackAccess.openMenu(ctx.player());
+                    if (m != null) m.handleWheel(ctx.player(), p.containerId(), p.delta());
+                }));
         ServerPlayNetworking.registerGlobalReceiver(WearRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> BackpackAccess.toggleWear(ctx.player())));
         ServerPlayNetworking.registerGlobalReceiver(AppearanceRequest.TYPE, (p, ctx) ->

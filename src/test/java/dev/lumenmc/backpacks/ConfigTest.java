@@ -9,18 +9,25 @@ class ConfigTest {
     @Test
     void fixRepairsHandEdits() {
         Config c = new Config();
-        c.rows = 99;
+        assertEquals(54, c.storageSlots, "default");
+        c.storageSlots = 99;
         c.tooltipLines = -3;
         c.defaultSkin = " ";
         c.powers = null;
         c.fix();
-        assertEquals(BackpackLayout.MAX_ROWS, c.rows);
+        assertEquals(108, c.storageSlots);
         assertEquals(0, c.tooltipLines);
         assertEquals("lumenbackpacks:forest", c.defaultSkin);
         assertNotNull(c.powers);
-        c.rows = -1;
+        c.storageSlots = -1;
         c.fix();
-        assertEquals(BackpackLayout.MIN_ROWS, c.rows);
+        assertEquals(27, c.storageSlots);
+        c.storageSlots = 60;
+        c.fix();
+        assertEquals(54, c.storageSlots, "60 is closer to 54 than to 81");
+        c.storageSlots = 81;
+        c.fix();
+        assertEquals(81, c.storageSlots, "valid values are kept");
     }
 
     @Test

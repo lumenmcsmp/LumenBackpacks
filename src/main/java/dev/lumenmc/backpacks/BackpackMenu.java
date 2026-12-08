@@ -20,12 +20,15 @@ import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The backpack window. It is a vanilla {@link ChestMenu} (type {@code generic_9xN}), so any client can show it. Layout: the storage rows,
- * then one control row, then the player's inventory. Menu slot order: storage {@code 0..n-1}, control row {@code n..n+8}, player 36 slots.
+ * The backpack window. It is a vanilla {@link ChestMenu} (type {@code generic_9xN}), so any client can show it. Layout: up to five
+ * storage rows, then one control row, then the player's inventory. Menu slot order: visible storage {@code 0..n-1}, control row
+ * {@code n..n+8}, player 36 slots, where n = {@link #visibleStorageSlots()}. A backpack bigger than that scrolls: the visible slots are
+ * a window over {@link #totalStorageSlots()} real slots (see {@link #scrollBy}); everything a click does acts on the real slot shown.
  * <pre>
- * control row: [look] [wear/take off] [tool label] [TOOL] [power label] [POWER] [power on/off] [ender chest] [-]
+ * control row: [look] [wear] [up] [rows X-Y of Z] [down] [TOOL] [POWER] [power on/off] [ender chest]
  * </pre>
  * [TOOL] and [POWER] are real slots; the rest are vanilla filler items whose clicks the server turns into actions ({@link #clicked}).
+ * Scroll state lives only in this menu (never saved).
  */
 public class BackpackMenu extends ChestMenu {
     private final OpenData data;
@@ -34,16 +37,20 @@ public class BackpackMenu extends ChestMenu {
     private final @Nullable ServerPlayer owner;
     private final BackpackView view;
     private final int storage;
+    private final int total;
     private String uiSignature = "";
+    private long scrollWindowStart = -1000;
+    private int scrollsInWindow;
 
     public BackpackMenu(int id, Inventory inventory, OpenData data, StackContainer container, BackpackRef ref) {
-        super(typeFor(data.rows() + 1), id, inventory, new BackpackView(container, data), data.rows() + 1);
+        super(typeFor(data.visibleRows() + 1), id, inventory, new BackpackView(container, data), data.visibleRows() + 1);
         this.data = data;
         this.container = container;
         this.ref = ref;
         this.owner = inventory.player instanceof ServerPlayer sp ? sp : null;
         this.view = (BackpackView) getContainer();
-        this.storage = data.storageSlots();
+        this.storage = data.visibleStorageSlots();
+        this.total = data.totalStorageSlots();
         refreshUi();
     }
 
@@ -87,8 +94,64 @@ public class BackpackMenu extends ChestMenu {
         return container;
     }
 
+    /** Storage slots the window shows at once: menu slots {@code 0..n-1}. Same as {@link #visibleStorageSlots()}. */
     public int storageSlots() {
         return storage;
+    }
+
+    /** Storage slots shown by the window right now (menu slots {@code 0..n-1}); the control row starts at this index. */
+    public int visibleStorageSlots() {
+        return storage;
+    }
+
+    /** All storage slots the backpack holds (27, 54, 81 or 108), shown or not. This is what the container API sees. */
+    public int totalStorageSlots() {
+        return total;
+    }
+
+    /** First storage row shown (0 = top). */
+    public int scrollRow() {
+        return view.scrollRow();
+    }
+
+    public int maxScroll() {
+        return view.maxScroll();
+    }
+
+    /**
+     * Scrolls the window by whole rows (clamped; negative = up). The menu slots then map to other real slots, so any drag in progress
+     * is cancelled, the filler items are rebuilt and the whole window is resent. The cursor item is untouched (it belongs to the
+     * player, not to a slot), so nothing is lost or duplicated. Returns whether the window moved.
+     */
+    public boolean scrollBy(int rows) {
+        return scrollTo(view.scrollRow() + rows);
+    }
+
+    public boolean scrollTo(int row) {
+        int before = view.scrollRow();
+        if (!view.setScrollRow(row)) return false;
+        if (before == view.scrollRow()) return false;
+        resetQuickCraft();
+        if (ModItems.isUiFiller(getCarried())) setCarried(ItemStack.EMPTY);
+        refreshUi();
+        if (owner != null && owner.containerMenu == this) broadcastFullState();
+        return true;
+    }
+
+    /**
+     * A scroll request from the client mod (wheel). Validated here: this very menu is open for the player, the delta is one row, and at
+     * most 20 requests per second are honoured.
+     */
+    public boolean handleWheel(ServerPlayer player, int containerId, int delta) {
+        if (player != owner || owner.containerMenu != this || containerId != this.containerId) return false;
+        if (delta != 1 && delta != -1) return false;
+        long now = owner.level().getGameTime();
+        if (now - scrollWindowStart >= 20 || now < scrollWindowStart) {
+            scrollWindowStart = now;
+            scrollsInWindow = 0;
+        }
+        if (++scrollsInWindow > 20) return false;
+        return scrollBy(delta);
     }
 
     /** First menu slot of the control row. */
@@ -124,18 +187,19 @@ public class BackpackMenu extends ChestMenu {
         boolean on = powerOn();
         BackpackPower p = PowerRegistry.forItem(BackpackData.powerItem(bag));
         boolean ender = p != null && p.id().equals(EnderChestPower.ID) && worn && owner != null && EnderChestPower.available(owner);
-        String sig = lang + "|" + skin + "|" + worn + "|" + on + "|" + ender + "|" + net.minecraft.world.item.ItemStack.hashItemAndComponents(power);
+        String sig = lang + "|" + view.scrollRow() + "|" + skin + "|" + worn + "|" + on + "|" + ender + "|" + net.minecraft.world.item.ItemStack.hashItemAndComponents(power);
         if (sig.equals(uiSignature)) return;
         uiSignature = sig;
         view.setFiller(BackpackView.C_SKIN, UiItems.skin(lang, skin));
         view.setFiller(BackpackView.C_WEAR, UiItems.wear(lang, worn));
-        view.setFiller(BackpackView.C_TOOL_LABEL, UiItems.toolLabel(lang));
-        view.setFiller(BackpackView.C_POWER_LABEL, UiItems.powerLabel(lang));
         view.setFiller(BackpackView.C_TOOL, UiItems.disabled(lang));
         view.setFiller(BackpackView.C_POWER, UiItems.disabled(lang));
         view.setFiller(BackpackView.C_ONOFF, UiItems.switchItem(lang, power, on));
         view.setFiller(BackpackView.C_ENDER, UiItems.ender(lang, ender));
-        view.setFiller(BackpackView.C_INFO, UiItems.pad(Items.STAINED_GLASS_PANE.gray()));
+        int first = view.scrollRow() + 1, shown = storage / BackpackLayout.COLUMNS, rows = total / BackpackLayout.COLUMNS;
+        view.setFiller(BackpackView.C_UP, UiItems.scroll(lang, true, view.scrollRow() > 0));
+        view.setFiller(BackpackView.C_DOWN, UiItems.scroll(lang, false, view.scrollRow() < view.maxScroll()));
+        view.setFiller(BackpackView.C_INFO, UiItems.rows(lang, first, first + shown - 1, rows));
     }
 
     @Override
@@ -157,7 +221,7 @@ public class BackpackMenu extends ChestMenu {
     public void clicked(int slotIndex, int button, ContainerInput input, Player player) {
         int c = slotIndex - storage;
         if (c >= 0 && c < BackpackLayout.COLUMNS && view.backingIndex(slotIndex) < 0 && input != ContainerInput.QUICK_CRAFT) {
-            if (owner != null && player == owner && (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE)) action(c, button);
+            if (owner != null && player == owner && (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE)) action(c, button, input);
             if (owner != null && owner.containerMenu == this) {
                 refreshUi();
                 broadcastFullState(); // the client guessed a pick-up; tell it what really happened
@@ -168,16 +232,24 @@ public class BackpackMenu extends ChestMenu {
         if (ModItems.isUiFiller(getCarried())) setCarried(ItemStack.EMPTY);
     }
 
-    private void action(int control, int button) {
+    private void action(int control, int button, ContainerInput input) {
         switch (control) {
             case BackpackView.C_SKIN -> BackpackAccess.cycleSkin(owner, button == 1 ? -1 : 1);
             case BackpackView.C_WEAR -> BackpackAccess.toggleWear(owner);
+            case BackpackView.C_UP -> scrollBy(-step(button, input));
+            case BackpackView.C_DOWN -> scrollBy(step(button, input));
             case BackpackView.C_ONOFF -> {
                 if (!powerItem().isEmpty()) BackpackAccess.powerAction(owner, BackpackAccess.POWER_TOGGLE);
             }
             case BackpackView.C_ENDER -> BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
             default -> {}
         }
+    }
+
+    /** Left click = one row, right click = a page, Shift = the very end. */
+    private int step(int button, ContainerInput input) {
+        if (input == ContainerInput.QUICK_MOVE) return BackpackLayout.STORAGE_MAX;
+        return button == 1 ? storage / BackpackLayout.COLUMNS : 1;
     }
 
     @Override
@@ -198,12 +270,37 @@ public class BackpackMenu extends ChestMenu {
             if (!moveItemStackTo(stack, controlEnd, slots.size(), true)) return ItemStack.EMPTY;
         } else {
             if (data.powerSlot() && PowerRegistry.isPowerItem(stack)) moveItemStackTo(stack, storage + BackpackView.C_POWER, storage + BackpackView.C_POWER + 1, false);
-            if (!stack.isEmpty()) moveItemStackTo(stack, 0, storage, false);
+            if (!stack.isEmpty()) insertIntoStorage(stack);
             if (stack.getCount() == copy.getCount()) return ItemStack.EMPTY;
         }
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();
         return copy;
+    }
+
+    /**
+     * Shift-click into the backpack: fills the WHOLE storage (hidden rows too), merging into existing stacks first, then empty slots.
+     * Changes {@code stack} in place (what is left stays in it). Every change is written through.
+     */
+    private void insertIntoStorage(ItemStack stack) {
+        for (int pass = 0; pass < 2 && !stack.isEmpty(); pass++) {
+            for (int i = 0; i < total && !stack.isEmpty(); i++) {
+                if (!BackpackRules.canPlace(i, stack)) return;
+                ItemStack in = container.getItem(i);
+                if (pass == 0) {
+                    if (in.isEmpty() || !ItemStack.isSameItemSameComponents(in, stack)) continue;
+                    int room = Math.min(in.getMaxStackSize(), container.getMaxStackSize()) - in.getCount();
+                    if (room <= 0) continue;
+                    int moved = Math.min(room, stack.getCount());
+                    in.grow(moved);
+                    stack.shrink(moved);
+                    container.setChanged();
+                } else if (in.isEmpty()) {
+                    int moved = Math.min(stack.getCount(), Math.min(stack.getMaxStackSize(), container.getMaxStackSize()));
+                    container.setItem(i, stack.split(moved));
+                }
+            }
+        }
     }
 
     @Override
@@ -224,28 +321,34 @@ public class BackpackMenu extends ChestMenu {
 
     /** A slot of the view: storage, tool/power (real) or a filler (inert). Reports the backpack's own layout index. */
     private static final class ViewSlot extends Slot {
-        private final int backing;
+        private final BackpackView view;
         private final int viewIndex;
 
         ViewSlot(BackpackView view, int index, int x, int y) {
             super(view, index, x, y);
+            this.view = view;
             this.viewIndex = index;
-            this.backing = view.backingIndex(index);
+        }
+
+        /** The real layout index behind this slot right now (it changes when the window scrolls), or -1 for a filler. */
+        private int backing() {
+            return view.backingIndex(viewIndex);
         }
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return backing >= 0 && BackpackRules.canPlace(backing, stack);
+            int b = backing();
+            return b >= 0 && BackpackRules.canPlace(b, stack);
         }
 
         @Override
         public boolean mayPickup(Player player) {
-            return backing >= 0;
+            return backing() >= 0;
         }
 
         @Override
         public int getMaxStackSize() {
-            return backing >= BackpackLayout.STORAGE_MAX ? 1 : super.getMaxStackSize();
+            return backing() >= BackpackLayout.STORAGE_MAX ? 1 : super.getMaxStackSize();
         }
 
         @Override
@@ -256,7 +359,8 @@ public class BackpackMenu extends ChestMenu {
         /** The layout index (storage 0.., power, tool); fillers report a number past the layout so nobody mistakes them for storage. */
         @Override
         public int getContainerSlot() {
-            return backing >= 0 ? backing : 1000 + viewIndex;
+            int b = backing();
+            return b >= 0 ? b : 1000 + viewIndex;
         }
     }
 

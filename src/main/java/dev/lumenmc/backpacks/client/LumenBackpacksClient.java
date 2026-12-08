@@ -5,6 +5,7 @@ import dev.lumenmc.backpacks.LumenBackpacks;
 import dev.lumenmc.backpacks.mixin.AbstractContainerScreenAccessor;
 import dev.lumenmc.backpacks.net.OpenRequest;
 import dev.lumenmc.backpacks.net.OpenedPayload;
+import dev.lumenmc.backpacks.net.ScrollRequest;
 import dev.lumenmc.backpacks.net.SkinsPayload;
 import dev.lumenmc.backpacks.net.WearRequest;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -49,6 +50,14 @@ public final class LumenBackpacksClient implements ClientModInitializer {
                 .size(70, 20).tooltip(Tooltip.create(Component.translatable("lumenbackpacks.button.look.tip"))).build();
         UiBridge.addScreenButton(screen, "lumenbackpacks:look", "lumenbackpacks.button.look", look,
                 () -> new int[]{win.lumenbackpacks$leftPos() + win.lumenbackpacks$imageWidth() + 4, win.lumenbackpacks$topPos()});
+        // mouse wheel over the window scrolls the backpack rows (server validated); other clients use the control row buttons
+        net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseScroll(screen).register((sc, mx, my, dx, dy) -> {
+            if (dy == 0 || !ClientPlayNetworking.canSend(ScrollRequest.TYPE)) return true;
+            int l = win.lumenbackpacks$leftPos(), t = win.lumenbackpacks$topPos();
+            if (mx < l || mx > l + win.lumenbackpacks$imageWidth() || my < t || my > t + win.lumenbackpacks$imageHeight()) return true;
+            ClientPlayNetworking.send(new ScrollRequest(o.containerId(), dy > 0 ? -1 : 1));
+            return false;
+        });
         ScreenEvents.remove(screen).register(sc -> {
             if (opened == o) opened = null;
         });

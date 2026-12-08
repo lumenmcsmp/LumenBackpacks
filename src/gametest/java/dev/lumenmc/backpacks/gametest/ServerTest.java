@@ -137,9 +137,10 @@ public class ServerTest implements ModInitializer {
         inv.setItem(10, bag);
         check(BackpackAccess.openFromInventory(p, 10) && menu() != null, "open a carried backpack");
         BackpackMenu m = menu();
-        check(m.storageSlots() == cfg.rows * 9, "storage rows follow the config (" + cfg.rows + ")");
+        check(cfg.storageSlots == 54 && m.totalStorageSlots() == 54 && m.visibleStorageSlots() == 45 && m.maxScroll() == 1,
+                "default size 54: the window shows 5 rows and scrolls 1");
         check(m.slots.size() == m.storageSlots() + 9 + 36, "menu has storage + control row + 36 player slots");
-        check(m.getType() == net.minecraft.world.inventory.MenuType.GENERIC_9x4, "the window is a vanilla chest menu type (3 rows + control row)");
+        check(m.getType() == net.minecraft.world.inventory.MenuType.GENERIC_9x6, "the window is a vanilla chest menu type (5 rows + control row)");
         check(m instanceof net.minecraft.world.inventory.ChestMenu, "BackpackMenu is a ChestMenu");
 
         // ---- 2. shift-click moves items in, and the backpack stack saves on every change ----
@@ -255,6 +256,14 @@ public class ServerTest implements ModInitializer {
         // ---- 10a. nothing of ours is registered; vanilla-only behaviour ----
         noOwnRegistrations();
         windowAndEquip();
+        sizesAndScroll();
+        apiSeesEverything();
+        try {
+            migration();
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            check(false, "migration tests threw " + ex);
+        }
 
         // ---- 10b. the real powers ----
         powers();
@@ -443,6 +452,334 @@ public class ServerTest implements ModInitializer {
         count(who.containerMenu.getCarried(), m);
         count(WornBackpack.get(who), m);
         return m;
+    }
+
+    // ---- 0.4.0: sizes, scroll, API over the whole container, migration claim ----
+
+    private static final Item[] MARKERS = {Items.DIAMOND, Items.EMERALD, Items.GOLD_INGOT, Items.IRON_INGOT, Items.COPPER_INGOT, Items.COAL,
+            Items.LAPIS_LAZULI, Items.REDSTONE, Items.QUARTZ};
+
+    /** An item that tells which real slot it sits in: item = slot % 9, count = slot / 9 + 1. */
+    private static ItemStack marker(int realSlot) {
+        return new ItemStack(MARKERS[realSlot % 9], realSlot / 9 + 1);
+    }
+
+    private static boolean isMarker(ItemStack s, int realSlot) {
+        return s.is(MARKERS[realSlot % 9]) && s.getCount() == realSlot / 9 + 1;
+    }
+
+    private ServerPlayer freshPlayer(String name) {
+        ServerPlayer q = newPlayer(name);
+        q.setPos(0.5, 100, 0.5);
+        return q;
+    }
+
+    private BackpackMenu openBag(ServerPlayer q, ItemStack bag) {
+        q.closeContainer();
+        q.getInventory().setItem(9, bag);
+        BackpackAccess.openFromInventory(q, 9);
+        return (BackpackMenu) q.containerMenu;
+    }
+
+    private void sizesAndScroll() {
+        Config cfg = Config.INSTANCE;
+        int saved = cfg.storageSlots;
+        for (int size : new int[]{27, 54, 81, 108}) {
+            cfg.storageSlots = size;
+            ServerPlayer q = freshPlayer("Size" + size);
+            ItemStack bag = ModItems.backpack();
+            var items = BackpackData.read(bag);
+            for (int i = 0; i < size; i++) items.set(i, marker(i));
+            BackpackData.write(bag, items);
+            BackpackMenu m = openBag(q, bag);
+            int rows = Math.min(5, size / 9);
+            String tag = "size " + size + ": ";
+            check(m.totalStorageSlots() == size && m.visibleStorageSlots() == rows * 9, tag + "total " + size + ", window shows " + rows + " rows");
+            check(m.slots.size() == rows * 9 + 9 + 36 && m.getType() == (rows == 3 ? net.minecraft.world.inventory.MenuType.GENERIC_9x4 : net.minecraft.world.inventory.MenuType.GENERIC_9x6),
+                    tag + "vanilla chest menu type and slot count");
+            check(m.maxScroll() == Math.max(0, size / 9 - 5), tag + "scroll range");
+            int c0 = m.controlStart();
+            // the indicator names the rows in the player's language (English here)
+            check(m.getSlot(c0 + BackpackView.C_INFO).getItem().get(DataComponents.ITEM_NAME).getString().equals("Rows 1-" + rows + " of " + size / 9),
+                    tag + "indicator reads rows 1-" + rows + " of " + size / 9 + " (" + m.getSlot(c0 + BackpackView.C_INFO).getItem().get(DataComponents.ITEM_NAME).getString() + ")");
+            boolean mapOk = true;
+            for (int i = 0; i < m.visibleStorageSlots(); i++) mapOk &= isMarker(m.getSlot(i).getItem(), i) && m.getSlot(i).getContainerSlot() == i;
+            check(mapOk, tag + "at the top the window shows real slots 0.." + (m.visibleStorageSlots() - 1));
+            check(m.getSlot(c0 + BackpackView.C_UP).getItem().is(Items.STAINED_GLASS_PANE.gray()), tag + "up is disabled at the top");
+            if (size == 27) {
+                check(!m.scrollBy(1) && m.getSlot(c0 + BackpackView.C_DOWN).getItem().is(Items.STAINED_GLASS_PANE.gray()), tag + "nothing to scroll");
+                continue;
+            }
+            // scroll with the filler (no mod needed): click = 1 row
+            var before = census(q);
+            m.clicked(c0 + BackpackView.C_DOWN, 0, ContainerInput.PICKUP, q);
+            check(m.scrollRow() == 1, tag + "down filler scrolls one row");
+            mapOk = true;
+            for (int i = 0; i < m.visibleStorageSlots(); i++) mapOk &= isMarker(m.getSlot(i).getItem(), i + 9) && m.getSlot(i).getContainerSlot() == i + 9;
+            check(mapOk, tag + "after one row the window shows real slots 9..");
+            check(m.getSlot(c0 + BackpackView.C_UP).getItem().is(Items.SPECTRAL_ARROW) && ModItems.isUiFiller(m.getSlot(c0 + BackpackView.C_UP).getItem()),
+                    tag + "up is enabled now");
+            check(m.getCarried().isEmpty() && census(q).equals(before), tag + "filler clicks pick nothing up");
+            m.clicked(c0 + BackpackView.C_UP, 0, ContainerInput.PICKUP, q);
+            check(m.scrollRow() == 0, tag + "up filler scrolls back");
+            m.clicked(c0 + BackpackView.C_DOWN, 0, ContainerInput.QUICK_MOVE, q);
+            check(m.scrollRow() == m.maxScroll(), tag + "shift-click on down goes to the end");
+            check(isMarker(m.getSlot(m.visibleStorageSlots() - 1).getItem(), size - 1), tag + "the last real slot is shown at the end");
+            m.clicked(c0 + BackpackView.C_UP, 1, ContainerInput.PICKUP, q);
+            check(m.scrollRow() == Math.max(0, m.maxScroll() - 5), tag + "right click moves a page");
+            check(!m.scrollBy(-100) || m.scrollRow() == 0, tag + "scroll clamps at the top");
+            m.scrollBy(1000);
+            check(m.scrollRow() == m.maxScroll(), tag + "scroll clamps at the bottom");
+            m.scrollTo(0);
+        }
+        cfg.storageSlots = 54;
+
+        // ---- wheel payload path: validation and rate limit ----
+        ServerPlayer w = freshPlayer("Wheel");
+        cfg.storageSlots = 108;
+        BackpackMenu m = openBag(w, ModItems.backpack());
+        int id = m.containerId;
+        check(m.handleWheel(w, id, 1) && m.scrollRow() == 1, "wheel: +1 scrolls one row");
+        check(!m.handleWheel(w, id, 2) && !m.handleWheel(w, id, 0) && !m.handleWheel(w, id, -3) && m.scrollRow() == 1, "wheel: only +1 / -1 are accepted");
+        check(!m.handleWheel(w, id + 1, 1) && m.scrollRow() == 1, "wheel: a different container id is rejected");
+        check(!m.handleWheel(freshPlayer("Other"), id, 1) && m.scrollRow() == 1, "wheel: another player cannot scroll my menu");
+        check(m.handleWheel(w, id, -1) && m.scrollRow() == 0, "wheel: -1 scrolls back");
+        BackpackMenu m2 = openBag(w, ModItems.backpack());
+        for (int i = 0; i < 20; i++) m2.handleWheel(w, m2.containerId, i % 2 == 0 ? 1 : -1);
+        check(m2.scrollRow() == 0 && !m2.handleWheel(w, m2.containerId, 1) && m2.scrollRow() == 0, "wheel: more than 20 requests in a second are dropped");
+        w.closeContainer();
+        check(!m2.handleWheel(w, m2.containerId, 1), "wheel: a closed menu is rejected");
+        cfg.storageSlots = 54;
+
+        // ---- cursor and scroll: nothing lost, drag cancelled ----
+        cfg.storageSlots = 108;
+        ServerPlayer c = freshPlayer("Cursor");
+        m = openBag(c, ModItems.backpack());
+        m.setCarried(new ItemStack(Items.DIAMOND, 7));
+        var cb = census(c);
+        m.scrollBy(3);
+        check(m.getCarried().is(Items.DIAMOND) && m.getCarried().getCount() == 7 && census(c).equals(cb), "cursor: the carried stack survives a scroll");
+        m.clicked(2, 0, ContainerInput.PICKUP, c);
+        check(m.getCarried().isEmpty() && BackpackData.read(m.serverContainer().owner()).get(27 + 2).is(Items.DIAMOND), "cursor: it lands in the REAL slot shown (27 + 2)");
+        m.clicked(2, 0, ContainerInput.PICKUP, c);
+        m.clicked(-999, AbstractContainerMenu.getQuickcraftMask(0, 0), ContainerInput.QUICK_CRAFT, c);
+        m.clicked(0, AbstractContainerMenu.getQuickcraftMask(1, 0), ContainerInput.QUICK_CRAFT, c);
+        m.scrollBy(-2);
+        m.clicked(1, AbstractContainerMenu.getQuickcraftMask(1, 0), ContainerInput.QUICK_CRAFT, c);
+        m.clicked(-999, AbstractContainerMenu.getQuickcraftMask(2, 0), ContainerInput.QUICK_CRAFT, c);
+        check(census(c).equals(cb), "cursor: a drag interrupted by a scroll loses and duplicates nothing");
+        // swap with the hotbar acts on the real slot shown
+        m.setCarried(ItemStack.EMPTY);
+        m.scrollTo(2);
+        c.getInventory().setItem(0, new ItemStack(Items.APPLE, 3));
+        m.clicked(4, 0, ContainerInput.SWAP, c);
+        check(BackpackData.read(m.serverContainer().owner()).get(18 + 4).is(Items.APPLE), "swap: the hotbar item went to real slot 22");
+        // shift-click from the inventory fills hidden rows when the shown ones are full
+        cfg.storageSlots = 54;
+        ServerPlayer s = freshPlayer("Shift");
+        ItemStack bag = ModItems.backpack();
+        var items = BackpackData.read(bag);
+        for (int i = 0; i < 45; i++) items.set(i, new ItemStack(Items.COBBLESTONE, 64));
+        BackpackData.write(bag, items);
+        m = openBag(s, bag);
+        check(m.visibleStorageSlots() == 45 && m.scrollRow() == 0, "shift: 54 slots, top shown, all 45 shown slots full");
+        s.getInventory().setItem(20, new ItemStack(Items.DIAMOND, 9));
+        m.quickMoveStack(s, playerMenuSlot(s, m, 20));
+        check(s.getInventory().getItem(20).isEmpty() && BackpackData.read(bag).get(45).is(Items.DIAMOND), "shift: items go to the hidden rows when the shown ones are full");
+        check(m.scrollBy(1) && m.getSlot(36).getItem().is(Items.DIAMOND), "shift: scrolling shows what shift-click stored");
+
+        // ---- sizes never lose items when the config changes ----
+        cfg.storageSlots = 108;
+        ServerPlayer z = freshPlayer("Resize");
+        bag = ModItems.backpack();
+        items = BackpackData.read(bag);
+        items.set(0, new ItemStack(Items.DIAMOND, 4));
+        items.set(100, new ItemStack(Items.EMERALD, 2));
+        BackpackData.write(bag, items);
+        cfg.storageSlots = 27;
+        check(BackpackLayout.effectiveSize(bag) == 108, "config 27: a backpack with an item at slot 100 stays 108");
+        m = openBag(z, bag);
+        check(m.totalStorageSlots() == 108 && m.getSlot(0).getItem().is(Items.DIAMOND), "config lowered: the full backpack opens at 108");
+        m.scrollTo(7);
+        check(m.getSlot(m.visibleStorageSlots() - 9 + 1).getItem().is(Items.EMERALD), "... and slot 100 is still reachable by scrolling");
+        z.closeContainer();
+        items = BackpackData.read(bag);
+        items.set(100, ItemStack.EMPTY);
+        BackpackData.write(bag, items);
+        check(BackpackLayout.effectiveSize(bag) == 27, "config 27: with slot 100 emptied it shrinks to 27");
+        cfg.storageSlots = 81;
+        check(BackpackLayout.effectiveSize(bag) == 81, "config raised to 81: the existing backpack grows");
+        m = openBag(z, bag);
+        check(m.totalStorageSlots() == 81 && m.data().visibleRows() == 5, "opens at 81");
+        z.closeContainer();
+        cfg.storageSlots = saved;
+    }
+
+    /** The API and PowerContext.contents() see the whole container, not only what the window shows. */
+    private void apiSeesEverything() {
+        Config cfg = Config.INSTANCE;
+        int saved = cfg.storageSlots;
+        cfg.storageSlots = 108;
+        ServerPlayer q = freshPlayer("ApiAll");
+        ItemStack bag = ModItems.backpack();
+        WornBackpack.set(q, bag);
+        var views = ItemContainers.backpacksOf(q);
+        check(views.size() == 1 && views.get(0).size() == 108, "API (closed backpack): size() is the whole 108, not the window");
+        ItemContainerView v = views.get(0);
+        ItemStack rest = v.insert(new ItemStack(Items.DIAMOND, 64 * 107 + 10)); // fills 108 slots exactly
+        check(rest.isEmpty() && v.count(s -> s.is(Items.DIAMOND)) == 64 * 107 + 10, "API insert fills hidden rows too");
+        check(BackpackData.read(bag).get(107).is(Items.DIAMOND) && BackpackData.read(bag).get(107).getCount() == 10, "... saved in the stack, slot 107 included");
+        BackpackMenu m = openBag(q, bag);
+        check(m.visibleStorageSlots() == 45 && m.totalStorageSlots() == 108, "menu: 45 visible of 108 total");
+        views = ItemContainers.backpacksOf(q);
+        check(views.get(0).size() == 108 && views.get(0).get(107).is(Items.DIAMOND), "API (open backpack): live view of all 108 slots");
+        List<ItemStack> took = views.get(0).extract(s -> s.is(Items.DIAMOND), 64 * 100);
+        check(took.stream().mapToInt(ItemStack::getCount).sum() == 6400, "API extract takes exactly what was asked from anywhere");
+        check(!m.getSlot(0).getItem().is(Items.DIAMOND) || m.getSlot(0).getItem().getCount() <= 64, "the open menu follows the API (no desync)");
+        var pc = new dev.lumenmc.backpacks.power.PowerContext(q, bag, ItemStack.EMPTY, null, new com.google.gson.JsonObject());
+        check(pc.contents().size() == 108, "PowerContext.contents() sees all 108 slots");
+        q.closeContainer();
+        check(BackpackLayout.effectiveSize(bag) == 108, "BackpackLayout.effectiveSize(stack) reports the effective size");
+        cfg.storageSlots = saved;
+    }
+
+    // ---- migration claim ----
+
+    private net.minecraft.nbt.CompoundTag claimTag(int version, String type, List<ItemStack> items, boolean claimed) {
+        var ops = server.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+        var list = new net.minecraft.nbt.ListTag();
+        for (ItemStack s : items) list.add(ItemStack.CODEC.encodeStart(ops, s).getOrThrow());
+        var t = new net.minecraft.nbt.CompoundTag();
+        t.putInt("version", version);
+        t.putString("source", "travelersbackpack");
+        t.putString("type", type);
+        t.put("items", list);
+        t.putBoolean("claimed", claimed);
+        return t;
+    }
+
+    private java.nio.file.Path claimFile(net.minecraft.nbt.CompoundTag tag) throws java.io.IOException {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("lbclaim");
+        java.nio.file.Path f = dir.resolve(UUID.randomUUID() + ".nbt");
+        net.minecraft.nbt.NbtIo.writeCompressed(tag, f);
+        return f;
+    }
+
+    private static boolean fileClaimed(java.nio.file.Path f) throws java.io.IOException {
+        return net.minecraft.nbt.NbtIo.readCompressed(f, net.minecraft.nbt.NbtAccounter.unlimitedHeap()).getBooleanOr("claimed", false);
+    }
+
+    private static int backpacksOwned(ServerPlayer q) {
+        int n = BackpackData.isBackpack(WornBackpack.get(q)) ? 1 : 0;
+        for (int i = 0; i < q.getInventory().getContainerSize(); i++) if (BackpackData.isBackpack(q.getInventory().getItem(i))) n++;
+        return n;
+    }
+
+    private int droppedBackpacksNear(ServerPlayer q) {
+        return q.level().getEntitiesOfClass(ItemEntity.class, new AABB(q.blockPosition()).inflate(6), e -> BackpackData.isBackpack(e.getItem())).size();
+    }
+
+    private void migration() throws Exception {
+        var claim = dev.lumenmc.backpacks.MigrationClaim.class;
+        // 1. normal claim: one backpack, equipped, items conserved, file kept and marked
+        ServerPlayer a = freshPlayer("ClaimA");
+        List<ItemStack> in = new java.util.ArrayList<>(List.of(new ItemStack(Items.DIAMOND, 64), new ItemStack(Items.DIAMOND, 64), new ItemStack(Items.DIAMOND, 30),
+                new ItemStack(Items.APPLE, 5), new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.TOTEM_OF_UNDYING)));
+        java.nio.file.Path f = claimFile(claimTag(1, "enderman", in, false));
+        var out = dev.lumenmc.backpacks.MigrationClaim.claim(a, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && out.backpacks() == 1 && out.items() == 6, "claim: delivered one backpack (" + out + ")");
+        check(WornBackpack.has(a) && BackpackData.isBackpack(WornBackpack.get(a)), "claim: the first backpack is worn (claimEquip)");
+        Map<String, Integer> got = census(a);
+        check(got.getOrDefault("minecraft:diamond", 0) == 158 && countAll(WornBackpack.get(a), "minecraft:apple") == 5, "claim: every item is inside the backpack (" + got + ")");
+        check(fileClaimed(f) && java.nio.file.Files.exists(f), "claim: the file is kept and marked claimed");
+        // 2. idempotent
+        var again = dev.lumenmc.backpacks.MigrationClaim.claim(a, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(again.result() == dev.lumenmc.backpacks.MigrationClaim.Result.ALREADY_CLAIMED && backpacksOwned(a) == 1, "claim: a second claim delivers nothing");
+        // reconnect: a new player object with the same uuid reads the same file
+        check(dev.lumenmc.backpacks.MigrationClaim.claim(a, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.ALREADY_CLAIMED,
+                "claim: reconnecting does not deliver again");
+
+        // 3. overflow: 300 full stacks + a shulker with a backpack in it (never stored inside a backpack)
+        ServerPlayer b = freshPlayer("ClaimB");
+        List<ItemStack> big = new java.util.ArrayList<>();
+        for (int i = 0; i < 300; i++) big.add(new ItemStack(Items.COBBLESTONE, 64));
+        big.add(new ItemStack(Items.DIAMOND, 3));
+        f = claimFile(claimTag(1, "dragon", big, false));
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(b, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        Map<String, Integer> cb = census(b);
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && out.backpacks() == 3 && backpacksOwned(b) == 3, "overflow: 301 stacks make 3 backpacks (" + out + ")");
+        check(cb.getOrDefault("minecraft:cobblestone", 0) == 300 * 64 && cb.getOrDefault("minecraft:diamond", 0) == 3,
+                "overflow: the item totals are conserved (" + cb + ")");
+        boolean sizeOk = true;
+        for (int i = 0; i < b.getInventory().getContainerSize(); i++) {
+            ItemStack s = b.getInventory().getItem(i);
+            if (BackpackData.isBackpack(s)) sizeOk &= BackpackLayout.effectiveSize(s) == 108;
+        }
+        check(sizeOk, "overflow: the delivered backpacks are 108 slots");
+
+        // 4. corrupt file, wrong version, bad items
+        ServerPlayer d = freshPlayer("ClaimD");
+        java.nio.file.Path bad = java.nio.file.Files.createTempDirectory("lbclaim").resolve("x.nbt");
+        java.nio.file.Files.write(bad, new byte[]{1, 2, 3, 4, 5, 6, 7});
+        check(dev.lumenmc.backpacks.MigrationClaim.claim(d, bad, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.INVALID
+                && backpacksOwned(d) == 0 && java.nio.file.Files.exists(bad), "corrupt file: nothing delivered, file untouched");
+        f = claimFile(claimTag(2, "standard", in, false));
+        check(dev.lumenmc.backpacks.MigrationClaim.claim(d, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.INVALID && backpacksOwned(d) == 0,
+                "unknown version: nothing delivered");
+        var tag = claimTag(1, "standard", List.of(new ItemStack(Items.EMERALD, 12)), false);
+        var list = tag.getList("items").orElseThrow();
+        var junk = new net.minecraft.nbt.CompoundTag();
+        junk.putString("id", "nope:not_an_item");
+        junk.putInt("count", 3);
+        list.add(junk);
+        list.add(new net.minecraft.nbt.StringTag("garbage"));
+        f = claimFile(tag);
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(d, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && out.skipped() == 2 && countAll(WornBackpack.get(d), "minecraft:emerald") == 12,
+                "invalid items are skipped, the rest is delivered (" + out + ")");
+
+        // 5. no space: a full inventory and a worn backpack: backpacks fall at the feet, nothing is lost
+        ServerPlayer e = freshPlayer("ClaimE");
+        WornBackpack.set(e, ModItems.backpack());
+        for (int i = 0; i < 36; i++) e.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+        f = claimFile(claimTag(1, "standard", List.of(new ItemStack(Items.GOLD_INGOT, 40)), false));
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(e, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && backpacksOwned(e) == 1 && droppedBackpacksNear(e) >= 1,
+                "no space: the backpack is dropped at the player's feet (" + out + ")");
+        List<ItemEntity> drops = e.level().getEntitiesOfClass(ItemEntity.class, new AABB(e.blockPosition()).inflate(6), x -> BackpackData.isBackpack(x.getItem()));
+        check(drops.stream().anyMatch(x -> countAll(x.getItem(), "minecraft:gold_ingot") == 40), "no space: the dropped backpack holds the 40 gold ingots");
+
+        // 6. crash safety: marked BEFORE giving, un-marked when giving fails, never twice
+        ServerPlayer g = freshPlayer("ClaimG");
+        f = claimFile(claimTag(1, "standard", List.of(new ItemStack(Items.NETHERITE_INGOT, 5)), false));
+        final java.nio.file.Path ff = f;
+        boolean[] markedAtGive = {false};
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(g, f, (pl, bags, loose) -> {
+            try {
+                markedAtGive[0] = fileClaimed(ff);
+            } catch (java.io.IOException ex) {
+                throw new RuntimeException(ex);
+            }
+            throw new IllegalStateException("simulated crash while giving");
+        });
+        check(markedAtGive[0], "crash safety: the file was already marked claimed when the delivery started");
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.FAILED && !fileClaimed(f) && backpacksOwned(g) == 0, "crash safety: a failed delivery un-marks the file and gives nothing");
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(g, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && backpacksOwned(g) == 1, "crash safety: the retry delivers once");
+        check(dev.lumenmc.backpacks.MigrationClaim.claim(g, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.ALREADY_CLAIMED && backpacksOwned(g) == 1,
+                "crash safety: and never twice");
+        // a hard crash right after marking leaves claimed=true: a restart must not hand it out again
+        ServerPlayer h = freshPlayer("ClaimH");
+        f = claimFile(claimTag(1, "standard", List.of(new ItemStack(Items.DIAMOND, 1)), true));
+        check(dev.lumenmc.backpacks.MigrationClaim.claim(h, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.ALREADY_CLAIMED
+                && backpacksOwned(h) == 0, "crash safety: a file left marked by a crash is not delivered again after a restart");
+        // the real path: <world>/lumenbackpacks/migration/<uuid>.nbt, the way the join event finds it
+        ServerPlayer j = freshPlayer("ClaimJ");
+        java.nio.file.Path real = dev.lumenmc.backpacks.MigrationClaim.fileFor(j);
+        java.nio.file.Files.createDirectories(real.getParent());
+        net.minecraft.nbt.NbtIo.writeCompressed(claimTag(1, "standard", List.of(new ItemStack(Items.DIAMOND, 2)), false), real);
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(j);
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && fileClaimed(real), "claim by uuid from the world folder works");
     }
 
     // ---- powers ----
@@ -761,6 +1098,14 @@ public class ServerTest implements ModInitializer {
         throw new IllegalStateException("no menu slot for inventory slot " + invSlot);
     }
 
+    private static int playerMenuSlot(ServerPlayer who, BackpackMenu m, int invSlot) {
+        for (int i = 0; i < m.slots.size(); i++) {
+            var s = m.slots.get(i);
+            if (s.container == who.getInventory() && s.getContainerSlot() == invSlot) return i;
+        }
+        throw new IllegalStateException("no menu slot for inventory slot " + invSlot);
+    }
+
     private int shulkerMenuSlot(BackpackMenu m) {
         for (int i = 0; i < m.storageSlots(); i++) if (m.getSlot(i).getItem().is(Items.SHULKER_BOX)) return i;
         throw new IllegalStateException("no shulker");
@@ -799,7 +1144,9 @@ public class ServerTest implements ModInitializer {
                     return box;
                 });
         // the worn backpack gets reopened so the menu's reference is the worn slot; also fuzz a carried one in a second round
-        for (int round = 0; round < 2; round++) {
+        int savedSlots = Config.INSTANCE.storageSlots;
+        for (int round = 0; round < 3; round++) {
+            Config.INSTANCE.storageSlots = round == 2 ? 108 : savedSlots; // round 2: a 108-slot backpack, scrolling, a config change mid-run
             inv.clearContent();
             ItemStack target = bag;
             if (round == 0) {
@@ -813,14 +1160,23 @@ public class ServerTest implements ModInitializer {
             }
             BackpackMenu m = menu();
             check(m != null, "fuzz round " + round + ": menu open");
-            for (int i = 0; i < 20; i++) {
+            if (round == 2) {
+                check(m.totalStorageSlots() == 108 && m.maxScroll() == 7, "fuzz round 2: a 108-slot backpack (45 shown, scrolls 7 rows)");
+                m.serverContainer().setItem(100, new ItemStack(Items.EMERALD, 12));
+                m.serverContainer().setItem(60, new ItemStack(Items.GOLD_INGOT, 33));
+                m.serverContainer().setItem(30, new ItemStack(Items.TOTEM_OF_UNDYING));
+            }
+            int[] cfgSeq = {27, 108, 54};
+            int[] cfgAt = {1500, 3000, 3500};
+            int cfgNext = 0;
+            for (int i = 0; i < (round == 2 ? 34 : 20); i++) {
                 ItemStack s = pool[rnd.nextInt(pool.length)].get();
                 if (s.is(Items.SHULKER_BOX) && ItemContainerContents.EMPTY.equals(s.get(DataComponents.CONTAINER)) && rnd.nextBoolean()) {
                     s.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 5), ItemStack.EMPTY,
                             new ItemStack(Items.APPLE, 3))));
                 }
                 int slot = rnd.nextInt(36);
-                if (slot == (round == 1 ? 9 : -1)) continue;
+                if (slot == (round >= 1 ? 9 : -1)) continue;
                 inv.setItem(slot, s);
             }
             Map<String, Integer> start = census();
@@ -830,6 +1186,33 @@ public class ServerTest implements ModInitializer {
             String badStep = null;
             for (int step = 0; step < 4000 && ok; step++) {
                 int slotCount = m.slots.size();
+                if (round == 2 && cfgNext < 3 && step >= cfgAt[cfgNext]) {
+                    // config storageSlots changes in the middle of the game: close, change, reopen (the carried stack goes to the inventory first)
+                    ItemStack cur = m.getCarried();
+                    if (cur.isEmpty() || inv.add(cur)) {
+                        m.setCarried(ItemStack.EMPTY);
+                        Config.INSTANCE.storageSlots = cfgSeq[cfgNext++];
+                        p.closeContainer();
+                        BackpackAccess.openFromInventory(p, 9);
+                        m = menu();
+                        int need = BackpackLayout.neededSize(BackpackData.read(target));
+                        if (m == null || m.totalStorageSlots() != Math.max(Config.INSTANCE.storageSlots, need)) {
+                            ok = false;
+                            badStep = "step " + step + " resize: wrong effective size " + (m == null ? "no menu" : m.totalStorageSlots());
+                            break;
+                        }
+                    }
+                }
+                if (m.maxScroll() > 0 && rnd.nextInt(10) == 0) {
+                    switch (rnd.nextInt(5)) {
+                        case 0 -> m.scrollBy(1);
+                        case 1 -> m.scrollBy(-1);
+                        case 2 -> m.scrollTo(rnd.nextInt(m.maxScroll() + 1));
+                        case 3 -> m.handleWheel(p, m.containerId, rnd.nextBoolean() ? 1 : -1);
+                        default -> m.clicked(m.controlStart() + (rnd.nextBoolean() ? BackpackView.C_UP : BackpackView.C_DOWN), rnd.nextInt(2),
+                                rnd.nextBoolean() ? ContainerInput.PICKUP : ContainerInput.QUICK_MOVE, p);
+                    }
+                }
                 int slot = pickSlot(rnd, m);
                 if (rnd.nextInt(25) == 0) {
                     // drag across three slots
@@ -883,13 +1266,29 @@ public class ServerTest implements ModInitializer {
                             badStep = "step " + step + " backpack inside backpack at " + i;
                         }
                     }
+                    if (m.scrollRow() < 0 || m.scrollRow() > m.maxScroll()) {
+                        ok = false;
+                        badStep = "step " + step + " scroll row out of range: " + m.scrollRow();
+                    }
+                    for (int i = 0; i < m.visibleStorageSlots() && ok; i++) {
+                        if (m.getSlot(i).getContainerSlot() != m.scrollRow() * 9 + i || !ItemStack.matches(m.getSlot(i).getItem(), live.get(m.scrollRow() * 9 + i))) {
+                            ok = false;
+                            badStep = "step " + step + " window slot " + i + " does not show real slot " + (m.scrollRow() * 9 + i);
+                        }
+                    }
+                    for (int i = BackpackLayout.neededSize(live) ; i < BackpackLayout.STORAGE_MAX && ok; i++) {
+                        if (!live.get(i).isEmpty()) {
+                            ok = false;
+                            badStep = "step " + step + " item outside the effective size at " + i;
+                        }
+                    }
                     if (!m.stillValid(p)) {
                         ok = false;
                         badStep = "step " + step + " menu became invalid";
                     }
                 }
             }
-            check(ok, "fuzz round " + round + ": 4000 random clicks, nothing created/lost, always saved, never nested" + (badStep == null ? "" : " :: " + badStep));
+            check(ok, "fuzz round " + round + ": 4000 random clicks (round 2: 108 slots, random scrolls, config changes), nothing created/lost, always saved, never nested" + (badStep == null ? "" : " :: " + badStep));
             // hand everything back to the inventory view so the next round starts clean
             m.setCarried(ItemStack.EMPTY);
             p.closeContainer();
@@ -897,6 +1296,7 @@ public class ServerTest implements ModInitializer {
                 // keep the worn backpack's contents for the death check: they stay on it
             }
         }
+        Config.INSTANCE.storageSlots = savedSlots;
         // restore: wear the original bag again for the death check
         inv.clearContent();
         if (WornBackpack.get(p) != bag) WornBackpack.set(p, bag);

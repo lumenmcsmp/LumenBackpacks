@@ -15,8 +15,13 @@ public final class Config {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     public static Config INSTANCE = new Config();
 
-    /** Storage rows shown (1 to 6). Items in rows a smaller value would hide stay visible, so lowering it never loses anything. */
-    public int rows = 3;
+    /**
+     * Storage slots per backpack: 27, 54, 81 or 108 (default 54). Other values are rounded to the nearest valid one. A backpack never
+     * shrinks below what its items need, so lowering this never loses anything; raising it grows existing backpacks.
+     */
+    public int storageSlots = BackpackLayout.DEFAULT_STORAGE;
+    /** When a migration claim is delivered and the player wears no backpack, wear the first one delivered. */
+    public boolean claimEquip = true;
     /** Show the power slot (where a power item goes). */
     public boolean powerSlot = true;
     /** Show the tool slot (one tool or damageable item). */
@@ -62,7 +67,11 @@ public final class Config {
 
     /** Repairs values a hand edit can break. */
     public void fix() {
-        rows = BackpackLayout.clampRows(rows);
+        if (!BackpackLayout.isValidSize(storageSlots)) {
+            int fixed = BackpackLayout.roundConfig(storageSlots);
+            LumenBackpacks.LOGGER.warn("config storageSlots={} is not 27, 54, 81 or 108: using {}", storageSlots, fixed);
+            storageSlots = fixed;
+        }
         if (tooltipLines < 0) tooltipLines = 0;
         if (defaultSkin == null || defaultSkin.isBlank()) defaultSkin = "lumenbackpacks:forest";
         if (powers == null) powers = new LinkedHashMap<>();

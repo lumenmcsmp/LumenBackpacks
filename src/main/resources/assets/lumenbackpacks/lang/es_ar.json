@@ -55,11 +55,17 @@
   "lumenbackpacks.msg.ender_unavailable": "Ponete la mochila con el Poder Cofre del Ender para abrirlo",
   "lumenbackpacks.ui.look": "Aspecto: %1$s",
   "lumenbackpacks.ui.look.tip": "Clic: siguiente aspecto. Clic derecho: aspecto anterior",
-  "lumenbackpacks.ui.tool": "Ranura de herramienta",
-  "lumenbackpacks.ui.tool.tip": "Una herramienta va en la ranura de la derecha",
-  "lumenbackpacks.ui.power": "Ranura de poder",
-  "lumenbackpacks.ui.power.tip": "Un ítem de poder va en la ranura de la derecha (la mochila tiene que estar equipada)",
   "lumenbackpacks.ui.disabled": "Desactivada en este servidor",
   "lumenbackpacks.ui.no_power": "Sin poder",
-  "lumenbackpacks.button.wear_toggle": "Equipar / sacar la mochila"
+  "lumenbackpacks.button.wear_toggle": "Equipar / sacar la mochila",
+  "lumenbackpacks.ui.up": "Subir",
+  "lumenbackpacks.ui.down": "Bajar",
+  "lumenbackpacks.ui.up_off": "Ya estás arriba de todo",
+  "lumenbackpacks.ui.down_off": "Ya estás abajo de todo",
+  "lumenbackpacks.ui.scroll.tip": "Clic: una fila. Clic derecho: una página. Shift + clic: hasta el final",
+  "lumenbackpacks.ui.rows": "Filas %1$s-%2$s de %3$s",
+  "lumenbackpacks.ui.rows.tip": "Los slots de herramienta y poder están a la derecha. Con el mod podés usar la rueda del mouse",
+  "lumenbackpacks.msg.claim_done": "El contenido de tu mochila vieja ahora está en %1$s mochila(s) de LumenBackpacks",
+  "lumenbackpacks.msg.claim_dropped": "Tu inventario estaba lleno: algunas mochilas cayeron a tus pies",
+  "lumenbackpacks.msg.claim_failed": "No se pudo entregar el contenido de tu mochila vieja. Está a salvo: un admin puede revisar el log"
 }

@@ -63,12 +63,17 @@ final class UiItems {
                 : make(Items.ARMOR_STAND, text(lang, "lumenbackpacks.button.wear"), text(lang, "lumenbackpacks.button.wear.tip"));
     }
 
-    static ItemStack toolLabel(String lang) {
-        return make(Items.STAINED_GLASS_PANE.lightBlue(), text(lang, "lumenbackpacks.ui.tool"), text(lang, "lumenbackpacks.ui.tool.tip"));
+    /** Scroll button of the control row: an arrow-like item when it can move, a gray pane when it cannot. */
+    static ItemStack scroll(String lang, boolean up, boolean enabled) {
+        if (!enabled) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, up ? "lumenbackpacks.ui.up_off" : "lumenbackpacks.ui.down_off"));
+        return make(up ? Items.SPECTRAL_ARROW : Items.ARROW, text(lang, up ? "lumenbackpacks.ui.up" : "lumenbackpacks.ui.down"),
+                text(lang, "lumenbackpacks.ui.scroll.tip"));
     }
 
-    static ItemStack powerLabel(String lang) {
-        return make(Items.STAINED_GLASS_PANE.purple(), text(lang, "lumenbackpacks.ui.power"), text(lang, "lumenbackpacks.ui.power.tip"));
+    /** "Rows first-last of total" indicator. */
+    static ItemStack rows(String lang, int first, int last, int total) {
+        return make(Items.STAINED_GLASS_PANE.lightBlue(), text(lang, "lumenbackpacks.ui.rows", first, last, total),
+                text(lang, "lumenbackpacks.ui.rows.tip"));
     }
 
     static ItemStack disabled(String lang) {

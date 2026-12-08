@@ -55,11 +55,17 @@
   "lumenbackpacks.msg.ender_unavailable": "Wear the backpack with the Ender Chest Power to open it",
   "lumenbackpacks.ui.look": "Look: %1$s",
   "lumenbackpacks.ui.look.tip": "Click: next skin. Right click: previous skin",
-  "lumenbackpacks.ui.tool": "Tool slot",
-  "lumenbackpacks.ui.tool.tip": "One tool goes in the slot on the right",
-  "lumenbackpacks.ui.power": "Power slot",
-  "lumenbackpacks.ui.power.tip": "One power item goes in the slot on the right (the backpack must be worn)",
   "lumenbackpacks.ui.disabled": "Disabled on this server",
   "lumenbackpacks.ui.no_power": "No power",
-  "lumenbackpacks.button.wear_toggle": "Wear / take off the backpack"
+  "lumenbackpacks.button.wear_toggle": "Wear / take off the backpack",
+  "lumenbackpacks.ui.up": "Scroll up",
+  "lumenbackpacks.ui.down": "Scroll down",
+  "lumenbackpacks.ui.up_off": "Top reached",
+  "lumenbackpacks.ui.down_off": "Bottom reached",
+  "lumenbackpacks.ui.scroll.tip": "Click: one row. Right click: a page. Shift-click: to the end",
+  "lumenbackpacks.ui.rows": "Rows %1$s-%2$s of %3$s",
+  "lumenbackpacks.ui.rows.tip": "Tool and power slots are on the right. With the mod you can use the mouse wheel",
+  "lumenbackpacks.msg.claim_done": "Your old backpack contents are now in %1$s LumenBackpacks backpack(s)",
+  "lumenbackpacks.msg.claim_dropped": "Your inventory was full: some backpacks were dropped at your feet",
+  "lumenbackpacks.msg.claim_failed": "Could not deliver your old backpack contents. They are safe: an admin can check the log"
 }

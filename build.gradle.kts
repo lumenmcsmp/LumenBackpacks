@@ -71,7 +71,8 @@ tasks.register("prepareServerTest") {
         File(d, "server.properties").writeText(
             "online-mode=false\nlevel-type=minecraft\\:flat\nspawn-protection=0\nview-distance=4\n" +
             "simulation-distance=4\nspawn-monsters=false\nspawn-animals=false\ngenerate-structures=false\n" +
-            "level-name=world\nmax-tick-time=-1\nserver-port=25677\n")
+            "level-name=world\nmax-tick-time=-1\nserver-port=25814\n" +
+            "generator-settings={\"biome\"\\:\"minecraft\\:plains\",\"layers\"\\:[{\"block\"\\:\"minecraft\\:bedrock\",\"height\"\\:1},{\"block\"\\:\"minecraft\\:dirt\",\"height\"\\:2},{\"block\"\\:\"minecraft\\:grass_block\",\"height\"\\:1}]}\n")
         File(d, "world").deleteRecursively()
         File(d, "config").deleteRecursively()
     }

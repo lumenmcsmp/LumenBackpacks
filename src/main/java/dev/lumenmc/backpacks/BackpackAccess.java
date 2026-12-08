@@ -63,7 +63,7 @@ public final class BackpackAccess {
         Config cfg = Config.INSTANCE;
         Identifier skin = Skins.effective(BackpackData.skin(stack));
         boolean worn = ref instanceof BackpackRef.Worn;
-        OpenData data = new OpenData(BackpackLayout.effectiveRows(cfg.rows, container.getItems()), cfg.powerSlot, cfg.toolSlot,
+        OpenData data = new OpenData(BackpackLayout.effectiveSize(cfg.storageSlots, container.getItems()), cfg.powerSlot, cfg.toolSlot,
                 ref instanceof BackpackRef.InSlot s ? s.slot() : -1, worn, skin == null ? LumenBackpacks.id("forest") : skin,
                 customName(stack));
         // a plain vanilla chest window: every client can show it

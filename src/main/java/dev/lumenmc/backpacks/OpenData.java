@@ -5,7 +5,7 @@ import net.minecraft.resources.Identifier;
 /**
  * What the server needs to build the backpack window (nothing is sent to clients: the window is a vanilla chest menu).
  *
- * @param rows        storage rows shown
+ * @param size        the backpack's effective storage size (27, 54, 81 or 108); the window shows at most 5 rows of it
  * @param powerSlot   whether the power slot exists
  * @param toolSlot    whether the tool slot exists
  * @param lockedSlot  inventory slot holding this very backpack (it cannot be touched while open), or -1 when worn
@@ -13,8 +13,19 @@ import net.minecraft.resources.Identifier;
  * @param skin        the skin shown now
  * @param name        the custom name ("" when none)
  */
-public record OpenData(int rows, boolean powerSlot, boolean toolSlot, int lockedSlot, boolean worn, Identifier skin, String name) {
-    public int storageSlots() {
-        return rows * BackpackLayout.COLUMNS;
+public record OpenData(int size, boolean powerSlot, boolean toolSlot, int lockedSlot, boolean worn, Identifier skin, String name) {
+    /** Storage slots the backpack holds. */
+    public int totalStorageSlots() {
+        return size;
+    }
+
+    /** Storage rows the window shows at once. */
+    public int visibleRows() {
+        return BackpackLayout.visibleRows(size);
+    }
+
+    /** Storage slots the window shows at once (menu slots 0..n-1). */
+    public int visibleStorageSlots() {
+        return visibleRows() * BackpackLayout.COLUMNS;
     }
 }

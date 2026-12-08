@@ -11,8 +11,8 @@ One backpack, many skins. Wear it on your back, open it with a key or a button, 
 
 - **One item, many looks.** Open the backpack, press **Look**, pick a skin (8 built in) and optionally give it a name. The skin shows on your back for everyone.
 - **Wear it:** right click with it in hand (when the back slot is free; Shift + right click opens it instead, and with a backpack already worn right click opens the carried one). It goes in its own back slot, so it does not compete with armor, an elytra or the offhand. Also the **wear button** in its window and, with the mod, a **W** button next to the inventory.
-- **Opens with** right click (see above), `/backpack` (opens the worn one, or the first carried; `/backpack wear`, `/backpack takeoff`), and, with the mod, a key (Controls > LumenBackpacks, no default key) or the backpack button next to your inventory.
-- **Inside:** 3 rows of storage (configurable, up to 5), a **power slot** (put a power item in it, see Powers) and a **tool slot**. Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
+- **Opens with** right click (see above), `/backpack` (opens the worn one, or the first carried; `/backpack wear`, `/backpack takeoff`), and, with the mod, a key (Controls > LumenBackpacks, **unbound by default**: no mod of ours claims a default key, pick one yourself) or the backpack button next to your inventory.
+- **Inside:** 27, 54, 81 or 108 slots of storage (server config, default 54; the window shows 5 rows and scrolls), a **power slot** (put a power item in it, see Powers) and a **tool slot**. Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
 - **Safe:** every change is saved on the spot, nothing is ever lost or duplicated. If you die the worn backpack drops as an item with everything in it (fire proof item; `keepInventory` is respected).
 - **Tooltip** (item lore, rebuilt on every change) lists the biggest item totals and the power.
 - **Recipe:** 6 leather, 1 string, 1 chest (data pack file `data/lumenbackpacks/recipe/backpack.json`, replace it freely).
@@ -46,8 +46,9 @@ Nothing is registered (no Item, MenuType, DataComponentType, block, block entity
 |---|---|---|
 | Backpack item | custom icon per skin, name and tooltip in your language | a **chest** named "Backpack" with a lore summary of what is inside (English text; Spanish text comes only from the mod's lang file) |
 | Power items | custom icons | a heart of the sea / nautilus shell / shulker shell / disc fragment / prismarine crystals with a name and lore |
-| Window | the same chest window plus a **Look** button (skin picker, name) to its right | the vanilla chest window: storage rows, then a **control row** at the bottom |
-| Control row | same | look (click: next skin, right click: previous), wear / take off, tool slot, power slot, power ON/OFF (green/red pane), ender chest. Labels follow the player's game language (the server picks English or Spanish) |
+| Window | the same chest window plus a **Look** button (skin picker, name) to its right | the vanilla chest window: up to 5 storage rows, then a **control row** at the bottom (scroll with its up/down buttons) |
+| Control row | same | look (click: next skin, right click: previous), wear / take off, **scroll up / rows X-Y of Z / scroll down** (click: a row, right click: a page, Shift-click: the end), tool slot, power slot, power ON/OFF (green/red pane), ender chest. Labels follow the player's game language (the server picks English or Spanish) |
+| Scrolling | mouse wheel over the window (`scroll_v3`, validated and rate limited by the server), plus the buttons | the control row buttons |
 | On your back | the skin model, for you and others | nothing is drawn (it is a chest in a hidden slot) |
 | Key / inventory buttons | yes | no: use right click with the item in hand, or `/backpack` |
 
@@ -58,7 +59,8 @@ Things the server does so the chest does not behave like a chest: placing it is 
 
 | Option | Default | Meaning |
 |---|---|---|
-| `rows` | `3` | Storage rows (1 to 5: the vanilla chest window has at most 6 rows and one is the control row). Lowering it never hides items that are already in lower rows |
+| `storageSlots` | `54` | Storage slots per backpack: 27, 54, 81 or 108. Anything else is rounded to the nearest valid value (logged). A backpack never shrinks below what its items need: lowering this never trims a full backpack, raising it grows the existing ones |
+| `claimEquip` | `true` | A migration claim (see below) wears the first delivered backpack when the player wears none |
 | `powerSlot` | `true` | Show the power slot |
 | `toolSlot` | `true` | Show the tool slot |
 | `rightClickEquips` | `true` | Right click with the backpack in hand wears it (when the back slot is free); Shift + right click opens it. `false` flips both |
@@ -67,6 +69,17 @@ Things the server does so the chest does not behave like a chest: placing it is 
 | `powers` | `{}` | One section per power with its own options (filled in by each power) |
 
 Client: `config/lumenbackpacks-client.json` (`showInventoryButton`, `showWornBackpacks`).
+
+## Size and scrolling
+The window is a vanilla chest window, so it shows at most **5 storage rows plus the control row**. A 27-slot backpack shows 3 rows; bigger ones scroll. Scroll state lives in the open window only (never saved).
+- **Without the mod:** the control row has **up**, **rows X-Y of Z** and **down**. Click = one row, right click = a page, Shift-click = top/bottom. They are gray panes when they cannot move.
+- **With the mod:** the mouse wheel over the window scrolls too.
+- Shift-click from your inventory fills the *whole* backpack (hidden rows too); clicks, double click, drag, number keys and swap act on the real slot you see.
+- Effective size of each backpack = max(config, what its last occupied slot needs rounded up to 27). Items are never lost when the config changes.
+- Power and tool items live at fixed slots 108/109 of the container. Backpacks from 0.1-0.3 (power/tool at 45/46) are converted the first time they are read.
+
+## Migration claim
+An offline tool can leave `<world>/lumenbackpacks/migration/<player uuid>.nbt` (compressed NBT: `version:1`, `source`, `type`, `items` = the game's ItemStack codec, flat list, `claimed:false`). When that player joins, all the items go into LumenBackpacks backpacks (108 slots each; a 2nd and 3rd backpack when it overflows; a skin named like `type` if it exists), delivered to the inventory (the feet when full) and the first one is worn if nothing is worn (`claimEquip`). The file is marked `claimed:true` + `claimedAt` (atomic write, **before** delivering; reverted if delivery throws) and kept as a backup. Invalid items are logged and skipped; the log lists every item count. If the server dies exactly between marking and giving, nothing is given twice: set `claimed` back to `false` by hand to retry.
 
 ## Add skins
 A data pack file `data/<ns>/lumenbackpacks/skin/<name>.json` (loaded by a reload listener, not a registry) with `{"color": <argb int>, "order": 10}`, a texture at `<ns>:textures/entity/backpack/<name>.png` (64x64, same layout as the built-in ones) and a lang key `lumenbackpacks.skin.<ns>.<name>` (or a literal `"name"` in the JSON). The server's list reaches the clients that have the mod (a custom model for a data pack skin needs a resource pack override of `assets/minecraft/items/chest.json`).

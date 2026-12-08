@@ -19,29 +19,77 @@ class LayoutTest {
     @Test
     void slotNumbersAreStable() {
         // changing these would move players' items: this test is the alarm
-        assertEquals(45, BackpackLayout.STORAGE_MAX);
-        assertEquals(45, BackpackLayout.POWER_SLOT);
-        assertEquals(46, BackpackLayout.TOOL_SLOT);
-        assertEquals(47, BackpackLayout.TOTAL);
+        assertEquals(108, BackpackLayout.STORAGE_MAX);
+        assertEquals(108, BackpackLayout.POWER_SLOT);
+        assertEquals(109, BackpackLayout.TOOL_SLOT);
+        assertEquals(110, BackpackLayout.TOTAL);
+        assertEquals(54, BackpackLayout.DEFAULT_STORAGE);
     }
 
     @Test
-    void rowsAreClamped() {
-        assertEquals(1, BackpackLayout.clampRows(0));
-        assertEquals(5, BackpackLayout.clampRows(10), "a vanilla chest window has 6 rows, one is the control row");
-        assertEquals(3, BackpackLayout.clampRows(3));
+    void configRoundsToTheNearestMultipleOf27InRange() {
+        assertEquals(27, BackpackLayout.roundConfig(-5));
+        assertEquals(27, BackpackLayout.roundConfig(0));
+        assertEquals(27, BackpackLayout.roundConfig(40));
+        assertEquals(54, BackpackLayout.roundConfig(41));
+        assertEquals(54, BackpackLayout.roundConfig(54));
+        assertEquals(81, BackpackLayout.roundConfig(80));
+        assertEquals(108, BackpackLayout.roundConfig(500));
+        for (int n : new int[]{27, 54, 81, 108}) assertTrue(BackpackLayout.isValidSize(n));
+        assertFalse(BackpackLayout.isValidSize(45));
     }
 
     @Test
-    void lowerRowsNeverHideItems() {
+    void windowRowsAndScrollForTheFourSizes() {
+        assertEquals(3, BackpackLayout.visibleRows(27));
+        assertEquals(5, BackpackLayout.visibleRows(54));
+        assertEquals(5, BackpackLayout.visibleRows(81));
+        assertEquals(5, BackpackLayout.visibleRows(108));
+        assertEquals(0, BackpackLayout.maxScroll(27));
+        assertEquals(1, BackpackLayout.maxScroll(54));
+        assertEquals(4, BackpackLayout.maxScroll(81));
+        assertEquals(7, BackpackLayout.maxScroll(108));
+    }
+
+    @Test
+    void loweringTheConfigNeverTrimsAFullBackpack() {
         NonNullList<ItemStack> items = NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
-        assertEquals(3, BackpackLayout.effectiveRows(3, items));
-        items.set(40, new ItemStack(Items.DIAMOND)); // row 5 (slots 36-44)
-        assertEquals(5, BackpackLayout.effectiveRows(3, items), "row 5 holds an item, so it stays visible");
-        assertEquals(5, BackpackLayout.effectiveRows(5, items));
-        assertEquals(5, BackpackLayout.effectiveRows(9, items));
+        assertEquals(27, BackpackLayout.effectiveSize(27, items));
+        assertEquals(108, BackpackLayout.effectiveSize(108, items));
+        items.set(26, new ItemStack(Items.DIAMOND));
+        assertEquals(27, BackpackLayout.effectiveSize(27, items));
+        items.set(27, new ItemStack(Items.DIAMOND)); // first slot of the second 27
+        assertEquals(54, BackpackLayout.effectiveSize(27, items), "slot 27 needs 54");
+        items.set(100, new ItemStack(Items.DIAMOND));
+        assertEquals(108, BackpackLayout.effectiveSize(27, items));
+        assertEquals(108, BackpackLayout.effectiveSize(54, items));
         items.set(BackpackLayout.POWER_SLOT, new ItemStack(Items.BEACON));
-        assertEquals(5, BackpackLayout.effectiveRows(1, items), "the power slot does not count as a storage row");
+        items.set(100, ItemStack.EMPTY);
+        assertEquals(54, BackpackLayout.effectiveSize(27, items), "the power slot does not count as storage");
+    }
+
+    @Test
+    void layoutOneBackpackKeepsItsPowerAndToolWhenRead() {
+        ItemStack bag = ModItems.backpack();
+        List<ItemStack> old = new ArrayList<>(NonNullList.withSize(47, ItemStack.EMPTY));
+        old.set(3, new ItemStack(Items.DIAMOND, 5));
+        old.set(44, new ItemStack(Items.APPLE, 2));
+        old.set(45, ModItems.power(ModItems.MAGNET));
+        old.set(46, new ItemStack(Items.IRON_PICKAXE));
+        bag.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(old));
+        var read = BackpackData.read(bag);
+        assertTrue(ModItems.isPower(read.get(BackpackLayout.POWER_SLOT), ModItems.MAGNET));
+        assertTrue(read.get(BackpackLayout.TOOL_SLOT).is(Items.IRON_PICKAXE));
+        assertTrue(read.get(45).isEmpty() && read.get(46).isEmpty());
+        assertEquals(5, read.get(3).getCount());
+        assertEquals(2, read.get(44).getCount());
+        BackpackData.write(bag, read);
+        // after one write the marker is set: slots 45/46 are ordinary storage now
+        var again = BackpackData.read(bag);
+        again.set(45, new ItemStack(Items.STONE));
+        BackpackData.write(bag, again);
+        assertTrue(BackpackData.read(bag).get(45).is(Items.STONE));
+        assertTrue(ModItems.isPower(BackpackData.read(bag).get(BackpackLayout.POWER_SLOT), ModItems.MAGNET));
     }
 
     @Test

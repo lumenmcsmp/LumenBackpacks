@@ -90,7 +90,7 @@ public final class ItemContainers {
     private static ItemContainerView viewOfBackpack(ServerPlayer player, ItemStack bag) {
         BackpackMenu open = player.containerMenu instanceof BackpackMenu m ? m : null;
         if (open != null && open.serverContainer() != null && open.serverContainer().owner() == bag) {
-            return BuiltInProviders.wrap(open.serverContainer());
+            return BuiltInProviders.wrap(open.serverContainer(), open.totalStorageSlots());
         }
         return BuiltInProviders.BACKPACKS.open(bag, () -> {});
     }
