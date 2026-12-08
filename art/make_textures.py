@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main")
 ASSETS = os.path.join(ROOT, "resources", "assets", "lumenbackpacks")
 DATA = os.path.join(ROOT, "resources", "data", "lumenbackpacks", "lumenbackpacks", "skin")
+ROOT_DATA = os.path.join(ROOT, "resources", "data", "lumenbackpacks")
 
 # id: (order, base, dark, light, accent)
 SKINS = {
@@ -147,6 +148,50 @@ def power_core():
     img.save(os.path.join(path, "power_core.png"))
 
 
+# power items: a gem in the power's colour with a small white glyph. (name, base, light, dark, glyph pixels, recipe)
+POWERS = {
+    "power_magnet": ((220, 60, 60), (255, 130, 120), (110, 20, 30),
+                     [(5, 5), (5, 6), (5, 7), (5, 8), (6, 9), (7, 9), (8, 9), (9, 8), (10, 7), (10, 6), (10, 5)],
+                     {"pattern": ["R R", "I I", "III"], "key": {"R": "minecraft:redstone", "I": "minecraft:iron_ingot"}, "trigger": "minecraft:iron_ingot"}),
+    "power_autofeed": ((70, 190, 90), (150, 240, 150), (20, 90, 40),
+                       [(7, 4), (8, 4), (6, 6), (7, 6), (9, 6), (10, 6), (6, 7), (10, 7), (6, 8), (10, 8), (7, 9), (9, 9), (8, 10)],
+                       {"pattern": ["GBG", "BCB", "GBG"], "key": {"G": "minecraft:gold_ingot", "B": "minecraft:bread", "C": "minecraft:golden_carrot"}, "trigger": "minecraft:golden_carrot"}),
+    "power_enderchest": ((140, 70, 210), (200, 150, 250), (50, 20, 100),
+                         [(5, 6), (6, 6), (7, 6), (8, 6), (9, 6), (10, 6), (5, 7), (10, 7), (5, 8), (6, 8), (7, 8), (8, 8), (9, 8), (10, 8), (5, 9), (10, 9), (5, 10), (6, 10), (7, 10), (8, 10), (9, 10), (10, 10)],
+                         {"pattern": ["OPO", "PCP", "OPO"], "key": {"O": "minecraft:obsidian", "P": "minecraft:ender_pearl", "C": "minecraft:ender_chest"}, "trigger": "minecraft:ender_chest"}),
+    "power_totem": ((235, 190, 60), (255, 235, 140), (120, 80, 10),
+                    [(6, 4), (7, 4), (8, 4), (9, 4), (6, 5), (9, 5), (7, 6), (8, 6), (7, 7), (8, 7), (6, 8), (9, 8), (7, 9), (8, 9), (7, 10), (8, 10)],
+                    {"pattern": ["GEG", "ETE", "GEG"], "key": {"G": "minecraft:gold_ingot", "E": "minecraft:emerald", "T": "minecraft:totem_of_undying"}, "trigger": "minecraft:totem_of_undying"}),
+}
+
+
+def power_items():
+    """Textures, item definitions, models, recipes and recipe-unlock advancements of the power items."""
+    for name, (base, light, dark, glyph, recipe) in POWERS.items():
+        img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.polygon([(8, 1), (13, 7), (8, 15), (3, 7)], fill=base + (255,), outline=dark + (255,))
+        d.polygon([(8, 2), (8, 14), (4, 7)], fill=light + (255,))
+        d.polygon([(8, 2), (12, 7), (8, 8)], fill=tuple(int(c * 0.8) for c in base) + (255,))
+        for pt in glyph:
+            d.point(pt, fill=(255, 255, 255, 255))
+        os.makedirs(os.path.join(ASSETS, "textures", "item"), exist_ok=True)
+        img.save(os.path.join(ASSETS, "textures", "item", name + ".png"))
+        write_json(os.path.join(ASSETS, "items", name + ".json"), {"model": {"type": "minecraft:model", "model": f"lumenbackpacks:item/{name}"}})
+        write_json(os.path.join(ASSETS, "models", "item", name + ".json"),
+                   {"parent": "minecraft:item/generated", "textures": {"layer0": f"lumenbackpacks:item/{name}"}})
+        write_json(os.path.join(ROOT_DATA, "recipe", name + ".json"),
+                   {"type": "minecraft:crafting_shaped", "category": "equipment", "key": recipe["key"], "pattern": recipe["pattern"],
+                    "result": {"id": f"lumenbackpacks:{name}"}})
+        crit = "has_" + recipe["trigger"].split(":")[1]
+        write_json(os.path.join(ROOT_DATA, "advancement", "recipes", name + ".json"), {
+            "parent": "minecraft:recipes/root",
+            "criteria": {crit: {"conditions": {"items": [{"items": recipe["trigger"]}]}, "trigger": "minecraft:inventory_changed"},
+                         "has_the_recipe": {"conditions": {"recipes": f"lumenbackpacks:{name}"}, "trigger": "minecraft:recipe_unlocked"}},
+            "requirements": [["has_the_recipe", crit]],
+            "rewards": {"recipes": [f"lumenbackpacks:{name}"]}})
+
+
 def gui_sprite():
     img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -169,5 +214,6 @@ if __name__ == "__main__":
         skin_data(name, order, base)
     models()
     power_core()
+    power_items()
     gui_sprite()
     print("done:", len(SKINS), "skins")

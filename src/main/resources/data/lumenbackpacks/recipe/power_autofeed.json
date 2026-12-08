@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "G": "minecraft:gold_ingot",
+    "B": "minecraft:bread",
+    "C": "minecraft:golden_carrot"
+  },
+  "pattern": [
+    "GBG",
+    "BCB",
+    "GBG"
+  ],
+  "result": {
+    "id": "lumenbackpacks:power_autofeed"
+  }
+}

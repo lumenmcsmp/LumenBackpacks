@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "R": "minecraft:redstone",
+    "I": "minecraft:iron_ingot"
+  },
+  "pattern": [
+    "R R",
+    "I I",
+    "III"
+  ],
+  "result": {
+    "id": "lumenbackpacks:power_magnet"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "O": "minecraft:obsidian",
+    "P": "minecraft:ender_pearl",
+    "C": "minecraft:ender_chest"
+  },
+  "pattern": [
+    "OPO",
+    "PCP",
+    "OPO"
+  ],
+  "result": {
+    "id": "lumenbackpacks:power_enderchest"
+  }
+}

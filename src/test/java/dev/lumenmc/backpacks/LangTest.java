@@ -31,7 +31,7 @@ class LangTest {
 
     @Test
     void everyServerMessageIsTranslated() {
-        for (String k : new String[]{"none", "already_worn", "worn", "taken_off", "no_space"}) {
+        for (String k : new String[]{"none", "already_worn", "worn", "taken_off", "no_space", "autofeed", "power_on", "power_off", "ender_unavailable"}) {
             String key = "lumenbackpacks.msg." + k;
             assertNotEquals(key, Lang.tr("en_us", key));
             assertNotEquals(key, Lang.tr("es_ar", key));

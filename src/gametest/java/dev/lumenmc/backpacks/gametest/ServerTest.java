@@ -237,6 +237,9 @@ public class ServerTest implements ModInitializer {
         check(BackpackAccess.unequip(p) && WornBackpack.get(p).isEmpty() && inv.countItem(ModItems.BACKPACK) == 2, "take off returns it to the inventory");
         check(BackpackAccess.equip(p, inv.findSlotMatchingItem(bag)), "wear again");
 
+        // ---- 10b. the real powers ----
+        powers();
+
         // ---- 11. fuzz: nothing is created or destroyed ----
         fuzz(bag);
 
@@ -265,6 +268,315 @@ public class ServerTest implements ModInitializer {
         check(before.equals(after) && !before.isEmpty(), "the dropped backpack has all its contents " + before);
     }
 
+
+    // ---- powers ----
+
+    private ItemEntity spawnLoose(ServerPlayer who, ItemStack stack, double dx, double dz, int delay) {
+        ItemEntity e = new ItemEntity(who.level(), who.getX() + dx, who.getY(), who.getZ() + dz, stack);
+        e.setNoGravity(true);
+        e.setDeltaMovement(0, 0, 0);
+        if (delay <= 0) e.setNoPickUpDelay();
+        else e.setPickUpDelay(delay);
+        who.level().addFreshEntity(e);
+        return e;
+    }
+
+    private static void setPower(ItemStack bag, Item power) {
+        var c = BackpackData.read(bag);
+        c.set(BackpackLayout.POWER_SLOT, power == null ? ItemStack.EMPTY : new ItemStack(power));
+        BackpackData.write(bag, c);
+    }
+
+    private static void put(ItemStack bag, int slot, ItemStack s) {
+        var c = BackpackData.read(bag);
+        c.set(slot, s);
+        BackpackData.write(bag, c);
+    }
+
+    private ServerPlayer powerPlayer(String name, Item power) {
+        ServerPlayer q = newPlayer(name);
+        q.setPos(8.5, 100, 8.5);
+        ItemStack bag = new ItemStack(ModItems.BACKPACK);
+        WornBackpack.set(q, bag);
+        setPower(bag, power);
+        return q;
+    }
+
+    private static int invCount(ServerPlayer who, Item item) {
+        return who.getInventory().countItem(item);
+    }
+
+    /** A burst of power activity inside the fuzz. Returns null when every conservation rule held, else the reason. */
+    private String powerBurst(Random rnd) {
+        p.getFoodData().setFoodLevel(4);
+        ItemEntity gem = spawnLoose(p, new ItemStack(Items.EMERALD, 5), 0.5, 0.0, 0);
+        Map<String, Integer> before = census();
+        PowerTicker.update(p, 20 * (1 + rnd.nextInt(1000)));
+        Map<String, Integer> after = census();
+        gem.discard();
+        for (var e : after.entrySet()) {
+            int d = e.getValue() - before.getOrDefault(e.getKey(), 0);
+            String k = e.getKey();
+            boolean fine = d == 0 || (k.equals("minecraft:emerald") && d > 0 && d <= 5) || (k.equals("minecraft:apple") && d == -1);
+            if (!fine) return k + " changed by " + d;
+        }
+        for (var e : before.entrySet()) {
+            int d = after.getOrDefault(e.getKey(), 0) - e.getValue();
+            if (d != 0 && !(e.getKey().equals("minecraft:apple") && d == -1)) return e.getKey() + " changed by " + d;
+        }
+        return null;
+    }
+
+    private void powers() {
+        // keep autofeed fast and quiet for the tests
+        var autoCfg = dev.lumenmc.backpacks.power.PowerRegistry.configOf(dev.lumenmc.backpacks.power.PowerRegistry.get(dev.lumenmc.backpacks.power.AutofeedPower.ID));
+        autoCfg.addProperty("cooldownSeconds", 0);
+        autoCfg.addProperty("message", false);
+
+        // ---- registry: four real powers, each item maps to its power, configs written with defaults ----
+        for (var pair : new Object[][]{{ModItems.POWER_MAGNET, dev.lumenmc.backpacks.power.MagnetPower.ID},
+                {ModItems.POWER_AUTOFEED, dev.lumenmc.backpacks.power.AutofeedPower.ID},
+                {ModItems.POWER_ENDERCHEST, dev.lumenmc.backpacks.power.EnderChestPower.ID},
+                {ModItems.POWER_TOTEM, dev.lumenmc.backpacks.power.TotemPower.ID}}) {
+            var pw = dev.lumenmc.backpacks.power.PowerRegistry.forItem(new ItemStack((Item) pair[0]));
+            check(pw != null && pw.id().equals(pair[1]) && Config.INSTANCE.powers.get(pw.id().toString()).get("enabled").getAsBoolean(),
+                    "power item " + pair[1] + " maps to its power and has a config section");
+        }
+
+        // ---- MAGNET ----
+        ServerPlayer q = powerPlayer("Magnet", ModItems.POWER_MAGNET);
+        ItemStack qbag = WornBackpack.get(q);
+        ItemEntity near = spawnLoose(q, new ItemStack(Items.DIAMOND, 3), 1.0, 0.0, 0);
+        ItemEntity mid = spawnLoose(q, new ItemStack(Items.GOLD_INGOT, 2), 4.0, 0.0, 0);
+        ItemEntity far = spawnLoose(q, new ItemStack(Items.IRON_INGOT, 2), 20.0, 0.0, 0);
+        ItemEntity delayed = spawnLoose(q, new ItemStack(Items.COAL, 2), 1.0, 0.5, 40);
+        ItemEntity reserved = spawnLoose(q, new ItemStack(Items.COPPER_INGOT, 2), 1.0, -0.5, 0);
+        reserved.setTarget(UUID.randomUUID());
+        ItemEntity thrown = spawnLoose(q, new ItemStack(Items.QUARTZ, 2), 0.0, 1.0, 0);
+        thrown.setThrower(q);
+        PowerTicker.update(q, 10);
+        check(dev.lumenmc.backpacks.power.MagnetPower.ID.equals(PowerTicker.activePower(q)), "magnet activates from the power slot");
+        check(invCount(q, Items.DIAMOND) == 3 && !near.isAlive(), "magnet: an item next to the player goes into the inventory");
+        check(mid.isAlive() && mid.getDeltaMovement().x < -0.01, "magnet: an item at 4 blocks is pulled towards the player");
+        check(far.isAlive() && far.getDeltaMovement().lengthSqr() == 0, "magnet: an item outside the radius is left alone");
+        check(delayed.isAlive() && invCount(q, Items.COAL) == 0, "magnet: respects the pickup delay");
+        check(reserved.isAlive() && invCount(q, Items.COPPER_INGOT) == 0, "magnet: leaves items reserved for another player");
+        check(thrown.isAlive() && invCount(q, Items.QUARTZ) == 0, "magnet: ignores what the player threw (default)");
+        mid.setPos(q.getX() + 0.5, q.getY(), q.getZ());
+        PowerTicker.update(q, 20);
+        check(invCount(q, Items.GOLD_INGOT) == 2 && !mid.isAlive(), "magnet: the pulled item is inserted once it arrives");
+        // player switch and server config
+        new dev.lumenmc.backpacks.power.PowerState(qbag, dev.lumenmc.backpacks.power.MagnetPower.ID).setBoolean(dev.lumenmc.backpacks.power.Powers.ENABLED, false);
+        ItemEntity off = spawnLoose(q, new ItemStack(Items.REDSTONE, 4), 1.0, 0.0, 0);
+        PowerTicker.update(q, 30);
+        check(off.isAlive() && invCount(q, Items.REDSTONE) == 0, "magnet: the player's off switch stops it");
+        new dev.lumenmc.backpacks.power.PowerState(qbag, dev.lumenmc.backpacks.power.MagnetPower.ID).remove(dev.lumenmc.backpacks.power.Powers.ENABLED);
+        var magCfg = Config.INSTANCE.powers.get(dev.lumenmc.backpacks.power.MagnetPower.ID.toString());
+        magCfg.addProperty("enabled", false);
+        PowerTicker.update(q, 40);
+        check(off.isAlive() && PowerTicker.activePower(q) == null, "magnet: disabled in the server config means no power at all");
+        magCfg.addProperty("enabled", true);
+        magCfg.addProperty("radius", 2.0);
+        ItemEntity out = spawnLoose(q, new ItemStack(Items.LAPIS_LAZULI, 1), 3.0, 0.0, 0);
+        PowerTicker.update(q, 50);
+        check(invCount(q, Items.REDSTONE) == 4 && out.isAlive() && out.getDeltaMovement().lengthSqr() == 0, "magnet: radius comes from the config");
+        magCfg.addProperty("radius", 6.0);
+        // full inventory: nothing is pulled that cannot fit
+        q.getInventory().clearContent();
+        for (int i = 0; i < 36; i++) q.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
+        ItemEntity blocked = spawnLoose(q, new ItemStack(Items.EMERALD, 1), 3.0, 0.0, 0);
+        PowerTicker.update(q, 60);
+        check(blocked.isAlive() && blocked.getDeltaMovement().lengthSqr() == 0, "magnet: a full inventory pulls nothing");
+        for (ItemEntity e : new ItemEntity[]{far, delayed, reserved, thrown, out, blocked}) e.discard();
+
+        // ---- AUTOFEED ----
+        q = powerPlayer("Feeder", ModItems.POWER_AUTOFEED);
+        qbag = WornBackpack.get(q);
+        put(qbag, 0, new ItemStack(Items.ROTTEN_FLESH, 5));
+        put(qbag, 1, new ItemStack(Items.PUFFERFISH, 2));
+        put(qbag, 2, new ItemStack(Items.GOLDEN_APPLE, 2));
+        put(qbag, 3, new ItemStack(Items.BREAD, 4));
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.COOKED_BEEF, 6))));
+        put(qbag, 4, box);
+        q.getFoodData().setFoodLevel(20);
+        PowerTicker.update(q, 20);
+        check(q.getFoodData().getFoodLevel() == 20 && countAll(qbag, "minecraft:cooked_beef") == 6 && countAll(qbag, "minecraft:bread") == 4,
+                "autofeed: does not eat with a full stomach");
+        q.getFoodData().setFoodLevel(15);
+        PowerTicker.update(q, 40);
+        check(q.getFoodData().getFoodLevel() == 15 && countAll(qbag, "minecraft:cooked_beef") == 6, "autofeed: 15/20 is above the default threshold of 14");
+        q.getFoodData().setFoodLevel(14);
+        PowerTicker.update(q, 60);
+        check(q.getFoodData().getFoodLevel() == 20 && countAll(qbag, "minecraft:cooked_beef") == 5 && countAll(qbag, "minecraft:bread") == 4,
+                "autofeed: eats at the threshold, best saturation first, from a shulker inside the backpack (vanilla nutrition)");
+        check(countAll(qbag, "minecraft:rotten_flesh") == 5 && countAll(qbag, "minecraft:pufferfish") == 2 && countAll(qbag, "minecraft:golden_apple") == 2,
+                "autofeed: never touches rotten flesh, pufferfish or golden apples");
+        // cooldown
+        autoCfg.addProperty("cooldownSeconds", 3);
+        q.getFoodData().setFoodLevel(5);
+        PowerTicker.update(q, 80);
+        check(q.getFoodData().getFoodLevel() == 5, "autofeed: the cooldown holds it back");
+        autoCfg.addProperty("cooldownSeconds", 0);
+        // player switch
+        var feedState = new dev.lumenmc.backpacks.power.PowerState(qbag, dev.lumenmc.backpacks.power.AutofeedPower.ID);
+        feedState.setBoolean(dev.lumenmc.backpacks.power.Powers.ENABLED, false);
+        PowerTicker.update(q, 100);
+        check(q.getFoodData().getFoodLevel() == 5, "autofeed: the off switch stops it");
+        feedState.remove(dev.lumenmc.backpacks.power.Powers.ENABLED);
+        // cheapest-first order and a reserved item
+        autoCfg.addProperty("order", "cheapest");
+        var reserve = new com.google.gson.JsonArray();
+        reserve.add("minecraft:cooked_beef");
+        autoCfg.add("reserve", reserve);
+        put(qbag, 4, ItemStack.EMPTY);
+        put(qbag, 5, new ItemStack(Items.COOKED_BEEF, 1));
+        q.getFoodData().setFoodLevel(5);
+        PowerTicker.update(q, 120);
+        check(q.getFoodData().getFoodLevel() == 5 + 5 && countAll(qbag, "minecraft:bread") == 3 && countAll(qbag, "minecraft:cooked_beef") == 1,
+                "autofeed: reserved last cooked beef is kept; bread is eaten instead");
+        put(qbag, 3, ItemStack.EMPTY);
+        q.getFoodData().setFoodLevel(5);
+        PowerTicker.update(q, 140);
+        check(q.getFoodData().getFoodLevel() == 5 && countAll(qbag, "minecraft:cooked_beef") == 1, "autofeed: with only the reserved food left it eats nothing");
+        autoCfg.addProperty("order", "saturation");
+        autoCfg.add("reserve", new com.google.gson.JsonArray());
+        // golden apples only when switched on
+        put(qbag, 5, ItemStack.EMPTY);
+        q.getFoodData().setFoodLevel(5);
+        PowerTicker.update(q, 160);
+        check(countAll(qbag, "minecraft:golden_apple") == 2, "autofeed: golden apples stay by default");
+        autoCfg.addProperty("allowGoldenApples", true);
+        PowerTicker.update(q, 180);
+        check(countAll(qbag, "minecraft:golden_apple") == 1, "autofeed: golden apples are eaten when the config allows it");
+        autoCfg.addProperty("allowGoldenApples", false);
+        // vanilla remainder (a bowl) is handled by the vanilla eating code
+        q.getInventory().clearContent();
+        put(qbag, 2, ItemStack.EMPTY);
+        put(qbag, 0, ItemStack.EMPTY);
+        put(qbag, 1, ItemStack.EMPTY);
+        put(qbag, 5, new ItemStack(Items.MUSHROOM_STEW, 1));
+        q.getFoodData().setFoodLevel(3);
+        PowerTicker.update(q, 200);
+        check(countAll(qbag, "minecraft:mushroom_stew") == 0 && invCount(q, Items.BOWL) == 1, "autofeed: eating soup leaves the bowl, like vanilla");
+        // while the backpack window is open the live container is used
+        put(qbag, 5, new ItemStack(Items.APPLE, 2));
+        check(BackpackAccess.openWorn(q) && menu(q) != null, "autofeed test: window open");
+        q.getFoodData().setFoodLevel(3);
+        PowerTicker.update(q, 220);
+        check(countAll(qbag, "minecraft:apple") == 1 && menu(q).getSlot(5).getItem().getCount() == 1, "autofeed: works through the open window without overwriting it");
+        q.closeContainer();
+
+        // food rules (pure)
+        var rules = new dev.lumenmc.backpacks.power.FoodRules.Settings(dev.lumenmc.backpacks.power.FoodRules.Order.SATURATION,
+                java.util.Set.of(), java.util.Set.of(), List.of(), false);
+        check(dev.lumenmc.backpacks.power.FoodRules.edible(new ItemStack(Items.APPLE), rules), "food rules: an apple is food");
+        check(!dev.lumenmc.backpacks.power.FoodRules.edible(new ItemStack(Items.DIAMOND), rules), "food rules: a diamond is not");
+        for (Item bad : new Item[]{Items.PUFFERFISH, Items.SPIDER_EYE, Items.POISONOUS_POTATO, Items.ROTTEN_FLESH, Items.CHORUS_FRUIT, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE}) {
+            check(!dev.lumenmc.backpacks.power.FoodRules.edible(new ItemStack(bad), rules), "food rules: " + bad + " is refused by default");
+        }
+
+        // ---- TOTEM source ----
+        q = powerPlayer("Totemist", ModItems.POWER_TOTEM);
+        qbag = WornBackpack.get(q);
+        put(qbag, 0, new ItemStack(Items.TOTEM_OF_UNDYING));
+        ItemStack tbox = new ItemStack(Items.SHULKER_BOX);
+        tbox.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.TOTEM_OF_UNDYING))));
+        put(qbag, 1, tbox);
+        check(dev.lumenmc.backpacks.power.TotemPower.count(q) == 3, "totem: counts totems in the backpack and in its shulker boxes");
+        ItemStack t1 = dev.lumenmc.backpacks.power.TotemPower.take(q);
+        check(t1.is(Items.TOTEM_OF_UNDYING) && countAll(qbag, "minecraft:totem_of_undying") == 2 && dev.lumenmc.backpacks.power.TotemPower.count(q) == 2,
+                "totem: taking one removes exactly one and saves");
+        dev.lumenmc.backpacks.power.TotemPower.take(q);
+        ItemStack t3 = dev.lumenmc.backpacks.power.TotemPower.take(q);
+        check(t3.is(Items.TOTEM_OF_UNDYING) && countAll(qbag, "minecraft:totem_of_undying") == 0 && dev.lumenmc.backpacks.power.TotemPower.take(q).isEmpty(),
+                "totem: the shulker's totems come out too; then nothing left");
+        check(BackpackData.read(qbag).get(1).is(Items.SHULKER_BOX), "totem: the shulker box itself stays in the backpack");
+        put(qbag, 0, new ItemStack(Items.TOTEM_OF_UNDYING));
+        feedOff(qbag, dev.lumenmc.backpacks.power.TotemPower.ID, true);
+        check(dev.lumenmc.backpacks.power.TotemPower.count(q) == 0, "totem: the off switch hides the totems");
+        feedOff(qbag, dev.lumenmc.backpacks.power.TotemPower.ID, false);
+        setPower(qbag, null);
+        check(dev.lumenmc.backpacks.power.TotemPower.count(q) == 0, "totem: no power item, no source");
+        setPower(qbag, ModItems.POWER_TOTEM);
+        // through LumenTotemRefill itself (a real server: the mod is on the test classpath)
+        try {
+            Class<?> refill = Class.forName("dev.lumenmc.totemrefill.LumenTotemRefill");
+            var f = refill.getDeclaredField("SOURCES");
+            f.setAccessible(true);
+            boolean registered = ((java.util.Collection<?>) f.get(null)).stream().anyMatch(x -> x.getClass().getName().contains("TotemBridge"));
+            check(registered, "totem: the backpack source is registered in LumenTotemRefill");
+            q.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            boolean refilled = (boolean) refill.getMethod("refill", ServerPlayer.class).invoke(null, q);
+            check(refilled && q.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && countAll(qbag, "minecraft:totem_of_undying") == 0,
+                    "totem: LumenTotemRefill moves a backpack totem to the offhand");
+        } catch (Throwable t) {
+            t.printStackTrace();
+            check(false, "totem: LumenTotemRefill integration (" + t + ")");
+        }
+
+        // ---- ENDER CHEST ----
+        q = powerPlayer("Ender", ModItems.POWER_ENDERCHEST);
+        qbag = WornBackpack.get(q);
+        check(dev.lumenmc.backpacks.power.EnderChestPower.available(q), "ender: available with the power item in a worn backpack");
+        check(BackpackAccess.powerAction(q, BackpackAccess.POWER_ENDER) && q.containerMenu instanceof net.minecraft.world.inventory.ChestMenu cm
+                && cm.getContainer() == q.getEnderChestInventory(), "ender: the button opens the player's own ender chest");
+        q.closeContainer();
+        q.setShiftKeyDown(false);
+        check(!dev.lumenmc.backpacks.power.EnderChestPower.openFromKey(q) && !(q.containerMenu instanceof net.minecraft.world.inventory.ChestMenu), "ender: the key without Shift does nothing special");
+        q.setShiftKeyDown(true);
+        check(dev.lumenmc.backpacks.power.EnderChestPower.openFromKey(q) && q.containerMenu instanceof net.minecraft.world.inventory.ChestMenu, "ender: Shift + key opens it");
+        q.closeContainer();
+        // items put in the chest survive and are the same container
+        q.getEnderChestInventory().setItem(0, new ItemStack(Items.DIAMOND, 2));
+        BackpackAccess.powerAction(q, BackpackAccess.POWER_ENDER);
+        check(q.containerMenu.getSlot(0).getItem().is(Items.DIAMOND), "ender: contents are the real ender chest");
+        q.closeContainer();
+        q.setShiftKeyDown(false);
+        // plain fallback (no LumenEnderChest rules)
+        var enderCfg = Config.INSTANCE.powers.get(dev.lumenmc.backpacks.power.EnderChestPower.ID.toString());
+        enderCfg.addProperty("useEnderChestMod", false);
+        check(BackpackAccess.powerAction(q, BackpackAccess.POWER_ENDER) && q.containerMenu instanceof net.minecraft.world.inventory.ChestMenu, "ender: own minimal implementation works without the mod's rules");
+        q.closeContainer();
+        enderCfg.addProperty("useEnderChestMod", true);
+        feedOff(qbag, dev.lumenmc.backpacks.power.EnderChestPower.ID, true);
+        check(!BackpackAccess.powerAction(q, BackpackAccess.POWER_ENDER), "ender: the off switch refuses it");
+        feedOff(qbag, dev.lumenmc.backpacks.power.EnderChestPower.ID, false);
+        WornBackpack.take(q);
+        check(!dev.lumenmc.backpacks.power.EnderChestPower.available(q) && !BackpackAccess.powerAction(q, BackpackAccess.POWER_ENDER), "ender: only with the backpack worn");
+        WornBackpack.set(q, qbag);
+        enderCfg.addProperty("enabled", false);
+        check(!dev.lumenmc.backpacks.power.EnderChestPower.available(q), "ender: disabled in the server config");
+        enderCfg.addProperty("enabled", true);
+
+        // ---- window switch (data slot) and toggle request ----
+        check(BackpackAccess.openWorn(q) && menu(q).powerOn(), "window: the power starts switched on");
+        check(BackpackAccess.powerAction(q, BackpackAccess.POWER_TOGGLE) && !menu(q).powerOn()
+                && !new dev.lumenmc.backpacks.power.PowerState(qbag, dev.lumenmc.backpacks.power.EnderChestPower.ID).getBoolean(dev.lumenmc.backpacks.power.Powers.ENABLED, true),
+                "window: the toggle request turns the power off and the menu reflects it");
+        BackpackAccess.powerAction(q, BackpackAccess.POWER_TOGGLE);
+        check(menu(q).powerOn(), "window: toggling again turns it back on");
+        check(menu(q).powerItem().is(ModItems.POWER_ENDERCHEST), "window: the menu knows the power item");
+        check(!BackpackAccess.powerAction(q, 99), "window: unknown actions are ignored");
+        q.closeContainer();
+    }
+
+    private static void feedOff(ItemStack bag, Identifier power, boolean off) {
+        var st = new dev.lumenmc.backpacks.power.PowerState(bag, power);
+        if (off) st.setBoolean(dev.lumenmc.backpacks.power.Powers.ENABLED, false);
+        else st.remove(dev.lumenmc.backpacks.power.Powers.ENABLED);
+    }
+
+    private static int countAll(ItemStack bag, String itemId) {
+        Map<String, Integer> m = new TreeMap<>();
+        count(bag, m);
+        return m.getOrDefault(itemId, 0);
+    }
+
+    private BackpackMenu menu(ServerPlayer who) {
+        return who.containerMenu instanceof BackpackMenu m ? m : null;
+    }
+
     private int playerMenuSlot(BackpackMenu m, int invSlot) {
         for (int i = 0; i < m.slots.size(); i++) {
             var s = m.slots.get(i);
@@ -283,7 +595,8 @@ public class ServerTest implements ModInitializer {
         var inv = p.getInventory();
         inv.clearContent();
         Item[] pool = {Items.DIAMOND, Items.COBBLESTONE, Items.OAK_LOG, Items.IRON_PICKAXE, Items.DIAMOND_SWORD, Items.TOTEM_OF_UNDYING,
-                ModItems.POWER_CORE, Items.APPLE, Items.EGG, Items.SHULKER_BOX, ModItems.BACKPACK, Items.STICK};
+                ModItems.POWER_CORE, Items.APPLE, Items.EGG, Items.SHULKER_BOX, ModItems.BACKPACK, Items.STICK,
+                ModItems.POWER_MAGNET, ModItems.POWER_AUTOFEED, ModItems.POWER_ENDERCHEST, ModItems.POWER_TOTEM};
         // the worn backpack gets reopened so the menu's reference is the worn slot; also fuzz a carried one in a second round
         for (int round = 0; round < 2; round++) {
             inv.clearContent();
@@ -328,6 +641,14 @@ public class ServerTest implements ModInitializer {
                     ContainerInput in = inputs[rnd.nextInt(inputs.length)];
                     int button = in == ContainerInput.SWAP ? (rnd.nextInt(10) == 0 ? 40 : rnd.nextInt(9)) : rnd.nextInt(2);
                     m.clicked(slot, button, in, p);
+                }
+                if (step % 40 == 39) {
+                    String why = powerBurst(rnd);
+                    if (why != null) {
+                        ok = false;
+                        badStep = "step " + step + " power burst: " + why;
+                    }
+                    start = census(); // what the power legitimately moved or ate is the new baseline
                 }
                 if (step % 7 == 0 || step == 3999) {
                     Map<String, Integer> now = census();
