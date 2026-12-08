@@ -5,12 +5,13 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Slot layout of the backpack's saved contents. One fixed list, so changing {@code rows} in the config never moves or loses an item:
- * indexes 0..53 are storage (up to 6 rows), 54 is the power slot, 55 the tool slot.
+ * indexes 0..44 are storage (up to 5 rows), 45 is the power slot, 46 the tool slot.
+ * The window is a vanilla chest window: at most 6 rows, and one of them is the control row, so storage tops out at 5 rows.
  */
 public final class BackpackLayout {
     public static final int COLUMNS = 9;
     public static final int MIN_ROWS = 1;
-    public static final int MAX_ROWS = 6;
+    public static final int MAX_ROWS = 5;
     public static final int STORAGE_MAX = COLUMNS * MAX_ROWS;
     public static final int POWER_SLOT = STORAGE_MAX;
     public static final int TOOL_SLOT = STORAGE_MAX + 1;

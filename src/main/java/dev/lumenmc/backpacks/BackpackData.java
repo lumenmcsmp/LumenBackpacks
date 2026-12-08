@@ -2,23 +2,38 @@ package dev.lumenmc.backpacks;
 
 import java.util.List;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.component.ItemLore;
 
-/** Reads and writes what a backpack item stack holds. Pure data, no player or menu involved. */
+/**
+ * Reads and writes what a backpack item stack holds. Pure data, no player or menu involved.
+ * <ul>
+ * <li>contents: vanilla {@code minecraft:container} (an {@link ItemContainerContents}, up to 256 slots, synced like a shulker box);</li>
+ * <li>skin and power state: inside {@code minecraft:custom_data} (keys {@code lumenbackpacks_skin}, {@code lumenbackpacks_state});</li>
+ * <li>look for clients with the mod: {@code minecraft:custom_model_data} string = the skin id;</li>
+ * <li>tooltip for everybody: {@code minecraft:lore}, rebuilt on every write.</li>
+ * </ul>
+ */
 public final class BackpackData {
+    public static final String SKIN_KEY = "lumenbackpacks_skin";
+    public static final String STATE_KEY = "lumenbackpacks_state";
+
     private BackpackData() {}
 
     public static boolean isBackpack(ItemStack stack) {
-        return stack.getItem() instanceof BackpackItem;
+        return ModItems.isBackpack(stack);
     }
 
     /** A fresh list of {@link BackpackLayout#TOTAL} copies of the stored stacks. */
     public static NonNullList<ItemStack> read(ItemStack backpack) {
         NonNullList<ItemStack> items = NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
-        ItemContainerContents c = backpack.get(ModComponents.CONTENTS);
+        ItemContainerContents c = backpack.get(DataComponents.CONTAINER);
         if (c != null) c.copyInto(items);
         return items;
     }
@@ -26,24 +41,60 @@ public final class BackpackData {
     /** Stores the stacks (copied) on the backpack. Slots past {@link BackpackLayout#TOTAL} are ignored. */
     public static void write(ItemStack backpack, List<ItemStack> items) {
         List<ItemStack> trimmed = items.size() > BackpackLayout.TOTAL ? items.subList(0, BackpackLayout.TOTAL) : items;
-        ItemContainerContents c = ItemContainerContents.fromItems(trimmed);
-        if (c.equals(ItemContainerContents.EMPTY)) backpack.remove(ModComponents.CONTENTS);
-        else backpack.set(ModComponents.CONTENTS, c);
+        backpack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(trimmed));
+        refreshLore(backpack);
+    }
+
+    /** Rebuilds the tooltip lines (a summary of the contents), so a client without the mod sees them too. */
+    public static void refreshLore(ItemStack backpack) {
+        List<net.minecraft.network.chat.Component> lines = BackpackTooltip.lines(backpack, Config.INSTANCE.tooltipLines);
+        backpack.set(DataComponents.LORE, new ItemLore(lines));
+    }
+
+    // ---- custom_data helpers ----
+
+    private static CompoundTag data(ItemStack stack) {
+        CustomData d = stack.get(DataComponents.CUSTOM_DATA);
+        return d == null ? new CompoundTag() : d.copyTag();
+    }
+
+    private static void edit(ItemStack stack, java.util.function.Consumer<CompoundTag> change) {
+        CompoundTag t = data(stack);
+        change.accept(t);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(t));
     }
 
     /** The skin id stored on the backpack, or null when it has none (the default applies). */
     public static Identifier skin(ItemStack backpack) {
-        return backpack.get(ModComponents.SKIN);
+        String s = data(backpack).getStringOr(SKIN_KEY, "");
+        return s.isEmpty() ? null : Identifier.tryParse(s);
+    }
+
+    /** Stores the skin (custom_data) and the model selector (custom_model_data); null clears it. */
+    public static void setSkin(ItemStack backpack, Identifier skin) {
+        edit(backpack, t -> {
+            if (skin == null) t.remove(SKIN_KEY);
+            else t.putString(SKIN_KEY, skin.toString());
+        });
+        backpack.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(List.of(), List.of(),
+                List.of(skin == null ? ModItems.DEFAULT_MODEL : skin.toString()), List.of()));
     }
 
     public static ItemStack powerItem(ItemStack backpack) {
-        ItemContainerContents c = backpack.get(ModComponents.CONTENTS);
+        ItemContainerContents c = backpack.get(DataComponents.CONTAINER);
         if (c == null || c.size() <= BackpackLayout.POWER_SLOT) return ItemStack.EMPTY;
         return read(backpack).get(BackpackLayout.POWER_SLOT);
     }
 
+    /** All persistent power state (one sub-tag per power id), a copy. */
     public static CompoundTag powerState(ItemStack backpack) {
-        CompoundTag t = backpack.get(ModComponents.POWER_STATE);
-        return t == null ? new CompoundTag() : t.copy();
+        return data(backpack).getCompoundOrEmpty(STATE_KEY).copy();
+    }
+
+    public static void setPowerState(ItemStack backpack, CompoundTag state) {
+        edit(backpack, t -> {
+            if (state.isEmpty()) t.remove(STATE_KEY);
+            else t.put(STATE_KEY, state);
+        });
     }
 }

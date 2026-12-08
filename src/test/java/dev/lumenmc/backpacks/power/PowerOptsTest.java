@@ -50,9 +50,10 @@ class PowerOptsTest {
 
     @Test
     void powerItemsHaveRecipeAdvancementModelTextureAndTranslations() throws Exception {
+        dev.lumenmc.backpacks.McBootstrapAccess.init();
         for (String n : new String[]{"power_magnet", "power_autofeed", "power_enderchest", "power_totem"}) {
             for (String f : new String[]{"data/lumenbackpacks/recipe/" + n + ".json", "data/lumenbackpacks/advancement/recipes/" + n + ".json",
-                    "assets/lumenbackpacks/items/" + n + ".json", "assets/lumenbackpacks/models/item/" + n + ".json",
+                    "assets/minecraft/items/" + dev.lumenmc.backpacks.ModItems.POWER_BASES.get(n.substring(6)).builtInRegistryHolder().key().identifier().getPath() + ".json", "assets/lumenbackpacks/models/item/" + n + ".json",
                     "assets/lumenbackpacks/textures/item/" + n + ".png"}) {
                 assertTrue(Files.exists(Path.of("src/main/resources/" + f)), f);
             }

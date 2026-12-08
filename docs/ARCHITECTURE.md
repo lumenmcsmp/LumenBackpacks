@@ -3,48 +3,56 @@
 Fabric, Minecraft 26.3 (Mojang names), Java 25. Package root `dev.lumenmc.backpacks`. Built from scratch (not a fork of Traveler's Backpack).
 This file is the map for later phases (powers, compat). Read "Invariants" before changing anything that touches item storage.
 
+## Hard rule: nothing is registered, no client mod is required
+0.3.0 registers **no** Item, MenuType, DataComponentType, block, block entity, entity or data pack registry (a test asserts it). Anything registered in a Minecraft registry makes vanilla clients (decode errors) and Fabric clients without the mod (registry sync) unable to join. So everything is vanilla pieces plus data, and the mod on the client is a bonus: custom looks and a skin picker. Never add a registry entry; extend with components, `custom_data` and server logic.
+
 ## What a backpack is
-- **One item**, `lumenbackpacks:backpack` (stack size 1, fire resistant so lava/fire cannot destroy the item entity). It has no variants: the look is a **skin** stored in a component.
-- **Contents live in the item**, component `lumenbackpacks:contents` (an `ItemContainerContents`, network-synced so the tooltip can summarise it).
-  One fixed slot list, `BackpackLayout`: `0..53` storage (up to 6 rows), `54` power slot, `55` tool slot. Rows shown come from the config (default 3); items in hidden rows are
-  still shown (`effectiveRows`), so lowering `rows` never loses anything.
-- Other components: `lumenbackpacks:skin` (Identifier), `lumenbackpacks:power_state` (CompoundTag, server only, one sub-tag per power), vanilla `custom_name`.
+- **A vanilla `minecraft:chest`** identified by `minecraft:custom_data` `{lumenbackpacks:"backpack"}` (`ModItems.isBackpack`, `ModItems.backpack()`). Components: `item_name` (translatable with English fallback), `lore` (the contents summary, rebuilt on every write), `max_stack_size` 1, `rarity`, `custom_model_data` (string = skin id, `lumenbackpacks:default` before a skin is picked), no `cooking_fuel`.
+- **Contents** are the vanilla `minecraft:container` component (`ItemContainerContents`, chosen over custom_data/bundle_contents because it is vanilla-synced like a shulker box and holds up to 256 slots). One fixed slot list, `BackpackLayout`: `0..44` storage (up to 5 rows), `45` power slot, `46` tool slot. Rows shown come from the config (default 3); items in hidden rows are still shown (`effectiveRows`).
+- **Skin and power state** live in `custom_data` (`lumenbackpacks_skin`, `lumenbackpacks_state`, one sub-tag per power id). `BackpackData` is the only class that touches these keys.
+- **Power items** are vanilla items with `custom_data` `{lumenbackpacks:"power_<kind>"}`: magnet = heart of the sea, autofeed = nautilus shell, ender chest = shulker shell, totem = disc fragment 5, core = prismarine crystals. Bases have no use of their own and are not armor trim or repair materials. Each base's item definition (`assets/minecraft/items/<base>.json`) selects the mod model by `custom_model_data` and falls back to the vanilla model; `assets/minecraft/items/chest.json` does the same for the skins. Two mods overriding the same base file would collide: LumenMirror owns `compass` and `echo_shard`, so avoid those.
+- **Recipes** are data pack files with result components; `art/make_data.py` writes them from one table and `ItemsTest.recipeResultsAreExactlyTheStacksTheCodeBuilds` fails if they ever differ from `ModItems`.
+- **Guards** (a chest must not act like a chest): `BlockItemMixin` cancels placement (the server wears/opens instead), `RecipeManagerMixin` makes every recipe lookup fail while our items are in the input, `ItemStackMixin` makes the backpack immune to fire damage, `ShulkerBoxSlotMixin` / `BundleContentsMixin` refuse backpacks (`BackpackRules.holdsBackpack` also sees a shulker/bundle that holds one), `cooking_fuel` is removed from the stack. Server-side mixins do not require anything of clients.
 
 ## Where it is worn (decision)
-The backpack is **worn in a player data attachment** (`WornBackpack`, Fabric Data Attachment API), not in a vanilla equipment slot.
-- It never competes with armor, an elytra or the offhand, and needs no Trinkets/Accessories-style mod.
-- Vanilla `EquipmentSlot.BODY` was rejected: players do not use it, equipment layers only render the asset types vanilla defines (no custom back model), and the sync packet rules for BODY on players are not designed for it.
-- Persistence: the full stack is saved with the player. Sync: everyone near the player receives only a *light copy* (skin id), enough to render; contents never leave the server except to the owner's open menu.
-- Rendering: a `RenderLayer` (`client/BackpackLayer`) registered through Fabric's `LivingEntityRenderLayerRegistrationCallback`. Because layers only see the render state, `AvatarRendererMixin` copies the texture id into the state (`RenderStateDataKey`). The model (`BackpackModel`) is built on the player model's body part, so it follows sneaking like the cape. It is moved out 1 px over chest armor and 2 px over an elytra.
-- Death: `BackpackEvents.onDeath` drops the worn backpack as an ordinary item entity with all its contents unless `keepInventory` is on (checked with the game rule); if the entity cannot be added it stays worn. A carried backpack drops with the rest of the inventory (vanilla). `COPY_FROM` carries a worn backpack to the new player object (End portal, keepInventory).
-- A backpack carried in the inventory works too (open with right click). The key and the inventory button open the worn one, else the first carried.
+The backpack is **worn in a player data attachment** (`WornBackpack`, Fabric Data Attachment API): its own back slot, no dependency on any slot library, no vanilla equipment slot.
+- It never competes with armor, an elytra or the offhand. `EquipmentSlot.BODY` was rejected: players do not use it, equipment layers only render asset types vanilla defines, and the sync rules for BODY on players are not designed for it.
+- Persistence: the full stack is saved with the player. Sync: the attachment is synced with a *light copy* (skin id) only to clients that report supporting it (Fabric's attachment sync does a configuration-phase handshake), so vanilla clients are never sent anything. Contents never leave the server except inside the owner's open window.
+- **Ways to equip** (all go through `BackpackAccess.equip/unequip/toggleWear/useInHand`, one stack instance moved, nothing copied): right click with the backpack in hand (vanilla path: wears it when the back slot is free, opens it otherwise; Shift flips; config `rightClickEquips`; also fires when clicking a block, via `BlockItemMixin`), the wear/take off filler in the window, `/backpack wear|takeoff`, and with the mod the **W** inventory button (`WearRequest`).
+- **Rendering on the back is client-mod only.** A client without the mod sees nothing on the back (a chest in a hidden slot has no vanilla model). `AvatarRendererMixin` (client mixin) reads the worn stack's skin; `BackpackLayer` draws it. Adapted unchanged to the new data: skin id from `custom_data`.
+- Death: `BackpackEvents.onDeath` drops the worn backpack as an ordinary item entity with all its contents unless `keepInventory` is on; if the entity cannot be added it stays worn. `COPY_FROM` carries a worn backpack to the new player object.
+- A backpack carried in the inventory works too. `/backpack`, the key and the inventory button open the worn one, else the first carried.
 
 ## Opening and editing (server authoritative)
 ```
-client: key / button / right click ──> OpenRequest (open_v2)           ──> BackpackAccess.openPreferred
-client: screen "Wear/Take off"      ──> WearRequest (wear_v2)           ──> BackpackAccess.toggleWear (acts on the OPEN menu, then reopens)
-client: skin screen                 ──> AppearanceRequest (appearance_v2) ──> BackpackAccess.setAppearance (validates skin, trims name)
+vanilla:   right click in hand / on a block / /backpack      ──> BackpackAccess.useInHand / openPreferred
+mod:       key / inventory button                           ──> OpenRequest (open_v3)      ──> BackpackAccess.openPreferred
+mod:       inventory "W" button                             ──> WearRequest (wear_v3)      ──> BackpackAccess.toggleWear
+mod:       Look picker                                      ──> AppearanceRequest (appearance_v3) ──> BackpackAccess.setAppearance
+window:    click on a filler of the control row             ──> BackpackMenu.clicked       ──> look / wear / power switch / ender chest
 ```
-All payload ids end in `_v2`; bump the suffix if a field is ever added so old clients go inert.
-- `BackpackRef` says where the stack is (`InSlot(0..40)` or `Worn`). `BackpackAccess.open` builds a `StackContainer` over that exact stack instance and an `ExtendedMenuProvider<OpenData>`; `OpenData` (rows, slots, worn flag, skin, name) is the client's only extra input.
-- `BackpackMenu` (`ExtendedMenuType`): storage slots, tool, power, then the player's 36 slots. A `Slot` subclass applies `BackpackRules`; the inventory slot holding the open backpack is frozen (cannot be picked, placed or swapped).
+Payload ids end in `_v3`; bump the suffix if a field is ever added so old clients go inert. `ServerPlayNetworking.canSend` is checked before every S2C payload.
+- `BackpackRef` says where the stack is (`InSlot(0..40)` or `Worn`). `BackpackAccess.open` builds a `StackContainer` over that exact stack instance and a `BackpackMenu`.
+- **The window is a vanilla `ChestMenu`** (`MenuType.GENERIC_9x{rows+1}`), `BackpackMenu extends ChestMenu` (other mods match `instanceof BackpackMenu`). Menu slots: storage `0..n-1`, control row `n..n+8`, player 36 slots. Its container is a `BackpackView`: storage and the tool/power slots map to the backpack's own `StackContainer` (write-through), the rest of the control row are vanilla filler items built by `UiItems` (chest with the skin as model selector = look; armor stand = wear/take off; light blue / purple glass = labels; lime/red/gray glass = power switch; ender chest; barrier = slot disabled by config). Names are `translatableWithFallback` with the fallback in the viewer's language (the server picks en/es), so vanilla clients read them and mod clients translate them.
+- `BackpackMenu` overrides `addSlot` to swap the plain slots `ChestMenu` creates for `ViewSlot` (rules from `BackpackRules`, fillers can never be taken or filled, `getContainerSlot()` reports the backpack's layout index, or `1000+` for fillers so a tool like TidyUp never mistakes them for storage) and `PlayerSlot` (the inventory slot holding the open backpack is frozen).
+- **Clicks on fillers** are intercepted in `clicked`: a PICKUP/QUICK_MOVE runs the action on the server, every other input (swap, clone, throw...) is ignored, then `broadcastFullState` corrects the client's guess (vanilla clients simulate a pick-up locally; the server's full state wins). Fillers are rebuilt in `refreshUi` (signature of skin, worn, power, switch, ender availability) before each broadcast. Any filler that reached the cursor or the inventory is removed on close.
+- **Client with the mod: overlay, not a custom screen.** After opening, the server sends `opened_v3` (container id, skin, name) to clients that can receive it; the client adds a **Look** button (LumenUI screen button when present) to that vanilla chest screen, which opens the skin picker. A custom replacement screen was rejected as fragile (it would have to intercept `GenericContainerScreen` by title or id and keep vanilla slots in sync); the vanilla window is complete on its own.
 - `stillValid` re-checks every tick that the live stack is still the same instance the menu opened, so a backpack that moved or vanished closes the menu.
 
 ## Invariants (never break these)
 1. **Write-through.** `StackContainer` writes the stack on *every* `setChanged`, never only on close. A crash, a kick or a forced close cannot lose or duplicate anything. `BackpackMenu.removed` saves once more as belt and braces.
 2. **Same instance.** Wearing / taking off / opening moves the same `ItemStack` object; nothing is copied (no duplication window).
-3. **No backpack inside a backpack.** `BackpackRules.canPlace` for storage slots; `BackpackItem.canFitInsideContainerItems()` is false so shulkers and bundles refuse it too. Shulker boxes ARE allowed inside a backpack (a requirement); they are never emptied by this mod.
+3. **No backpack inside a backpack.** `BackpackRules.canPlace` for storage slots, recursing into shulker boxes and bundles (`holdsBackpack`); the shulker slot and bundle mixins refuse backpacks too. Shulker boxes ARE allowed inside a backpack (a requirement); they are never emptied by this mod.
 4. **The API never creates or destroys items** (`insert` returns the remainder, `extract` returns exactly what left).
 5. Tests that enforce this: the fuzz in `ServerTest` (8000 random clicks incl. shift-click, swap, double-click, drag; checks per-item totals everywhere, write-through equality and "no nesting") and `ViewTest`.
 
 ## Skins
-A skin is an entry of the synced data pack registry `lumenbackpacks:skin` (`skin/Skins`, registered with `DynamicRegistries.registerSynced`): file `data/<ns>/lumenbackpacks/skin/<name>.json`
+A skin is a data pack file `data/<ns>/lumenbackpacks/skin/<name>.json`, **not a registry** (a registry would be synced to every client): `skin/Skins` registers a `SimpleJsonResourceReloadListener` with Fabric's `ResourceLoader`; the loaded map is static and replaced on every reload.
 ```json
 { "color": -10000000, "order": 10, "texture": "ns:textures/entity/backpack/x.png", "name": "Optional literal name" }
 ```
-Only `color` and `order` are needed; the texture defaults to `<ns>:textures/entity/backpack/<name>.png` and the name to the lang key `lumenbackpacks.skin.<ns>.<name>`. The server's data packs decide the list; clients get it through registry sync (textures come from a resource pack or the mod).
-`SkinList` (pure) orders by `order` then id and resolves/cycles. A backpack whose skin vanished falls back to `config.defaultSkin`, then the first skin. Eight built-ins are generated by `art/make_textures.py` from palettes (it also writes the item model, icons and skin JSON).
-Item icon: `items/backpack.json` is a `select` on the component `lumenbackpacks:skin` with one case per built-in skin (data pack skins show the default icon).
+Only `color` and `order` are needed; the texture defaults to `<ns>:textures/entity/backpack/<name>.png` and the name to the lang key `lumenbackpacks.skin.<ns>.<name>`. The server sends the list (`skins_v3`) on join and after `/reload` to clients that declared the channel; `ClientSkins` keeps it. `SkinList` (pure) orders by `order` then id and resolves/cycles. A backpack whose skin vanished falls back to `config.defaultSkin`, then the first skin. Eight built-ins are generated by `art/make_textures.py`.
+Item icon: `assets/minecraft/items/chest.json` selects on `custom_model_data` string 0 with one case per built-in skin and falls back to the vanilla chest definition (data pack skins and plain chests keep the vanilla look unless a resource pack adds a case).
 
 ## Powers (phase 1 = framework; phase 2 = four real powers, 0.2.0)
 `power/BackpackPower`: `id()`, `accepts(ItemStack)` (which item activates it), `tickInterval()` (multiple of 10 ticks), `defaultConfig()`, `onActivate/tick/onDeactivate(PowerContext)`.
@@ -60,6 +68,7 @@ Item icon: `items/backpack.json` is a `select` on the component `lumenbackpacks:
 - `EnderChestPower`: no tick; `PowerRequest` action 1 and, in `Net`, `OpenRequest` with Shift held. `compat/EnderAccess` calls `compat/EnderChestBridge` (LumenEnderChest API, rules followed) only when that mod is loaded, else opens `player.getEnderChestInventory()` in a plain `ChestMenu`.
 - `TotemPower`: no tick; `take`/`count` over `Powers.storageViews`. `compat/TotemBridge` registers a `TotemSource` with `LumenTotemRefill.register` from `Compat.init` on `SERVER_STARTING` (LumenTotemRefill rebuilds its source list in its own initializer, so registering at mod init could be wiped).
 - Window sync: `BackpackMenu` has a `DataSlot` for the power's on/off switch (computed on the server from the stack, so it follows item swaps); the client menu exposes `powerItem()` and `powerOn()`. Buttons are plain, or LumenUI screen buttons (movable) when it is present.
+- Power items are `ModItems.isPower(stack, kind)` checks (`BackpackPower.accepts`); the slot accepts only items some registered power accepts.
 - Compile-time deps (`compileOnly` + `localRuntime` so `runServerTest` exercises them): jars in `libs/` (not committed) for LumenUI, LumenEnderChest, LumenTotemRefill.
 
 ## Container API (`api` package) for other mods
@@ -78,25 +87,26 @@ void                        ItemContainers.register(ItemContainerProvider provid
 - Phase 3 integration plan (other mods are handled in parallel): TotemRefill adds its own shulker-in-backpack source (the Totem power here is separate and optional); AutoShulker/ChestToShulker/TidyUp use `backpacksOf` + `children` to treat backpack shulkers like inventory ones; TidyUp's Traveler's Backpack reflection compat can be replaced for this backpack by `BackpackMenu` (storage slots `0..storageSlots()-1`; the power and tool slots are the next two).
 
 ## Client
-`LumenBackpacksClient`: menu screen registration, model layer + render layer, key (no default key; pick one in Controls), inventory button.
-- `BackpackScreen`: plain rectangles in the vanilla look (no GUI texture to maintain), "Look" and "Wear/Take off" buttons to the right of the window, ghost icons in empty tool/power slots.
-- LumenUI is **optional** (`recommends`). Everything that touches it goes through `UiBridge` (checks `isModLoaded("lumenui")`): the inventory button is a LumenUI `ScreenButtons` button (draggable, hideable) or a plain one; "Look" opens `SkinScreen` (a `LumenScreen` with name box + paged skin grid + previews) or, without LumenUI, cycles to the next skin.
-- Skin preview (`SkinPreview`) crops the back faces out of the skin texture, so it needs no extra art. Layout of the texture: see `BackpackModel` and `art/make_textures.py`.
+Everything here is optional for players (`LumenBackpacksClient`): the S2C receivers (`skins_v3`, `opened_v3`), the model layer + render layer for the worn backpack, the key (no default key), the inventory buttons (open, W = wear/take off) and the Look button added to the announced chest window. No menu or screen is registered.
+- LumenUI is **optional** (`recommends`). Everything that touches it goes through `UiBridge` (checks `isModLoaded("lumenui")`): buttons are LumenUI `ScreenButtons` (draggable, hideable) or plain; "Look" opens `SkinScreen` (a `LumenScreen` with name box + paged skin grid + previews) or, without LumenUI, cycles to the next skin (`BackpackLook` holds the skin/name in flight).
+- Skin preview (`SkinPreview`) crops the back faces out of the skin texture. Layout of the texture: see `BackpackModel` and `art/make_textures.py`.
 
 ## Server config `config/lumenbackpacks.json`
-`rows` (1-6, default 3), `powerSlot`, `toolSlot`, `sneakUseEquips`, `defaultSkin`, `tooltipLines`, `powers.<id>.*`. Recipe is a data pack file (`data/lumenbackpacks/recipe/backpack.json`: leather ring, string, chest; override it with a data pack). Client config `config/lumenbackpacks-client.json`: `showInventoryButton`, `showWornBackpacks`.
+`rows` (1-5, default 3), `powerSlot`, `toolSlot`, `rightClickEquips`, `defaultSkin`, `tooltipLines`, `powers.<id>.*`. Recipe is a data pack file (`data/lumenbackpacks/recipe/backpack.json`: leather ring, string, chest; result carries the components; override it with a data pack and keep the result components). Client config `config/lumenbackpacks-client.json`: `showInventoryButton`, `showWornBackpacks`.
 
 ## Testing
-- `gradle test` (unit): `SkinListTest`, `ConfigTest`, `LayoutTest`, `ViewTest` (API default methods incl. random conservation), `LangTest` (keys, placeholders, every built-in skin has names + textures). Plain tests need `McBootstrap` (items get the common components bound by hand because 26.3 binds them when a data pack loads).
-- `gradle runServerTest` (headless, real server tick loop, detached `ServerPlayer`): open/equip/take off, shift-click, nesting refusal, locked slot, shulker inside, power slot rules, container API through a live menu, power lifecycle and persistent state, the four real powers (magnet, autofeed, totem source via LumenTotemRefill, ender chest, window switch), power bursts inside the fuzz with item-conservation checks, skins and names, 8000-click fuzz, death drop with contents. No windowed tests.
+- `gradle test` (unit): `ItemsTest` (identification by custom_data, container round trip, nesting rules, recipe results equal to the code stacks, English fallbacks equal en_us, item definitions, no entries in the vanilla registries), `SkinListTest`, `ConfigTest`, `LayoutTest`, `ViewTest` (API default methods incl. random conservation), `LangTest`, `PowerOptsTest`. Plain tests need `McBootstrap` (items get the common components bound by hand because 26.3 binds them when a data pack loads).
+- `gradle runServerTest` (headless, real server tick loop, detached `ServerPlayer`): no lumenbackpacks entries in the item/menu/component/block/block entity/entity registries nor in the dynamic registries; backpack is a chest with custom_data; recipe and fire/fuel guards; hopper recipe refused with a backpack; open/equip/take off by every path (right click in hand, right click on a block, toggleWear, `/backpack`, window button); window buttons (look, power switch, ender chest, wear) and inert fillers (shift-click, swap, clone, throw, placing items); nesting through shulker/bundle slots; powers (magnet, autofeed, totem source via LumenTotemRefill, ender chest); power bursts inside the fuzz; 8000-click fuzz (shift-click, swap, double-click, drag, clicks on fillers; per-item totals everywhere, write-through equality, no nesting, no filler leaks); death drop and keepInventory. No windowed tests.
 
 ## Pitfalls found while building (26.3)
-- Menu types need `ExtendedMenuType` (the vanilla constructor is private); screens register with `MenuScreens.register` (made accessible by Fabric's class tweaker).
+- Menu types: do not register one. `ChestMenu` has a public constructor taking any `Container`; its constructor calls the overridable `addSlot`, which is how the plain slots are replaced.
+- A vanilla client builds a plain `ChestMenu`: slot rules exist only on the server, so a refused click makes the client guess wrong and the server must resync (`broadcastFullState`).
 - `ItemContainerContents.nonEmptyItems()` returns `ItemStackTemplate`, not `ItemStack`: use `copyInto(NonNullList)` / `nonEmptyItemCopyStream()` / `fromItems(list)`.
 - Item components are bound when a data pack loads: `new ItemStack(item)` in a plain unit test needs `McBootstrap`.
-- Items need `Item.Properties.setId(ResourceKey)` before construction; creative tab hooks are `CreativeModeTabEvents`.
+- `DamageResistant` needs a registry `HolderSet`, so fire proofing is a mixin on `ItemStack.canBeHurtBy` instead.
+- Fabric's resource reloader API is `ResourceLoader.get(PackType.SERVER_DATA).registerReloadListener(id, listener)`.
 - `AvatarRenderer.extractRenderState` erases to `Avatar`; mixin it with the full descriptor.
 - A dropped item entity only exists if its chunk is loaded (the server test force-loads chunk 0,0).
 
 ## Not done / debt
-See CHANGELOG ("Next") and the README. Phase 3: integration in TotemRefill, AutoShulker, ChestToShulker, TidyUp, LumenGraves (graves must also collect the worn backpack: it is not in the inventory list).
+Phase 3 integration in the other Lumen mods is done on their side through the API. A backpack hidden on the back is invisible to clients without the mod (by design). Custom models for data pack skins need a resource pack.

@@ -52,5 +52,14 @@
   "lumenbackpacks.msg.autofeed": "Autocomida: comiste %1$s",
   "lumenbackpacks.msg.power_on": "%1$s: activado",
   "lumenbackpacks.msg.power_off": "%1$s: desactivado",
-  "lumenbackpacks.msg.ender_unavailable": "Ponete la mochila con el Poder Cofre del Ender para abrirlo"
+  "lumenbackpacks.msg.ender_unavailable": "Ponete la mochila con el Poder Cofre del Ender para abrirlo",
+  "lumenbackpacks.ui.look": "Aspecto: %1$s",
+  "lumenbackpacks.ui.look.tip": "Clic: siguiente aspecto. Clic derecho: aspecto anterior",
+  "lumenbackpacks.ui.tool": "Ranura de herramienta",
+  "lumenbackpacks.ui.tool.tip": "Una herramienta va en la ranura de la derecha",
+  "lumenbackpacks.ui.power": "Ranura de poder",
+  "lumenbackpacks.ui.power.tip": "Un ítem de poder va en la ranura de la derecha (la mochila tiene que estar equipada)",
+  "lumenbackpacks.ui.disabled": "Desactivada en este servidor",
+  "lumenbackpacks.ui.no_power": "Sin poder",
+  "lumenbackpacks.button.wear_toggle": "Equipar / sacar la mochila"
 }

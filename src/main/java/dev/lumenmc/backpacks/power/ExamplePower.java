@@ -18,7 +18,7 @@ public final class ExamplePower implements BackpackPower {
 
     @Override
     public boolean accepts(ItemStack item) {
-        return item.is(ModItems.POWER_CORE);
+        return ModItems.isPower(item, ModItems.CORE);
     }
 
     @Override

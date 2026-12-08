@@ -2,7 +2,11 @@ package dev.lumenmc.backpacks.net;
 
 import dev.lumenmc.backpacks.BackpackAccess;
 import dev.lumenmc.backpacks.power.EnderChestPower;
+import dev.lumenmc.backpacks.skin.Skins;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.server.level.ServerPlayer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 /** Server side of the client requests. Each one is handled on the server thread and validated there. */
@@ -14,6 +18,13 @@ public final class Net {
         PayloadTypeRegistry.serverboundPlay().register(WearRequest.TYPE, WearRequest.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(AppearanceRequest.TYPE, AppearanceRequest.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PowerRequest.TYPE, PowerRequest.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SkinsPayload.TYPE, SkinsPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(OpenedPayload.TYPE, OpenedPayload.CODEC);
+        // optional channels: only clients that declared them (the mod installed) are ever sent anything
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> sendSkins(handler.getPlayer()));
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) sendSkins(p);
+        });
         ServerPlayNetworking.registerGlobalReceiver(OpenRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> {
                     if (!EnderChestPower.openFromKey(ctx.player())) BackpackAccess.openPreferred(ctx.player());
@@ -24,5 +35,10 @@ public final class Net {
                 ctx.server().execute(() -> BackpackAccess.toggleWear(ctx.player())));
         ServerPlayNetworking.registerGlobalReceiver(AppearanceRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> BackpackAccess.setAppearance(ctx.player(), p.skin(), p.name())));
+    }
+
+    /** The skin list for a client that has the mod; nothing for any other client. */
+    public static void sendSkins(ServerPlayer p) {
+        if (ServerPlayNetworking.canSend(p, SkinsPayload.TYPE)) ServerPlayNetworking.send(p, new SkinsPayload(Skins.all()));
     }
 }

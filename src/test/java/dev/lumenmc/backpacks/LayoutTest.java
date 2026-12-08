@@ -19,16 +19,16 @@ class LayoutTest {
     @Test
     void slotNumbersAreStable() {
         // changing these would move players' items: this test is the alarm
-        assertEquals(54, BackpackLayout.STORAGE_MAX);
-        assertEquals(54, BackpackLayout.POWER_SLOT);
-        assertEquals(55, BackpackLayout.TOOL_SLOT);
-        assertEquals(56, BackpackLayout.TOTAL);
+        assertEquals(45, BackpackLayout.STORAGE_MAX);
+        assertEquals(45, BackpackLayout.POWER_SLOT);
+        assertEquals(46, BackpackLayout.TOOL_SLOT);
+        assertEquals(47, BackpackLayout.TOTAL);
     }
 
     @Test
     void rowsAreClamped() {
         assertEquals(1, BackpackLayout.clampRows(0));
-        assertEquals(6, BackpackLayout.clampRows(10));
+        assertEquals(5, BackpackLayout.clampRows(10), "a vanilla chest window has 6 rows, one is the control row");
         assertEquals(3, BackpackLayout.clampRows(3));
     }
 
@@ -36,10 +36,10 @@ class LayoutTest {
     void lowerRowsNeverHideItems() {
         NonNullList<ItemStack> items = NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
         assertEquals(3, BackpackLayout.effectiveRows(3, items));
-        items.set(40, new ItemStack(Items.DIAMOND)); // row 5
+        items.set(40, new ItemStack(Items.DIAMOND)); // row 5 (slots 36-44)
         assertEquals(5, BackpackLayout.effectiveRows(3, items), "row 5 holds an item, so it stays visible");
         assertEquals(5, BackpackLayout.effectiveRows(5, items));
-        assertEquals(6, BackpackLayout.effectiveRows(6, items));
+        assertEquals(5, BackpackLayout.effectiveRows(9, items));
         items.set(BackpackLayout.POWER_SLOT, new ItemStack(Items.BEACON));
         assertEquals(5, BackpackLayout.effectiveRows(1, items), "the power slot does not count as a storage row");
     }

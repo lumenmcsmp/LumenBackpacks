@@ -30,24 +30,34 @@ public final class BackpackTooltip {
         return out;
     }
 
+    /** English fallbacks, used by clients without the mod. Must match en_us.json. */
+    public static final String EMPTY = "Empty", ENTRY = "%1$s x %2$s", MORE = "and %1$s more kinds", POWER = "Power: %1$s";
+
+    private static Component gray(String key, String fallback, boolean dark, Object... args) {
+        return Component.translatableWithFallback(key, fallback, args)
+                .withStyle(s -> s.withItalic(false).withColor(dark ? ChatFormatting.DARK_GRAY : ChatFormatting.GRAY));
+    }
+
+    /** The lore of a backpack: item totals, "and N more", then the power. Translatable with an English fallback (vanilla clients). */
     public static List<Component> lines(ItemStack backpack, int maxLines) {
         List<Component> out = new ArrayList<>();
         NonNullList<ItemStack> items = BackpackData.read(backpack);
         List<Entry> totals = totals(items);
         if (totals.isEmpty()) {
-            out.add(Component.translatable("lumenbackpacks.tooltip.empty").withStyle(ChatFormatting.GRAY));
+            out.add(gray("lumenbackpacks.tooltip.empty", EMPTY, false));
         } else {
             int shown = Math.min(maxLines, totals.size());
             for (int i = 0; i < shown; i++) {
                 Entry e = totals.get(i);
-                out.add(Component.translatable("lumenbackpacks.tooltip.entry", e.count(), e.item().getDefaultInstance().getHoverName()).withStyle(ChatFormatting.GRAY));
+                out.add(gray("lumenbackpacks.tooltip.entry", ENTRY, false, e.count(), e.item().getDefaultInstance().getHoverName()));
             }
-            if (totals.size() > shown) {
-                out.add(Component.translatable("lumenbackpacks.tooltip.more", totals.size() - shown).withStyle(ChatFormatting.DARK_GRAY));
-            }
+            if (totals.size() > shown) out.add(gray("lumenbackpacks.tooltip.more", MORE, true, totals.size() - shown));
         }
         ItemStack power = items.get(BackpackLayout.POWER_SLOT);
-        if (!power.isEmpty()) out.add(Component.translatable("lumenbackpacks.tooltip.power", power.getHoverName()).withStyle(ChatFormatting.AQUA));
+        if (!power.isEmpty()) {
+            out.add(Component.translatableWithFallback("lumenbackpacks.tooltip.power", POWER, power.getHoverName())
+                    .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA)));
+        }
         return out;
     }
 }

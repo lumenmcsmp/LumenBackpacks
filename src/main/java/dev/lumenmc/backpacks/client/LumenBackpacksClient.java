@@ -2,9 +2,15 @@ package dev.lumenmc.backpacks.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.lumenmc.backpacks.LumenBackpacks;
-import dev.lumenmc.backpacks.ModMenus;
 import dev.lumenmc.backpacks.mixin.AbstractContainerScreenAccessor;
 import dev.lumenmc.backpacks.net.OpenRequest;
+import dev.lumenmc.backpacks.net.OpenedPayload;
+import dev.lumenmc.backpacks.net.SkinsPayload;
+import dev.lumenmc.backpacks.net.WearRequest;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.world.inventory.ChestMenu;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -14,9 +20,9 @@ import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.SpriteIconButton;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.network.chat.Component;
@@ -28,10 +34,47 @@ public final class LumenBackpacksClient implements ClientModInitializer {
     private static final int BUTTON_SIZE = 20;
     private static KeyMapping openKey;
 
+    /** The chest window the server announced as a backpack, with its current look. */
+    private record Opened(int containerId, BackpackLook look) {}
+
+    private static Opened opened;
+
+    /** Adds the "Look" button to the announced backpack window (any chest screen with that container id). */
+    private static void decorate(net.minecraft.client.gui.screens.Screen screen) {
+        Opened o = opened;
+        if (o == null || !(screen instanceof AbstractContainerScreen<?> acs) || !(acs.getMenu() instanceof ChestMenu)
+                || acs.getMenu().containerId != o.containerId()) return;
+        AbstractContainerScreenAccessor win = (AbstractContainerScreenAccessor) screen;
+        Button look = Button.builder(Component.translatable("lumenbackpacks.button.look"), b -> UiBridge.openLook(screen, o.look()))
+                .size(70, 20).tooltip(Tooltip.create(Component.translatable("lumenbackpacks.button.look.tip"))).build();
+        UiBridge.addScreenButton(screen, "lumenbackpacks:look", "lumenbackpacks.button.look", look,
+                () -> new int[]{win.lumenbackpacks$leftPos() + win.lumenbackpacks$imageWidth() + 4, win.lumenbackpacks$topPos()});
+        ScreenEvents.remove(screen).register(sc -> {
+            if (opened == o) opened = null;
+        });
+    }
+
+    private static void sendWear(Minecraft client) {
+        if (!ClientPlayNetworking.canSend(WearRequest.TYPE)) {
+            if (client.player != null) client.player.sendOverlayMessage(Component.translatable("lumenbackpacks.no_server"));
+            return;
+        }
+        ClientPlayNetworking.send(WearRequest.INSTANCE);
+    }
+
     @Override
     public void onInitializeClient() {
         ClientConfig.load();
-        MenuScreens.register(ModMenus.BACKPACK, BackpackScreen::new);
+        // The backpack window is a vanilla chest window; the mod only adds buttons on top of it (see decorate) when the server says so.
+        ClientPlayNetworking.registerGlobalReceiver(SkinsPayload.TYPE, (payload, ctx) -> ctx.client().execute(() -> ClientSkins.set(payload.skins())));
+        ClientPlayNetworking.registerGlobalReceiver(OpenedPayload.TYPE, (payload, ctx) -> ctx.client().execute(() -> {
+            opened = new Opened(payload.containerId(), new BackpackLook(payload.skin(), payload.name()));
+            if (Minecraft.getInstance().gui.screen() != null) decorate(Minecraft.getInstance().gui.screen());
+        }));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            ClientSkins.clear();
+            opened = null;
+        });
 
         ModelLayerRegistry.registerModelLayer(BackpackLayer.MODEL, BackpackModel::createLayer);
         LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
@@ -51,6 +94,7 @@ public final class LumenBackpacksClient implements ClientModInitializer {
         });
 
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            decorate(screen);
             if (!(screen instanceof InventoryScreen) || !ClientConfig.get().showInventoryButton) return;
             Component tip = Component.translatable("lumenbackpacks.button.open");
             if (!openKey.isUnbound()) tip = Component.translatable("lumenbackpacks.button.open_key", openKey.getTranslatedKeyMessage());
@@ -60,6 +104,11 @@ public final class LumenBackpacksClient implements ClientModInitializer {
             AbstractContainerScreenAccessor win = (AbstractContainerScreenAccessor) screen;
             UiBridge.addScreenButton(screen, "lumenbackpacks:open", "lumenbackpacks.button.open", button,
                     () -> new int[]{Math.max(2, win.lumenbackpacks$leftPos() - BUTTON_SIZE - 2), win.lumenbackpacks$topPos() + BUTTON_SIZE + 2});
+            // second button: wear / take off the backpack without opening it (the server decides which)
+            Component wearTip = Component.translatableWithFallback("lumenbackpacks.button.wear_toggle", "Wear / take off the backpack");
+            Button wear = Button.builder(Component.literal("W"), b -> sendWear(client)).size(BUTTON_SIZE, BUTTON_SIZE).tooltip(Tooltip.create(wearTip)).build();
+            UiBridge.addScreenButton(screen, "lumenbackpacks:wear", "lumenbackpacks.button.wear_toggle", wear,
+                    () -> new int[]{Math.max(2, win.lumenbackpacks$leftPos() - BUTTON_SIZE - 2), win.lumenbackpacks$topPos() + 2 * BUTTON_SIZE + 4});
         });
     }
 

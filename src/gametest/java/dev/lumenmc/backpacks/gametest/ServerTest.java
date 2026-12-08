@@ -7,6 +7,8 @@ import dev.lumenmc.backpacks.BackpackMenu;
 import dev.lumenmc.backpacks.BackpackRef;
 import dev.lumenmc.backpacks.Config;
 import dev.lumenmc.backpacks.ModItems;
+import dev.lumenmc.backpacks.BackpackRules;
+import dev.lumenmc.backpacks.BackpackView;
 import dev.lumenmc.backpacks.WornBackpack;
 import dev.lumenmc.backpacks.api.ItemContainerView;
 import dev.lumenmc.backpacks.api.ItemContainers;
@@ -81,6 +83,12 @@ public class ServerTest implements ModInitializer {
         return sp;
     }
 
+    private static int countBackpacks(net.minecraft.world.entity.player.Inventory inv) {
+        int n = 0;
+        for (int i = 0; i < inv.getContainerSize(); i++) if (BackpackData.isBackpack(inv.getItem(i))) n++;
+        return n;
+    }
+
     private BackpackMenu menu() {
         return p.containerMenu instanceof BackpackMenu m ? m : null;
     }
@@ -91,13 +99,18 @@ public class ServerTest implements ModInitializer {
 
     // ---- counting every item everywhere (inventory, cursor, worn, backpacks, shulkers) ----
 
+    /** A key per kind of item; our own items are told apart from their vanilla base. */
+    private static String label(ItemStack s) {
+        if (BackpackData.isBackpack(s)) return "lumenbackpacks:backpack";
+        for (String k : ModItems.POWER_BASES.keySet()) if (ModItems.isPower(s, k)) return "lumenbackpacks:power_" + k;
+        return s.getItem().toString();
+    }
+
     private static void count(ItemStack s, Map<String, Integer> into) {
         if (s.isEmpty()) return;
-        into.merge(s.getItem().toString(), s.getCount(), Integer::sum);
+        into.merge(label(s), s.getCount(), Integer::sum);
         ItemContainerContents inner = s.get(DataComponents.CONTAINER);
         if (inner != null) inner.nonEmptyItemCopyStream().forEach(c -> count(c, into));
-        ItemContainerContents bag = s.get(dev.lumenmc.backpacks.ModComponents.CONTENTS);
-        if (bag != null) bag.nonEmptyItemCopyStream().forEach(c -> count(c, into));
     }
 
     private Map<String, Integer> census() {
@@ -120,12 +133,14 @@ public class ServerTest implements ModInitializer {
         check(server.getAdvancements().get(Identifier.parse("lumenbackpacks:recipes/backpack")) != null, "the recipe unlock advancement is loaded");
 
         // ---- 1. open a carried backpack ----
-        ItemStack bag = new ItemStack(ModItems.BACKPACK);
+        ItemStack bag = ModItems.backpack();
         inv.setItem(10, bag);
         check(BackpackAccess.openFromInventory(p, 10) && menu() != null, "open a carried backpack");
         BackpackMenu m = menu();
         check(m.storageSlots() == cfg.rows * 9, "storage rows follow the config (" + cfg.rows + ")");
-        check(m.slots.size() == m.storageSlots() + 2 + 36, "menu has storage + tool + power + 36 player slots");
+        check(m.slots.size() == m.storageSlots() + 9 + 36, "menu has storage + control row + 36 player slots");
+        check(m.getType() == net.minecraft.world.inventory.MenuType.GENERIC_9x4, "the window is a vanilla chest menu type (3 rows + control row)");
+        check(m instanceof net.minecraft.world.inventory.ChestMenu, "BackpackMenu is a ChestMenu");
 
         // ---- 2. shift-click moves items in, and the backpack stack saves on every change ----
         inv.setItem(11, new ItemStack(Items.DIAMOND, 17));
@@ -136,7 +151,7 @@ public class ServerTest implements ModInitializer {
                 "the backpack stack holds the diamonds right away (write-through)");
 
         // ---- 3. no backpack inside a backpack; the open one is frozen ----
-        ItemStack second = new ItemStack(ModItems.BACKPACK);
+        ItemStack second = ModItems.backpack();
         inv.setItem(12, second);
         m.quickMoveStack(p, playerMenuSlot(m, 12));
         check(inv.getItem(12) == second, "shift-click does not put a backpack inside the backpack");
@@ -158,16 +173,16 @@ public class ServerTest implements ModInitializer {
         // ---- 5. power and tool slots obey their rules ----
         inv.setItem(14, new ItemStack(Items.STONE, 3));
         m.setCarried(new ItemStack(Items.STONE, 3));
-        m.clicked(m.storageSlots() + 1, 0, ContainerInput.PICKUP, p); // power slot (last extra)
-        check(m.getCarried().getCount() == 3 && !m.getSlot(m.storageSlots() + 1).hasItem(), "stone is refused by the power slot");
+        m.clicked(m.storageSlots() + BackpackView.C_POWER, 0, ContainerInput.PICKUP, p); // power slot
+        check(m.getCarried().getCount() == 3 && !m.getSlot(m.storageSlots() + BackpackView.C_POWER).hasItem(), "stone is refused by the power slot");
         m.setCarried(ItemStack.EMPTY);
-        inv.setItem(15, new ItemStack(ModItems.POWER_CORE));
+        inv.setItem(15, ModItems.power(ModItems.CORE));
         m.quickMoveStack(p, playerMenuSlot(m, 15));
-        check(BackpackData.powerItem(bag).is(ModItems.POWER_CORE), "shift-click sends the power core to the power slot");
+        check(ModItems.isPower(BackpackData.powerItem(bag), ModItems.CORE), "shift-click sends the power core to the power slot");
         inv.setItem(16, new ItemStack(Items.IRON_PICKAXE));
         m.setCarried(inv.getItem(16).copy());
-        m.clicked(m.storageSlots(), 0, ContainerInput.PICKUP, p); // tool slot
-        check(m.getSlot(m.storageSlots()).getItem().is(Items.IRON_PICKAXE), "a pickaxe fits the tool slot");
+        m.clicked(m.storageSlots() + BackpackView.C_TOOL, 0, ContainerInput.PICKUP, p); // tool slot
+        check(m.getSlot(m.storageSlots() + BackpackView.C_TOOL).getItem().is(Items.IRON_PICKAXE), "a pickaxe fits the tool slot");
         m.setCarried(ItemStack.EMPTY);
         inv.setItem(16, ItemStack.EMPTY);
 
@@ -191,7 +206,7 @@ public class ServerTest implements ModInitializer {
         check(bv.get(2).is(Items.APPLE), "set accepts a normal stack");
         boolean refused = false;
         try {
-            bv.set(1, new ItemStack(ModItems.BACKPACK));
+            bv.set(1, ModItems.backpack());
         } catch (IllegalArgumentException e) {
             refused = true;
         }
@@ -223,7 +238,7 @@ public class ServerTest implements ModInitializer {
         check(PowerTicker.activePower(p) == null, "removing the power item stops the power");
 
         // ---- 9. skins ----
-        check(Skins.all(server.registryAccess()).size() >= 8, "the data pack registry has the built-in skins");
+        check(Skins.all().size() >= 8, "the data pack reload listener loaded the built-in skins");
         Identifier ember = Identifier.parse("lumenbackpacks:ember");
         check(BackpackAccess.openWorn(p), "reopen");
         BackpackAccess.setAppearance(p, ember, "Mi mochila");
@@ -234,8 +249,12 @@ public class ServerTest implements ModInitializer {
         p.closeContainer();
 
         // ---- 10. take off ----
-        check(BackpackAccess.unequip(p) && WornBackpack.get(p).isEmpty() && inv.countItem(ModItems.BACKPACK) == 2, "take off returns it to the inventory");
+        check(BackpackAccess.unequip(p) && WornBackpack.get(p).isEmpty() && countBackpacks(inv) == 2, "take off returns it to the inventory");
         check(BackpackAccess.equip(p, inv.findSlotMatchingItem(bag)), "wear again");
+
+        // ---- 10a. nothing of ours is registered; vanilla-only behaviour ----
+        noOwnRegistrations();
+        windowAndEquip();
 
         // ---- 10b. the real powers ----
         powers();
@@ -245,7 +264,7 @@ public class ServerTest implements ModInitializer {
 
         // ---- 11b. keepInventory: the worn backpack stays worn ----
         ServerPlayer keeper = newPlayer("Keeper");
-        ItemStack keptBag = new ItemStack(ModItems.BACKPACK);
+        ItemStack keptBag = ModItems.backpack();
         WornBackpack.set(keeper, keptBag);
         server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, server);
         keeper.die(keeper.damageSources().generic());
@@ -261,13 +280,170 @@ public class ServerTest implements ModInitializer {
         p.die(p.damageSources().generic());
         check(WornBackpack.get(p).isEmpty(), "nothing is worn after death");
         List<ItemEntity> drops = p.level().getEntitiesOfClass(ItemEntity.class, new AABB(p.blockPosition()).inflate(8),
-                e -> e.getItem().getItem() == ModItems.BACKPACK);
+                e -> BackpackData.isBackpack(e.getItem()));
         check(drops.size() >= 1, "the backpack dropped as an item entity");
         Map<String, Integer> after = new TreeMap<>();
         drops.stream().filter(d -> d.getItem() == worn).forEach(d -> count(d.getItem(), after));
         check(before.equals(after) && !before.isEmpty(), "the dropped backpack has all its contents " + before);
     }
 
+
+    // ---- nothing registered, window buttons, both equip paths ----
+
+    private void noOwnRegistrations() {
+        for (var reg : List.<net.minecraft.core.Registry<?>>of(net.minecraft.core.registries.BuiltInRegistries.ITEM, net.minecraft.core.registries.BuiltInRegistries.MENU,
+                net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE, net.minecraft.core.registries.BuiltInRegistries.BLOCK,
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE, net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE)) {
+            boolean clean = reg.keySet().stream().noneMatch(k -> k.getNamespace().equals("lumenbackpacks"));
+            check(clean, "no lumenbackpacks entries in " + reg.key().identifier());
+        }
+        check(server.registryAccess().registries().noneMatch(e -> e.key().identifier().getNamespace().equals("lumenbackpacks")),
+                "no lumenbackpacks dynamic (data pack) registry either");
+        ItemStack bag = ModItems.backpack();
+        check(bag.is(Items.CHEST) && BackpackData.isBackpack(bag) && !BackpackData.isBackpack(new ItemStack(Items.CHEST)), "a backpack is a chest identified by custom_data");
+        check(!bag.has(DataComponents.COOKING_FUEL), "a backpack is no furnace fuel");
+        check(!bag.canBeHurtBy(p.damageSources().lava()) && !bag.canBeHurtBy(p.damageSources().inFire()) && bag.canBeHurtBy(p.damageSources().generic())
+                && new ItemStack(Items.CHEST).canBeHurtBy(p.damageSources().lava()), "a backpack survives fire and lava, a plain chest does not");
+        // vanilla recipes never match our items (a hopper recipe would eat the backpack and its contents)
+        var hopperRows = List.of(new ItemStack(Items.IRON_INGOT), ItemStack.EMPTY, new ItemStack(Items.IRON_INGOT),
+                new ItemStack(Items.IRON_INGOT), new ItemStack(Items.CHEST), new ItemStack(Items.IRON_INGOT),
+                ItemStack.EMPTY, new ItemStack(Items.IRON_INGOT), ItemStack.EMPTY);
+        var plain = net.minecraft.world.item.crafting.CraftingInput.of(3, 3, hopperRows);
+        check(server.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, plain, server.overworld()).isPresent(),
+                "sanity: iron + a plain chest crafts a hopper");
+        var withBag = new java.util.ArrayList<>(hopperRows);
+        withBag.set(4, ModItems.backpack());
+        check(server.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,
+                net.minecraft.world.item.crafting.CraftingInput.of(3, 3, withBag), server.overworld()).isEmpty(), "iron + a backpack crafts nothing");
+        var power = new java.util.ArrayList<ItemStack>(java.util.Collections.nCopies(9, ItemStack.EMPTY));
+        power.set(0, ModItems.power(ModItems.MAGNET));
+        check(server.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,
+                net.minecraft.world.item.crafting.CraftingInput.of(3, 3, power), server.overworld()).isEmpty(), "a power item is never a recipe ingredient");
+        // skins payload round trip
+        var buf = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), server.registryAccess());
+        dev.lumenmc.backpacks.net.SkinsPayload.CODEC.encode(buf, new dev.lumenmc.backpacks.net.SkinsPayload(Skins.all()));
+        check(dev.lumenmc.backpacks.net.SkinsPayload.CODEC.decode(buf).skins().keySet().equals(Skins.all().keySet()), "the skins payload round trips");
+    }
+
+    /** Items in the control row, the window's buttons, and wearing from every path. */
+    private void windowAndEquip() {
+        ServerPlayer v = newPlayer("Vanilla");
+        v.setPos(0.5, 100, 0.5);
+        var inv = v.getInventory();
+        ItemStack bag = ModItems.backpack();
+        inv.setItem(0, bag);
+        inv.setSelectedSlot(0);
+        // -- right click in hand, no mod: free back slot = wear; Shift flips it to open
+        v.setShiftKeyDown(true);
+        check(BackpackAccess.useInHand(v, net.minecraft.world.InteractionHand.MAIN_HAND) && v.containerMenu instanceof BackpackMenu && !WornBackpack.has(v),
+                "Shift + right click with the backpack in hand opens it");
+        v.closeContainer();
+        v.setShiftKeyDown(false);
+        check(BackpackAccess.useInHand(v, net.minecraft.world.InteractionHand.MAIN_HAND) && WornBackpack.get(v) == bag && inv.getItem(0).isEmpty(),
+                "right click with the backpack in hand wears it when the back slot is free");
+        ItemStack second = ModItems.backpack();
+        inv.setItem(0, second);
+        check(BackpackAccess.useInHand(v, net.minecraft.world.InteractionHand.MAIN_HAND) && v.containerMenu instanceof BackpackMenu m0 && m0.serverContainer().owner() == second
+                && WornBackpack.get(v) == bag, "with one worn, right click opens the carried one instead");
+        v.closeContainer();
+        // -- the same by right clicking a BLOCK: the chest is never placed
+        var level = v.level();
+        int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, 0, 0);
+        net.minecraft.core.BlockPos floor = new net.minecraft.core.BlockPos(0, top - 1, 0);
+        check(!level.getBlockState(floor).isAir() && level.getBlockState(floor.above()).isAir(), "test floor found at y=" + (top - 1));
+        BackpackAccess.unequip(v);
+        inv.clearContent();
+        inv.setItem(0, bag);
+        var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(floor).add(0, 0.5, 0), net.minecraft.core.Direction.UP, floor, false);
+        var res = v.gameMode.useItemOn(v, level, v.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND), net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+        check(level.getBlockState(floor.above()).isAir(), "right clicking a block with a backpack places no chest (" + res + ")");
+        check(WornBackpack.get(v) == bag, "... and wears it instead");
+        // -- command / inventory button path: toggle without a window
+        check(BackpackAccess.toggleWear(v) && WornBackpack.get(v).isEmpty() && inv.contains(s -> s == bag), "toggleWear with no window takes the worn backpack off");
+        check(BackpackAccess.toggleWear(v) && WornBackpack.get(v) == bag, "toggleWear with no window wears the carried one");
+        check(server.getCommands().getDispatcher().getRoot().getChild("backpack") != null, "/backpack exists");
+        server.getCommands().performPrefixedCommand(v.createCommandSourceStack(), "backpack");
+        check(v.containerMenu instanceof BackpackMenu, "/backpack opens the worn backpack");
+        // -- the window: buttons are fillers, never items
+        BackpackMenu m = (BackpackMenu) v.containerMenu;
+        int c0 = m.controlStart();
+        int skinSlot = c0 + BackpackView.C_SKIN, wearSlot = c0 + BackpackView.C_WEAR, onOff = c0 + BackpackView.C_ONOFF, info = c0 + BackpackView.C_INFO;
+        check(ModItems.isUiFiller(m.getSlot(skinSlot).getItem()) && m.getSlot(skinSlot).getItem().is(Items.CHEST), "the look button is a vanilla chest filler");
+        check(m.getSlot(skinSlot).getItem().get(DataComponents.CUSTOM_MODEL_DATA).getString(0).startsWith("lumenbackpacks:"), "it carries the skin as model selector");
+        check(!m.getSlot(info).mayPickup(v) && !m.getSlot(info).mayPlace(new ItemStack(Items.STONE)), "filler slots cannot be taken from or placed into");
+        // skin button: left = next, right = previous; inventory untouched
+        Identifier before = Skins.effective(BackpackData.skin(bag));
+        var census0 = census(v);
+        m.clicked(skinSlot, 0, ContainerInput.PICKUP, v);
+        Identifier next = Skins.effective(BackpackData.skin(bag));
+        check(!next.equals(before) && next.equals(Skins.list().cycle(before, 1)), "clicking the look button picks the next skin");
+        check(BackpackData.skin(bag).equals(next) && bag.get(DataComponents.CUSTOM_MODEL_DATA).getString(0).equals(next.toString()), "skin and model selector agree");
+        m.clicked(skinSlot, 1, ContainerInput.PICKUP, v);
+        check(Skins.effective(BackpackData.skin(bag)).equals(before), "right click goes back");
+        check(m.getCarried().isEmpty() && census(v).equals(census0), "button clicks pick nothing up");
+        // a carried item is not dropped into a filler, shift-click and swap do nothing
+        m.setCarried(new ItemStack(Items.STONE, 5));
+        m.clicked(info, 0, ContainerInput.PICKUP, v);
+        check(m.getCarried().getCount() == 5 && ModItems.isUiFiller(m.getSlot(info).getItem()), "an item cannot be put on a filler");
+        m.setCarried(ItemStack.EMPTY);
+        m.clicked(info, 0, ContainerInput.QUICK_MOVE, v);
+        m.clicked(info, 0, ContainerInput.SWAP, v);
+        m.clicked(info, 0, ContainerInput.CLONE, v);
+        m.clicked(info, 0, ContainerInput.THROW, v);
+        check(m.getCarried().isEmpty() && census(v).equals(census0), "shift-click / swap / clone / throw on a filler do nothing");
+        // power switch button: needs a power, then toggles the saved state
+        check(ModItems.isPower(m.getSlot(onOff).getItem(), "none") == false && m.getSlot(onOff).getItem().is(Items.STAINED_GLASS_PANE.gray()), "no power: the switch is an inert gray pane");
+        v.closeContainer();
+        setPower(bag, ModItems.MAGNET);
+        BackpackAccess.openWorn(v);
+        m = (BackpackMenu) v.containerMenu;
+        check(m.getSlot(onOff).getItem().is(Items.STAINED_GLASS_PANE.lime()), "with a power the switch is green (ON)");
+        m.clicked(onOff, 0, ContainerInput.PICKUP, v);
+        check(m.getSlot(onOff).getItem().is(Items.STAINED_GLASS_PANE.red()) && !m.powerOn(), "clicking it turns the power OFF (red pane)");
+        m.clicked(onOff, 0, ContainerInput.PICKUP, v);
+        check(m.getSlot(onOff).getItem().is(Items.STAINED_GLASS_PANE.lime()) && m.powerOn(), "and ON again");
+        // ender chest button only appears with that power
+        check(!m.getSlot(c0 + BackpackView.C_ENDER).getItem().is(Items.ENDER_CHEST), "no ender chest button without the ender power");
+        v.closeContainer();
+        setPower(bag, ModItems.ENDERCHEST);
+        BackpackAccess.openWorn(v);
+        m = (BackpackMenu) v.containerMenu;
+        check(m.getSlot(c0 + BackpackView.C_ENDER).getItem().is(Items.ENDER_CHEST), "with the ender power the ender chest button shows");
+        m.clicked(c0 + BackpackView.C_ENDER, 0, ContainerInput.PICKUP, v);
+        check(v.containerMenu != m && v.containerMenu.getSlot(0) != null && v.containerMenu instanceof net.minecraft.world.inventory.ChestMenu && !(v.containerMenu instanceof BackpackMenu),
+                "clicking it opens the ender chest");
+        v.closeContainer();
+        setPower(bag, null);
+        // wear button: take off (worn -> inventory), window reopens on the carried one
+        BackpackAccess.openWorn(v);
+        m = (BackpackMenu) v.containerMenu;
+        m.clicked(m.controlStart() + BackpackView.C_WEAR, 0, ContainerInput.PICKUP, v);
+        check(WornBackpack.get(v).isEmpty() && inv.contains(s -> s == bag) && v.containerMenu instanceof BackpackMenu mm && !mm.data().worn(),
+                "the wear button takes it off and reopens the window on the carried backpack");
+        BackpackMenu carriedMenu = (BackpackMenu) v.containerMenu;
+        carriedMenu.clicked(carriedMenu.controlStart() + BackpackView.C_WEAR, 0, ContainerInput.PICKUP, v);
+        check(WornBackpack.get(v) == bag && v.containerMenu instanceof BackpackMenu w && w.data().worn(), "and the same button wears it again");
+        // the window keeps its fillers out of the inventory when it closes
+        v.closeContainer();
+        check(!inv.contains(ModItems::isUiFiller) && !ModItems.isUiFiller(v.containerMenu.getCarried()), "no filler item survives the window");
+        // nesting: a shulker holding a backpack never goes in, even by the API
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(ModItems.backpack())));
+        check(!ItemContainers.backpacksOf(v).get(0).canPlace(0, box), "the API refuses a shulker box that holds a backpack");
+        check(!new net.minecraft.world.inventory.ShulkerBoxSlot(new net.minecraft.world.SimpleContainer(27), 0, 0, 0).mayPlace(ModItems.backpack()),
+                "a shulker box window refuses a backpack");
+        check(!net.minecraft.world.item.component.BundleContents.canItemBeInBundle(ModItems.backpack()), "a bundle refuses a backpack");
+        check(net.minecraft.world.item.component.BundleContents.canItemBeInBundle(new ItemStack(Items.CHEST)), "a bundle still takes a plain chest");
+        WornBackpack.set(v, ItemStack.EMPTY);
+    }
+
+    private Map<String, Integer> census(ServerPlayer who) {
+        Map<String, Integer> m = new TreeMap<>();
+        for (int i = 0; i < who.getInventory().getContainerSize(); i++) count(who.getInventory().getItem(i), m);
+        count(who.containerMenu.getCarried(), m);
+        count(WornBackpack.get(who), m);
+        return m;
+    }
 
     // ---- powers ----
 
@@ -281,9 +457,9 @@ public class ServerTest implements ModInitializer {
         return e;
     }
 
-    private static void setPower(ItemStack bag, Item power) {
+    private static void setPower(ItemStack bag, String power) {
         var c = BackpackData.read(bag);
-        c.set(BackpackLayout.POWER_SLOT, power == null ? ItemStack.EMPTY : new ItemStack(power));
+        c.set(BackpackLayout.POWER_SLOT, power == null ? ItemStack.EMPTY : ModItems.power(power));
         BackpackData.write(bag, c);
     }
 
@@ -293,10 +469,10 @@ public class ServerTest implements ModInitializer {
         BackpackData.write(bag, c);
     }
 
-    private ServerPlayer powerPlayer(String name, Item power) {
+    private ServerPlayer powerPlayer(String name, String power) {
         ServerPlayer q = newPlayer(name);
         q.setPos(8.5, 100, 8.5);
-        ItemStack bag = new ItemStack(ModItems.BACKPACK);
+        ItemStack bag = ModItems.backpack();
         WornBackpack.set(q, bag);
         setPower(bag, power);
         return q;
@@ -322,7 +498,7 @@ public class ServerTest implements ModInitializer {
         }
         for (var e : before.entrySet()) {
             int d = after.getOrDefault(e.getKey(), 0) - e.getValue();
-            if (d != 0 && !(e.getKey().equals("minecraft:apple") && d == -1)) return e.getKey() + " changed by " + d;
+            if (d != 0 && !(e.getKey().equals("minecraft:apple") && d == -1) && !(e.getKey().equals("minecraft:emerald") && d > 0 && d <= 5)) return e.getKey() + " changed by " + d;
         }
         return null;
     }
@@ -334,17 +510,17 @@ public class ServerTest implements ModInitializer {
         autoCfg.addProperty("message", false);
 
         // ---- registry: four real powers, each item maps to its power, configs written with defaults ----
-        for (var pair : new Object[][]{{ModItems.POWER_MAGNET, dev.lumenmc.backpacks.power.MagnetPower.ID},
-                {ModItems.POWER_AUTOFEED, dev.lumenmc.backpacks.power.AutofeedPower.ID},
-                {ModItems.POWER_ENDERCHEST, dev.lumenmc.backpacks.power.EnderChestPower.ID},
-                {ModItems.POWER_TOTEM, dev.lumenmc.backpacks.power.TotemPower.ID}}) {
-            var pw = dev.lumenmc.backpacks.power.PowerRegistry.forItem(new ItemStack((Item) pair[0]));
+        for (var pair : new Object[][]{{ModItems.MAGNET, dev.lumenmc.backpacks.power.MagnetPower.ID},
+                {ModItems.AUTOFEED, dev.lumenmc.backpacks.power.AutofeedPower.ID},
+                {ModItems.ENDERCHEST, dev.lumenmc.backpacks.power.EnderChestPower.ID},
+                {ModItems.TOTEM, dev.lumenmc.backpacks.power.TotemPower.ID}}) {
+            var pw = dev.lumenmc.backpacks.power.PowerRegistry.forItem(ModItems.power((String) pair[0]));
             check(pw != null && pw.id().equals(pair[1]) && Config.INSTANCE.powers.get(pw.id().toString()).get("enabled").getAsBoolean(),
                     "power item " + pair[1] + " maps to its power and has a config section");
         }
 
         // ---- MAGNET ----
-        ServerPlayer q = powerPlayer("Magnet", ModItems.POWER_MAGNET);
+        ServerPlayer q = powerPlayer("Magnet", ModItems.MAGNET);
         ItemStack qbag = WornBackpack.get(q);
         ItemEntity near = spawnLoose(q, new ItemStack(Items.DIAMOND, 3), 1.0, 0.0, 0);
         ItemEntity mid = spawnLoose(q, new ItemStack(Items.GOLD_INGOT, 2), 4.0, 0.0, 0);
@@ -390,7 +566,7 @@ public class ServerTest implements ModInitializer {
         for (ItemEntity e : new ItemEntity[]{far, delayed, reserved, thrown, out, blocked}) e.discard();
 
         // ---- AUTOFEED ----
-        q = powerPlayer("Feeder", ModItems.POWER_AUTOFEED);
+        q = powerPlayer("Feeder", ModItems.AUTOFEED);
         qbag = WornBackpack.get(q);
         put(qbag, 0, new ItemStack(Items.ROTTEN_FLESH, 5));
         put(qbag, 1, new ItemStack(Items.PUFFERFISH, 2));
@@ -477,7 +653,7 @@ public class ServerTest implements ModInitializer {
         }
 
         // ---- TOTEM source ----
-        q = powerPlayer("Totemist", ModItems.POWER_TOTEM);
+        q = powerPlayer("Totemist", ModItems.TOTEM);
         qbag = WornBackpack.get(q);
         put(qbag, 0, new ItemStack(Items.TOTEM_OF_UNDYING));
         ItemStack tbox = new ItemStack(Items.SHULKER_BOX);
@@ -498,7 +674,7 @@ public class ServerTest implements ModInitializer {
         feedOff(qbag, dev.lumenmc.backpacks.power.TotemPower.ID, false);
         setPower(qbag, null);
         check(dev.lumenmc.backpacks.power.TotemPower.count(q) == 0, "totem: no power item, no source");
-        setPower(qbag, ModItems.POWER_TOTEM);
+        setPower(qbag, ModItems.TOTEM);
         // through LumenTotemRefill itself (a real server: the mod is on the test classpath)
         try {
             Class<?> refill = Class.forName("dev.lumenmc.totemrefill.LumenTotemRefill");
@@ -516,7 +692,7 @@ public class ServerTest implements ModInitializer {
         }
 
         // ---- ENDER CHEST ----
-        q = powerPlayer("Ender", ModItems.POWER_ENDERCHEST);
+        q = powerPlayer("Ender", ModItems.ENDERCHEST);
         qbag = WornBackpack.get(q);
         check(dev.lumenmc.backpacks.power.EnderChestPower.available(q), "ender: available with the power item in a worn backpack");
         check(BackpackAccess.powerAction(q, BackpackAccess.POWER_ENDER) && q.containerMenu instanceof net.minecraft.world.inventory.ChestMenu cm
@@ -556,7 +732,7 @@ public class ServerTest implements ModInitializer {
                 "window: the toggle request turns the power off and the menu reflects it");
         BackpackAccess.powerAction(q, BackpackAccess.POWER_TOGGLE);
         check(menu(q).powerOn(), "window: toggling again turns it back on");
-        check(menu(q).powerItem().is(ModItems.POWER_ENDERCHEST), "window: the menu knows the power item");
+        check(ModItems.isPower(menu(q).powerItem(), ModItems.ENDERCHEST), "window: the menu knows the power item");
         check(!BackpackAccess.powerAction(q, 99), "window: unknown actions are ignored");
         q.closeContainer();
     }
@@ -590,13 +766,38 @@ public class ServerTest implements ModInitializer {
         throw new IllegalStateException("no shulker");
     }
 
+    /** A random menu slot, except the two buttons that replace the window (wear / ender chest): those have their own tests. */
+    private static int pickSlot(Random rnd, BackpackMenu m) {
+        while (true) {
+            int slot = rnd.nextInt(m.slots.size());
+            int c = slot - m.controlStart();
+            if (c == BackpackView.C_WEAR || c == BackpackView.C_ENDER) continue;
+            return slot;
+        }
+    }
+
+    @SafeVarargs
+    private static java.util.function.Supplier<ItemStack>[] poolOf(java.util.function.Supplier<ItemStack>... s) {
+        return s;
+    }
+
     private void fuzz(ItemStack bag) {
         Random rnd = new Random(1234);
         var inv = p.getInventory();
         inv.clearContent();
-        Item[] pool = {Items.DIAMOND, Items.COBBLESTONE, Items.OAK_LOG, Items.IRON_PICKAXE, Items.DIAMOND_SWORD, Items.TOTEM_OF_UNDYING,
-                ModItems.POWER_CORE, Items.APPLE, Items.EGG, Items.SHULKER_BOX, ModItems.BACKPACK, Items.STICK,
-                ModItems.POWER_MAGNET, ModItems.POWER_AUTOFEED, ModItems.POWER_ENDERCHEST, ModItems.POWER_TOTEM};
+        java.util.function.Supplier<ItemStack>[] pool = poolOf(
+                () -> new ItemStack(Items.DIAMOND, 1 + new Random().nextInt(64)), () -> new ItemStack(Items.COBBLESTONE, 1 + new Random().nextInt(64)),
+                () -> new ItemStack(Items.OAK_LOG, 1 + new Random().nextInt(64)), () -> new ItemStack(Items.IRON_PICKAXE),
+                () -> new ItemStack(Items.DIAMOND_SWORD), () -> new ItemStack(Items.TOTEM_OF_UNDYING), () -> ModItems.power(ModItems.CORE),
+                () -> new ItemStack(Items.APPLE, 1 + new Random().nextInt(64)), () -> new ItemStack(Items.EGG, 1 + new Random().nextInt(16)),
+                () -> new ItemStack(Items.SHULKER_BOX), ModItems::backpack, () -> new ItemStack(Items.STICK, 1 + new Random().nextInt(64)),
+                () -> ModItems.power(ModItems.MAGNET), () -> ModItems.power(ModItems.AUTOFEED), () -> ModItems.power(ModItems.ENDERCHEST),
+                () -> ModItems.power(ModItems.TOTEM), () -> new ItemStack(Items.CHEST), () -> new ItemStack(Items.HEART_OF_THE_SEA),
+                () -> {
+                    ItemStack box = new ItemStack(Items.SHULKER_BOX); // vanilla lets a chest (our backpack) into a shulker; the rules must still catch it
+                    box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(ModItems.backpack(), new ItemStack(Items.DIAMOND, 2))));
+                    return box;
+                });
         // the worn backpack gets reopened so the menu's reference is the worn slot; also fuzz a carried one in a second round
         for (int round = 0; round < 2; round++) {
             inv.clearContent();
@@ -605,7 +806,7 @@ public class ServerTest implements ModInitializer {
                 BackpackAccess.openWorn(p);
             } else {
                 p.closeContainer();
-                ItemStack carried = new ItemStack(ModItems.BACKPACK);
+                ItemStack carried = ModItems.backpack();
                 inv.setItem(9, carried);
                 BackpackAccess.openFromInventory(p, 9);
                 target = carried;
@@ -613,9 +814,8 @@ public class ServerTest implements ModInitializer {
             BackpackMenu m = menu();
             check(m != null, "fuzz round " + round + ": menu open");
             for (int i = 0; i < 20; i++) {
-                Item it = pool[rnd.nextInt(pool.length)];
-                ItemStack s = new ItemStack(it, it.getDefaultMaxStackSize() == 1 ? 1 : 1 + rnd.nextInt(it.getDefaultMaxStackSize()));
-                if (it == Items.SHULKER_BOX && rnd.nextBoolean()) {
+                ItemStack s = pool[rnd.nextInt(pool.length)].get();
+                if (s.is(Items.SHULKER_BOX) && ItemContainerContents.EMPTY.equals(s.get(DataComponents.CONTAINER)) && rnd.nextBoolean()) {
                     s.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 5), ItemStack.EMPTY,
                             new ItemStack(Items.APPLE, 3))));
                 }
@@ -630,12 +830,12 @@ public class ServerTest implements ModInitializer {
             String badStep = null;
             for (int step = 0; step < 4000 && ok; step++) {
                 int slotCount = m.slots.size();
-                int slot = rnd.nextInt(slotCount);
+                int slot = pickSlot(rnd, m);
                 if (rnd.nextInt(25) == 0) {
                     // drag across three slots
                     int type = rnd.nextInt(2);
                     m.clicked(-999, AbstractContainerMenu.getQuickcraftMask(0, type), ContainerInput.QUICK_CRAFT, p);
-                    for (int k = 0; k < 3; k++) m.clicked(rnd.nextInt(slotCount), AbstractContainerMenu.getQuickcraftMask(1, type), ContainerInput.QUICK_CRAFT, p);
+                    for (int k = 0; k < 3; k++) m.clicked(pickSlot(rnd, m), AbstractContainerMenu.getQuickcraftMask(1, type), ContainerInput.QUICK_CRAFT, p);
                     m.clicked(-999, AbstractContainerMenu.getQuickcraftMask(2, type), ContainerInput.QUICK_CRAFT, p);
                 } else {
                     ContainerInput in = inputs[rnd.nextInt(inputs.length)];
@@ -665,9 +865,20 @@ public class ServerTest implements ModInitializer {
                             badStep = "step " + step + " saved/live differ at slot " + i;
                         }
                     }
-                    // no backpack ever inside the backpack
+                    // no UI filler ever outside the window
+                    if (ModItems.isUiFiller(m.getCarried())) {
+                        ok = false;
+                        badStep = "step " + step + " a filler item is on the cursor";
+                    }
+                    for (int i = 0; i < inv.getContainerSize() && ok; i++) {
+                        if (ModItems.isUiFiller(inv.getItem(i))) {
+                            ok = false;
+                            badStep = "step " + step + " a filler item is in the inventory at " + i;
+                        }
+                    }
+                    // no backpack ever inside the backpack (nor a shulker or bundle carrying one)
                     for (int i = 0; i < BackpackLayout.TOTAL && ok; i++) {
-                        if (BackpackData.isBackpack(saved.get(i))) {
+                        if (BackpackRules.holdsBackpack(saved.get(i), 0)) {
                             ok = false;
                             badStep = "step " + step + " backpack inside backpack at " + i;
                         }

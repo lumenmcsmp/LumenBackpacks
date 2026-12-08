@@ -3,7 +3,11 @@
   "package": "dev.lumenmc.backpacks.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ItemEntityAccessor"
+    "ItemEntityAccessor",
+    "ShulkerBoxSlotMixin",
+    "BundleContentsMixin",
+    "RecipeManagerMixin",
+    "BlockItemMixin","ItemStackMixin"
   ],
   "client": [
     "AbstractContainerScreenAccessor",

@@ -24,7 +24,7 @@ public final class EnderChestPower implements BackpackPower {
 
     @Override
     public boolean accepts(ItemStack item) {
-        return item.is(ModItems.POWER_ENDERCHEST);
+        return ModItems.isPower(item, ModItems.ENDERCHEST);
     }
 
     @Override

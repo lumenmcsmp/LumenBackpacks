@@ -10,9 +10,24 @@ public final class BackpackRules {
 
     public static boolean canPlace(int slot, ItemStack stack) {
         if (stack.isEmpty()) return true;
-        if (slot >= 0 && slot < BackpackLayout.STORAGE_MAX) return !BackpackData.isBackpack(stack); // shulkers are fine
+        if (slot >= 0 && slot < BackpackLayout.STORAGE_MAX) return !holdsBackpack(stack, 0); // shulkers are fine, unless one carries a backpack
         if (slot == BackpackLayout.POWER_SLOT) return PowerRegistry.isPowerItem(stack);
         if (slot == BackpackLayout.TOOL_SLOT) return isTool(stack);
+        return false;
+    }
+
+    /**
+     * Whether the stack is a backpack or carries one inside (a shulker box or bundle some player filled with a backpack, which vanilla
+     * allows because a backpack is a chest to it). Such stacks never go into a backpack, so nesting cannot grow.
+     */
+    public static boolean holdsBackpack(ItemStack stack, int depth) {
+        if (stack.isEmpty()) return false;
+        if (BackpackData.isBackpack(stack)) return true;
+        if (depth > 4) return true; // absurdly deep: refuse
+        var inner = stack.get(DataComponents.CONTAINER);
+        if (inner != null) for (ItemStack s : inner.nonEmptyItemCopyStream().toList()) if (holdsBackpack(s, depth + 1)) return true;
+        var bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null) for (ItemStack s : bundle.itemCopies().toList()) if (holdsBackpack(s, depth + 1)) return true;
         return false;
     }
 

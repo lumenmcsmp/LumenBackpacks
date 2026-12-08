@@ -1,6 +1,10 @@
 package dev.lumenmc.backpacks;
 
 import dev.lumenmc.backpacks.power.PowerTicker;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.commands.Commands;
+import net.minecraft.world.InteractionResult;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -22,6 +26,25 @@ public final class BackpackEvents {
             ItemStack worn = WornBackpack.get(oldPlayer);
             if (!worn.isEmpty()) WornBackpack.set(newPlayer, worn);
         });
+        // right click in the air with a backpack in hand: wear or open it (blocks are handled by BlockItemMixin)
+        UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (player.isSpectator() || !BackpackData.isBackpack(player.getItemInHand(hand))) return InteractionResult.PASS;
+            if (level.isClientSide() || !(player instanceof ServerPlayer sp)) return InteractionResult.SUCCESS;
+            BackpackAccess.useInHand(sp, hand);
+            return InteractionResult.SUCCESS_SERVER;
+        });
+        // /backpack: the way to open the worn backpack without the mod (no key, no inventory button)
+        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("backpack")
+                .requires(Commands.hasPermission(Commands.LEVEL_ALL))
+                .executes(ctx -> BackpackAccess.openPreferred(ctx.getSource().getPlayerOrException()) ? 1 : 0)
+                .then(Commands.literal("open").executes(ctx -> BackpackAccess.openPreferred(ctx.getSource().getPlayerOrException()) ? 1 : 0))
+                .then(Commands.literal("wear").executes(ctx -> {
+                    ServerPlayer p = ctx.getSource().getPlayerOrException();
+                    int slot = BackpackAccess.firstCarried(p);
+                    if (slot < 0) BackpackAccess.msg(p, "lumenbackpacks.msg.none");
+                    return slot >= 0 && BackpackAccess.equip(p, slot) ? 1 : 0;
+                }))
+                .then(Commands.literal("takeoff").executes(ctx -> BackpackAccess.unequip(ctx.getSource().getPlayerOrException()) ? 1 : 0))));
         ServerLifecycleEvents.SERVER_STARTED.register(server -> Config.save()); // powers added their default options by now
     }
 

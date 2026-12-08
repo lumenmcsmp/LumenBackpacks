@@ -4,24 +4,25 @@ import dev.lumenmc.backpacks.skin.Skin;
 import dev.lumenmc.backpacks.skin.SkinList;
 import dev.lumenmc.backpacks.skin.Skins;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.Identifier;
 
-/** Skins as the client knows them (the server's synced registry). */
+/** Skins as the client knows them: the list the server sent (an optional channel; nothing arrives from servers without the mod). */
 public final class ClientSkins {
     private static final Identifier MISSING = Identifier.fromNamespaceAndPath("lumenbackpacks", "textures/entity/backpack/forest.png");
+    private static volatile Map<Identifier, Skin> received = Map.of();
 
     private ClientSkins() {}
 
-    private static RegistryAccess access() {
-        var conn = Minecraft.getInstance().getConnection();
-        return conn == null ? null : conn.registryAccess();
+    static void set(Map<Identifier, Skin> skins) {
+        received = Map.copyOf(skins);
+    }
+
+    static void clear() {
+        received = Map.of();
     }
 
     public static Map<Identifier, Skin> all() {
-        RegistryAccess a = access();
-        return a == null ? Map.of() : Skins.all(a);
+        return received;
     }
 
     public static SkinList list() {

@@ -6,7 +6,10 @@ import dev.lumenmc.backpacks.power.PowerRegistry;
 import dev.lumenmc.backpacks.power.PowerState;
 import dev.lumenmc.backpacks.power.Powers;
 import dev.lumenmc.backpacks.skin.Skins;
-import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
+import dev.lumenmc.backpacks.net.OpenedPayload;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,28 +61,19 @@ public final class BackpackAccess {
         if (!BackpackData.isBackpack(stack)) return false;
         StackContainer container = new StackContainer(stack, BackpackLayout.TOTAL, BackpackData::read, BackpackData::write, () -> {});
         Config cfg = Config.INSTANCE;
-        Identifier skin = Skins.effective(player.registryAccess(), BackpackData.skin(stack));
+        Identifier skin = Skins.effective(BackpackData.skin(stack));
         boolean worn = ref instanceof BackpackRef.Worn;
         OpenData data = new OpenData(BackpackLayout.effectiveRows(cfg.rows, container.getItems()), cfg.powerSlot, cfg.toolSlot,
                 ref instanceof BackpackRef.InSlot s ? s.slot() : -1, worn, skin == null ? LumenBackpacks.id("forest") : skin,
                 customName(stack));
-        player.openMenu(new ExtendedMenuProvider<OpenData>() {
-            @Override
-            public OpenData getScreenOpeningData(ServerPlayer p) {
-                return data;
-            }
-
-            @Override
-            public Component getDisplayName() {
-                return stack.getHoverName();
-            }
-
-            @Override
-            public AbstractContainerMenu createMenu(int id, Inventory inv, Player p) {
-                return new BackpackMenu(id, inv, data, container, ref);
-            }
-        });
-        return player.containerMenu instanceof BackpackMenu;
+        // a plain vanilla chest window: every client can show it
+        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new BackpackMenu(id, inv, data, container, ref), stack.getHoverName()));
+        boolean open = player.containerMenu instanceof BackpackMenu;
+        // clients that have the mod add their own buttons on top of the vanilla window
+        if (open && ServerPlayNetworking.canSend(player, OpenedPayload.TYPE)) {
+            ServerPlayNetworking.send(player, new OpenedPayload(player.containerMenu.containerId, worn, data.skin(), data.name()));
+        }
+        return open;
     }
 
     private static String customName(ItemStack stack) {
@@ -89,7 +83,7 @@ public final class BackpackAccess {
 
     /** The backpack menu the player has open, if any. */
     public static BackpackMenu openMenu(ServerPlayer player) {
-        return player.containerMenu instanceof BackpackMenu m && m.serverContainer() != null ? m : null;
+        return player.containerMenu instanceof BackpackMenu m ? m : null;
     }
 
     // ---- wearing ----
@@ -127,10 +121,21 @@ public final class BackpackAccess {
         return true;
     }
 
-    /** The screen's wear/take off button: acts on the backpack the player has open, then opens it again. */
+    /**
+     * Wear / take off. With a backpack window open it acts on that backpack and reopens it; otherwise (the inventory button, the command)
+     * it takes the worn one off, or wears the first one carried.
+     */
     public static boolean toggleWear(ServerPlayer player) {
         BackpackMenu menu = openMenu(player);
-        if (menu == null || menu.ref() == null) return false;
+        if (menu == null || menu.ref() == null) {
+            if (WornBackpack.has(player)) return unequip(player);
+            int slot = firstCarried(player);
+            if (slot < 0) {
+                msg(player, "lumenbackpacks.msg.none");
+                return false;
+            }
+            return equip(player, slot);
+        }
         boolean ok;
         if (menu.ref() instanceof BackpackRef.Worn) {
             ok = unequip(player);
@@ -145,6 +150,18 @@ public final class BackpackAccess {
         return ok;
     }
 
+    /**
+     * Right click with a backpack in hand (the vanilla way, no mod needed). With {@code rightClickEquips} (default) it wears the backpack
+     * when the back slot is free, otherwise it opens it; Shift flips that. A second backpack while one is worn simply opens.
+     */
+    public static boolean useInHand(ServerPlayer player, InteractionHand hand) {
+        int slot = hand == InteractionHand.OFF_HAND ? Inventory.SLOT_OFFHAND : player.getInventory().getSelectedSlot();
+        if (!BackpackData.isBackpack(player.getInventory().getItem(slot))) return false;
+        boolean wantWear = Config.INSTANCE.rightClickEquips ^ player.isShiftKeyDown();
+        if (wantWear && !WornBackpack.has(player)) return equip(player, slot);
+        return openFromInventory(player, slot);
+    }
+
     // ---- appearance ----
 
     /** Sets the skin and name of the open backpack. An unknown skin is ignored; a blank name clears the custom name. */
@@ -152,14 +169,24 @@ public final class BackpackAccess {
         BackpackMenu menu = openMenu(player);
         if (menu == null) return false;
         ItemStack stack = menu.serverContainer().owner();
-        if (skin != null && Skins.list(player.registryAccess()).contains(skin)) stack.set(ModComponents.SKIN, skin);
+        if (skin != null && Skins.list().contains(skin)) BackpackData.setSkin(stack, skin);
         String n = name == null ? "" : name.strip();
         if (n.length() > NAME_MAX) n = n.substring(0, NAME_MAX);
         if (n.isEmpty()) stack.remove(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
         else stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal(n));
         if (menu.ref() instanceof BackpackRef.Worn) WornBackpack.set(player, stack); // re-sync the look to the others
         player.getInventory().setChanged();
+        menu.refreshUi();
         return true;
+    }
+
+    /** The window's look button: next (or previous) skin, keeping the name. */
+    public static boolean cycleSkin(ServerPlayer player, int step) {
+        BackpackMenu menu = openMenu(player);
+        if (menu == null) return false;
+        ItemStack stack = menu.serverContainer().owner();
+        Identifier next = Skins.list().cycle(Skins.effective(BackpackData.skin(stack)), step);
+        return next != null && setAppearance(player, next, customName(stack));
     }
 
     // ---- powers ----

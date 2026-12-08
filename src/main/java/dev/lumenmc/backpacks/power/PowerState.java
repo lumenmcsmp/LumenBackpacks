@@ -1,12 +1,12 @@
 package dev.lumenmc.backpacks.power;
 
-import dev.lumenmc.backpacks.ModComponents;
+import dev.lumenmc.backpacks.BackpackData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The persistent state of one power, stored on the backpack stack (component {@code lumenbackpacks:power_state}, one sub-tag per power id).
+ * The persistent state of one power, stored on the backpack stack (custom_data key {@code lumenbackpacks_state}, one sub-tag per power id).
  * Every setter writes straight to the stack, so the state survives restarts and moves with the backpack.
  */
 public final class PowerState {
@@ -19,18 +19,15 @@ public final class PowerState {
     }
 
     private CompoundTag mine() {
-        CompoundTag all = backpack.get(ModComponents.POWER_STATE);
-        return all == null ? new CompoundTag() : all.getCompoundOrEmpty(key);
+        return BackpackData.powerState(backpack).getCompoundOrEmpty(key);
     }
 
     private void store(CompoundTag mine) {
         if (backpack.isEmpty()) return; // backpack already gone (power stopping after take-off): nothing to save
-        CompoundTag all = backpack.get(ModComponents.POWER_STATE);
-        all = all == null ? new CompoundTag() : all.copy();
+        CompoundTag all = BackpackData.powerState(backpack);
         if (mine.isEmpty()) all.remove(key);
         else all.put(key, mine);
-        if (all.isEmpty()) backpack.remove(ModComponents.POWER_STATE);
-        else backpack.set(ModComponents.POWER_STATE, all);
+        BackpackData.setPowerState(backpack, all);
     }
 
     public int getInt(String name, int def) {

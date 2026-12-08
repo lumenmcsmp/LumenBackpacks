@@ -12,6 +12,37 @@
     "GBG"
   ],
   "result": {
-    "id": "lumenbackpacks:power_autofeed"
+    "id": "minecraft:nautilus_shell",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "lumenbackpacks": "power_autofeed"
+      },
+      "minecraft:item_name": {
+        "translate": "item.lumenbackpacks.power_autofeed",
+        "fallback": "Autofeed Power"
+      },
+      "minecraft:lore": [
+        {
+          "translate": "lumenbackpacks.power.autofeed.tip",
+          "fallback": "Eats food from the backpack when you get hungry",
+          "color": "gray",
+          "italic": false
+        },
+        {
+          "translate": "lumenbackpacks.power.hint",
+          "fallback": "Put it in the power slot of a worn backpack",
+          "color": "dark_aqua",
+          "italic": false
+        }
+      ],
+      "minecraft:max_stack_size": 1,
+      "minecraft:rarity": "rare",
+      "minecraft:custom_model_data": {
+        "strings": [
+          "lumenbackpacks:power_autofeed"
+        ]
+      }
+    }
   }
 }

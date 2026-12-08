@@ -52,5 +52,14 @@
   "lumenbackpacks.msg.autofeed": "Autofeed: ate %1$s",
   "lumenbackpacks.msg.power_on": "%1$s: on",
   "lumenbackpacks.msg.power_off": "%1$s: off",
-  "lumenbackpacks.msg.ender_unavailable": "Wear the backpack with the Ender Chest Power to open it"
+  "lumenbackpacks.msg.ender_unavailable": "Wear the backpack with the Ender Chest Power to open it",
+  "lumenbackpacks.ui.look": "Look: %1$s",
+  "lumenbackpacks.ui.look.tip": "Click: next skin. Right click: previous skin",
+  "lumenbackpacks.ui.tool": "Tool slot",
+  "lumenbackpacks.ui.tool.tip": "One tool goes in the slot on the right",
+  "lumenbackpacks.ui.power": "Power slot",
+  "lumenbackpacks.ui.power.tip": "One power item goes in the slot on the right (the backpack must be worn)",
+  "lumenbackpacks.ui.disabled": "Disabled on this server",
+  "lumenbackpacks.ui.no_power": "No power",
+  "lumenbackpacks.button.wear_toggle": "Wear / take off the backpack"
 }

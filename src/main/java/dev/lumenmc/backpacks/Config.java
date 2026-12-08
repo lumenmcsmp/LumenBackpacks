@@ -21,8 +21,11 @@ public final class Config {
     public boolean powerSlot = true;
     /** Show the tool slot (one tool or damageable item). */
     public boolean toolSlot = true;
-    /** Sneak + right click with the backpack in hand wears it. When off, wear it from the backpack screen. */
-    public boolean sneakUseEquips = true;
+    /**
+     * Right click with the backpack in hand wears it when the back slot is free (else it opens); Shift + right click does the other thing.
+     * When off, right click opens and Shift + right click wears.
+     */
+    public boolean rightClickEquips = true;
     /** Skin given to a backpack that never picked one (an id of the lumenbackpacks:skin registry). */
     public String defaultSkin = "lumenbackpacks:forest";
     /** Item lines the tooltip lists before "and N more". */

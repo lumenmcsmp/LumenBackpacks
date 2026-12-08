@@ -12,14 +12,14 @@ import net.minecraft.resources.Identifier;
 
 /** The skin picker (LumenUI): a name box and a page of skins with previews. Choosing a skin applies it at once. */
 final class SkinScreen extends LumenScreen {
-    private final BackpackScreen backpack;
+    private final BackpackLook backpack;
     private final Map<Identifier, Skin> skins = ClientSkins.all();
     private final List<Identifier> ids = ClientSkins.list().ids();
     private EditBox nameBox;
     private int page;
 
-    SkinScreen(BackpackScreen backpack) {
-        super(UiBridge.title(), backpack);
+    SkinScreen(net.minecraft.client.gui.screens.Screen parent, BackpackLook backpack) {
+        super(UiBridge.title(), parent);
         this.backpack = backpack;
     }
 
@@ -49,7 +49,7 @@ final class SkinScreen extends LumenScreen {
             Identifier id = ids.get(idx);
             int cx = left + (i % cols) * (SkinCell.W + 4);
             int cy = top + (i / cols) * (SkinCell.H + 4);
-            addRenderableWidget(new SkinCell(cx, cy, id, skins.get(id), () -> id.equals(backpack.skin()), () -> backpack.applyLook(id, nameBox.getValue())));
+            addRenderableWidget(new SkinCell(cx, cy, id, skins.get(id), () -> id.equals(backpack.skin()), () -> backpack.apply(id, nameBox.getValue())));
         }
         if (pages > 1) {
             int by = top + rows * (SkinCell.H + 4);
@@ -67,6 +67,6 @@ final class SkinScreen extends LumenScreen {
 
     @Override
     protected void onLeave() {
-        if (!nameBox.getValue().equals(backpack.customName())) backpack.applyLook(backpack.skin(), nameBox.getValue());
+        if (!nameBox.getValue().equals(backpack.customName())) backpack.apply(backpack.skin(), nameBox.getValue());
     }
 }

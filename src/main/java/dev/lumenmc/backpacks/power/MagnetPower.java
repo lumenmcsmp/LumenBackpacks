@@ -32,7 +32,7 @@ public final class MagnetPower implements BackpackPower {
 
     @Override
     public boolean accepts(ItemStack item) {
-        return item.is(ModItems.POWER_MAGNET);
+        return ModItems.isPower(item, ModItems.MAGNET);
     }
 
     @Override

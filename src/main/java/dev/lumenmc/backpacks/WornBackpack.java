@@ -11,8 +11,8 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * The worn backpack. It is not a vanilla equipment slot: it lives in a player data attachment, so it never competes with armor, an
- * elytra or the offhand, needs no Trinkets-style mod, and is saved with the player. Other players only get a light copy (the skin) for
- * rendering; the contents never leave the server and the owner's open menu.
+ * elytra or the offhand, needs no slot library, and is saved with the player. Other players with the mod get a light copy (the skin) for
+ * rendering (Fabric's attachment sync only talks to clients that have this attachment; vanilla clients are never sent it); the contents never leave the server and the owner's open menu.
  */
 public final class WornBackpack {
     /** Persistent: the full stack. Synced to everyone nearby: only the skin. */
@@ -29,9 +29,9 @@ public final class WornBackpack {
             Identifier skin = BackpackData.skin(stack);
             buf.writeUtf(skin == null ? "" : skin.toString());
         }, buf -> {
-            ItemStack stack = new ItemStack(ModItems.BACKPACK);
+            ItemStack stack = ModItems.backpack();
             Identifier skin = Identifier.tryParse(buf.readUtf(256));
-            if (skin != null) stack.set(ModComponents.SKIN, skin);
+            if (skin != null) BackpackData.setSkin(stack, skin);
             return stack;
         });
     }

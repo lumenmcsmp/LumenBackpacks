@@ -10,6 +10,9 @@ public interface AbstractContainerScreenAccessor {
     @Accessor("leftPos")
     int lumenbackpacks$leftPos();
 
+    @Accessor("imageWidth")
+    int lumenbackpacks$imageWidth();
+
     @Accessor("topPos")
     int lumenbackpacks$topPos();
 }

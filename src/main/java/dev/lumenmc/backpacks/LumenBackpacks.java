@@ -21,10 +21,7 @@ public final class LumenBackpacks implements ModInitializer {
     @Override
     public void onInitialize() {
         Config.load();
-        ModComponents.init();
-        ModItems.init();
         Skins.init();
-        ModMenus.init();
         WornBackpack.init();
         ItemContainers.init();
         PowerRegistry.init();

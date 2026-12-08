@@ -5,25 +5,27 @@ LumenBackpacks
 
 **Report issues to:** https://github.com/lumenmcsmp/LumenBackpacks/issues
 
-One backpack, many skins. Wear it on your back, open it with a key or a button, keep your shulker boxes in it. No commands.
+One backpack, many skins. Wear it on your back, open it with a key or a button, keep your shulker boxes in it.
+
+**No client mod needed.** The mod registers no items, menus or components: the backpack is a vanilla chest and its window is a vanilla chest window, so vanilla clients and Fabric clients without the mod join and play normally. With the mod installed on the client you also get the custom look (icons, the backpack on your back, the skin picker). See "Compatibility: clients without the mod" (Compatibilidad: clientes sin mod).
 
 - **One item, many looks.** Open the backpack, press **Look**, pick a skin (8 built in) and optionally give it a name. The skin shows on your back for everyone.
-- **Opens with** right click on the item, or, when worn, a key (Controls > LumenBackpacks, no default key) or the backpack button next to your inventory.
-- **Wear it:** sneak + right click with it in hand, or press **Wear** in its window. It goes in its own back slot, so it does not compete with armor, an elytra or the offhand. **Take off** puts it back in your inventory.
-- **Inside:** 3 rows of storage (configurable, up to 6), a **power slot** (put a power item in it, see Powers) and a **tool slot**. Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles.
+- **Wear it:** right click with it in hand (when the back slot is free; Shift + right click opens it instead, and with a backpack already worn right click opens the carried one). It goes in its own back slot, so it does not compete with armor, an elytra or the offhand. Also the **wear button** in its window and, with the mod, a **W** button next to the inventory.
+- **Opens with** right click (see above), `/backpack` (opens the worn one, or the first carried; `/backpack wear`, `/backpack takeoff`), and, with the mod, a key (Controls > LumenBackpacks, no default key) or the backpack button next to your inventory.
+- **Inside:** 3 rows of storage (configurable, up to 5), a **power slot** (put a power item in it, see Powers) and a **tool slot**. Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
 - **Safe:** every change is saved on the spot, nothing is ever lost or duplicated. If you die the worn backpack drops as an item with everything in it (fire proof item; `keepInventory` is respected).
-- **Tooltip** lists the biggest item totals and the power.
+- **Tooltip** (item lore, rebuilt on every change) lists the biggest item totals and the power.
 - **Recipe:** 6 leather, 1 string, 1 chest (data pack file `data/lumenbackpacks/recipe/backpack.json`, replace it freely).
 - Translations: en_us, es_ar (server messages follow the player's game language).
 
 ## Powers
-Put a **power item** in the power slot of a **worn** backpack (powers never run from a carried one). One item per power, like a beacon: swap the item to swap the power. The backpack window shows the active power and an **ON/OFF** button for it. Every power has its own section in the config (`powers.<id>`), starting with `enabled`.
+Put a **power item** in the power slot of a **worn** backpack (powers never run from a carried one). One item per power, like a beacon: swap the item to swap the power. The backpack window has an **ON/OFF** button for the power (green or red glass pane). Every power has its own section in the config (`powers.<id>`), starting with `enabled`.
 
 | Item | Power | Default recipe |
 |---|---|---|
 | Magnet Power | Pulls dropped items within 6 blocks to you; they go to your inventory with the normal pickup (respects pickup delay and who an item is reserved for, ignores what you threw yourself, never pulls what does not fit) | redstone, iron ingots |
 | Autofeed Power | When food is 14/20 or lower, eats one food item from the backpack and its shulker boxes with the vanilla eating code (effects, remainders like bowls). Never eats pufferfish, spider eyes, rotten flesh, chorus fruit or anything with bad effects; golden apples only if enabled; can reserve the last of chosen foods | gold, bread, golden carrot |
-| Ender Chest Power | Button **Ender chest** in the backpack window and **Shift + the open key** open your own ender chest (follows LumenEnderChest's rules when that mod is installed) | obsidian, ender pearls, ender chest |
+| Ender Chest Power | Button **Ender chest** in the backpack window (a vanilla ender chest item) and **Shift + the open key** open your own ender chest (follows LumenEnderChest's rules when that mod is installed) | obsidian, ender pearls, ender chest |
 | Totem Power | The totems in the backpack (and its shulker boxes) are offered to [LumenTotemRefill](https://github.com/lumenmcsmp/LumenTotemRefill) as spare totems | gold, emeralds, totem |
 
 Recipes are data pack files (`data/lumenbackpacks/recipe/power_*.json`), replace them freely. Optional: LumenEnderChest and LumenTotemRefill (the powers still work without them, except the totem source needs LumenTotemRefill).
@@ -35,17 +37,31 @@ Options (all in `config/lumenbackpacks.json`, under `powers`):
 - `lumenbackpacks:totem`: `useShulkers` (true).
 
 ## Needs
-Fabric, Minecraft 26.3, Fabric API on the server and the client. [LumenUI](https://github.com/lumenmcsmp/LumenUI) is optional: with it the skin picker is a nice screen and the inventory button can be moved or hidden; without it "Look" cycles to the next skin.
+Fabric, Minecraft 26.3, Fabric API on the **server**. The client needs nothing: see below. [LumenUI](https://github.com/lumenmcsmp/LumenUI) is optional on the client: with it the skin picker is a nice screen and the inventory buttons can be moved or hidden.
+
+## Compatibility: clients without the mod (Compatibilidad: clientes sin mod)
+Nothing is registered (no Item, MenuType, DataComponentType, block, block entity or entity), no data pack registry is synced, and the optional channels are only used with clients that declare them. A vanilla client and a Fabric client without the mod can join and use everything:
+
+| What | With the mod on the client | Without it |
+|---|---|---|
+| Backpack item | custom icon per skin, name and tooltip in your language | a **chest** named "Backpack" with a lore summary of what is inside (English text; Spanish text comes only from the mod's lang file) |
+| Power items | custom icons | a heart of the sea / nautilus shell / shulker shell / disc fragment / prismarine crystals with a name and lore |
+| Window | the same chest window plus a **Look** button (skin picker, name) to its right | the vanilla chest window: storage rows, then a **control row** at the bottom |
+| Control row | same | look (click: next skin, right click: previous), wear / take off, tool slot, power slot, power ON/OFF (green/red pane), ender chest. Labels follow the player's game language (the server picks English or Spanish) |
+| On your back | the skin model, for you and others | nothing is drawn (it is a chest in a hidden slot) |
+| Key / inventory buttons | yes | no: use right click with the item in hand, or `/backpack` |
+
+Things the server does so the chest does not behave like a chest: placing it is cancelled (right click on a block wears/opens it), vanilla recipes never match it or a power item (a hopper recipe would eat the contents), it is not furnace fuel, it survives fire and lava as an item, and shulker boxes/bundles refuse it. A vanilla client may show a chest ghost for a moment when right clicking a block; the server corrects it.
 
 ## Server config
 `config/lumenbackpacks.json`, read when the server starts:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `rows` | `3` | Storage rows (1 to 6). Lowering it never hides items that are already in lower rows |
+| `rows` | `3` | Storage rows (1 to 5: the vanilla chest window has at most 6 rows and one is the control row). Lowering it never hides items that are already in lower rows |
 | `powerSlot` | `true` | Show the power slot |
 | `toolSlot` | `true` | Show the tool slot |
-| `sneakUseEquips` | `true` | Sneak + right click wears the backpack |
+| `rightClickEquips` | `true` | Right click with the backpack in hand wears it (when the back slot is free); Shift + right click opens it. `false` flips both |
 | `defaultSkin` | `lumenbackpacks:forest` | Skin for backpacks that never picked one |
 | `tooltipLines` | `5` | Item lines in the tooltip |
 | `powers` | `{}` | One section per power with its own options (filled in by each power) |
@@ -53,12 +69,12 @@ Fabric, Minecraft 26.3, Fabric API on the server and the client. [LumenUI](https
 Client: `config/lumenbackpacks-client.json` (`showInventoryButton`, `showWornBackpacks`).
 
 ## Add skins
-A data pack file `data/<ns>/lumenbackpacks/skin/<name>.json` with `{"color": <argb int>, "order": 10}`, a texture at `<ns>:textures/entity/backpack/<name>.png` (64x64, same layout as the built-in ones) and a lang key `lumenbackpacks.skin.<ns>.<name>` (or a literal `"name"` in the JSON). The server's list reaches every client.
+A data pack file `data/<ns>/lumenbackpacks/skin/<name>.json` (loaded by a reload listener, not a registry) with `{"color": <argb int>, "order": 10}`, a texture at `<ns>:textures/entity/backpack/<name>.png` (64x64, same layout as the built-in ones) and a lang key `lumenbackpacks.skin.<ns>.<name>` (or a literal `"name"` in the JSON). The server's list reaches the clients that have the mod (a custom model for a data pack skin needs a resource pack override of `assets/minecraft/items/chest.json`).
 
 ## For other mods
-Server-side API in `dev.lumenmc.backpacks.api`: list and safely modify the shulker boxes (and items) inside a player's backpack, `ItemContainers.shulkersInBackpacks(player)`. Powers: implement `BackpackPower` and call `PowerRegistry.register` (see `MagnetPower` for a small real one). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Server-side API in `dev.lumenmc.backpacks.api` (and `WornBackpack`, `BackpackData`, `PowerTicker`): list and safely modify the shulker boxes (and items) inside a player's backpack, `ItemContainers.shulkersInBackpacks(player)`. Powers: implement `BackpackPower` and call `PowerRegistry.register` (see `MagnetPower` for a small real one). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Build
-`./gradlew build` (JUnit tests included). Headless server test with a real tick loop: `./gradlew runServerTest`. To compile, copy the release jars of LumenUI, LumenEnderChest and LumenTotemRefill into `libs/` (not committed; versions in `gradle.properties`). Art is generated: `python3 art/make_textures.py` (needs Pillow).
+`./gradlew build` (JUnit tests included). Headless server test with a real tick loop: `./gradlew runServerTest`. To compile, copy the release jars of LumenUI, LumenEnderChest and LumenTotemRefill into `libs/` (not committed; versions in `gradle.properties`). Art is generated: `python3 art/make_textures.py` (needs Pillow); item definitions and recipe results: `python3 art/make_data.py`.
 
 License: MIT.

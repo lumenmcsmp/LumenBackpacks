@@ -29,7 +29,7 @@ public final class AutofeedPower implements BackpackPower {
 
     @Override
     public boolean accepts(ItemStack item) {
-        return item.is(ModItems.POWER_AUTOFEED);
+        return ModItems.isPower(item, ModItems.AUTOFEED);
     }
 
     @Override

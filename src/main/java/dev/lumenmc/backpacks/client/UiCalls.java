@@ -15,7 +15,7 @@ final class UiCalls {
         ScreenButtons.add(screen, id, Component.translatable(nameKey), button, defaultPos);
     }
 
-    static void openSkinScreen(BackpackScreen from) {
-        Minecraft.getInstance().setScreenAndShow(new SkinScreen(from));
+    static void openSkinScreen(Screen parent, BackpackLook look) {
+        Minecraft.getInstance().setScreenAndShow(new SkinScreen(parent, look));
     }
 }

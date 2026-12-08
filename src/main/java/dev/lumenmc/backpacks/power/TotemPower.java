@@ -24,7 +24,7 @@ public final class TotemPower implements BackpackPower {
 
     @Override
     public boolean accepts(ItemStack item) {
-        return item.is(ModItems.POWER_TOTEM);
+        return ModItems.isPower(item, ModItems.TOTEM);
     }
 
     @Override

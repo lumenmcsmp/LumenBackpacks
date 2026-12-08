@@ -37,12 +37,12 @@ public final class UiBridge {
     }
 
     /** The "Look" button: the skin picker with LumenUI, else the next skin. */
-    public static void openLook(BackpackScreen from) {
+    public static void openLook(Screen from, BackpackLook look) {
         if (hasLumenUi()) {
-            UiCalls.openSkinScreen(from);
+            UiCalls.openSkinScreen(from, look);
         } else {
-            Identifier next = ClientSkins.list().cycle(from.skin(), 1);
-            if (next != null) from.applyLook(next, from.customName());
+            Identifier next = ClientSkins.list().cycle(look.skin(), 1);
+            if (next != null) look.apply(next, look.customName());
         }
     }
 
