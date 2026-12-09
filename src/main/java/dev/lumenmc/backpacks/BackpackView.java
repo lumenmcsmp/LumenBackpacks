@@ -5,15 +5,21 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The container behind the chest window: up to {@link BackpackLayout#VISIBLE_ROWS} storage rows followed by one control row. The
- * storage rows are a <b>scrolling window</b> over the backpack's whole storage: view slot {@code i} is the real slot
- * {@code scrollRow * 9 + i}. Storage view slots and the tool/power slots map straight to the backpack's own {@link StackContainer} (so
- * every change is written through at once); every other slot of the control row is a vanilla filler item (named glass, a chest...)
- * that cannot be taken or changed. Clicks on those are intercepted by {@link BackpackMenu#clicked}.
+ * The container behind the chest window: up to {@link BackpackLayout#VISIBLE_ROWS} rows followed by one control row. It has two pages.
+ * <ul>
+ * <li><b>Storage</b> (0): the rows are a <b>scrolling window</b> over the backpack's whole storage, view slot {@code i} is the real slot
+ * {@code scrollRow * 9 + i};</li>
+ * <li><b>Upgrades</b> (1): row 1 holds the five upgrade slots (labels above, switches below) and the ability slot at its right end.</li>
+ * </ul>
+ * Real slots map straight to the backpack's own {@link StackContainer} (so every change is written through at once); every other slot
+ * is a vanilla filler item (named glass, a chest...) that cannot be taken or changed. Clicks on those are intercepted by
+ * {@link BackpackMenu#clicked}.
  */
 public final class BackpackView implements Container {
-    /** Control row: look, wear, scroll up, "rows X-Y of Z", scroll down, TOOL, POWER, power on/off, ender chest. */
-    public static final int C_SKIN = 0, C_WEAR = 1, C_UP = 2, C_INFO = 3, C_DOWN = 4, C_TOOL = 5, C_POWER = 6, C_ONOFF = 7, C_ENDER = 8;
+    /** Control row: look, wear, scroll up, TOOL x3, upgrades / back, scroll down, ender chest. */
+    public static final int C_SKIN = 0, C_WEAR = 1, C_UP = 2, C_TOOL = 3, C_UPGRADES = 6, C_DOWN = 7, C_ENDER = 8;
+    /** Upgrades page, view slots: labels, upgrade slots and switches (five each, in {@code Upgrade} order), then the ability column. */
+    public static final int U_LABEL = 2, U_SLOT = 11, U_SWITCH = 20, U_ABILITY_LABEL = 8, U_ABILITY = 17, U_LEFTOVER = 26;
 
     private final StackContainer backing;
     private final int visible;
@@ -21,7 +27,10 @@ public final class BackpackView implements Container {
     private final boolean toolSlot;
     private final boolean powerSlot;
     private int scrollRow;
-    private final ItemStack[] fillers = new ItemStack[BackpackLayout.COLUMNS];
+    private int page;
+    /** Decided when the page is shown: the locked / retired slots are only real while they hold something to take back. */
+    private boolean abilityReal, leftoverReal;
+    private final ItemStack[] fillers;
 
     BackpackView(StackContainer backing, OpenData data) {
         this.backing = backing;
@@ -29,6 +38,7 @@ public final class BackpackView implements Container {
         this.total = data.totalStorageSlots();
         this.toolSlot = data.toolSlot();
         this.powerSlot = data.powerSlot();
+        this.fillers = new ItemStack[visible + BackpackLayout.COLUMNS];
         java.util.Arrays.fill(fillers, ItemStack.EMPTY);
     }
 
@@ -55,6 +65,21 @@ public final class BackpackView implements Container {
         return BackpackLayout.maxScroll(total);
     }
 
+    /** 0 = storage, 1 = upgrades. */
+    public int page() {
+        return page;
+    }
+
+    /** Shows a page (the upgrades one only when the server has upgrade slots). Returns whether it changed. The caller resyncs. */
+    @SuppressWarnings("deprecation")
+    boolean setPage(int p) {
+        if (p == page || (p != 0 && (p != 1 || !powerSlot))) return false;
+        page = p;
+        abilityReal = !backing.getItem(BackpackLayout.ABILITY_SLOT).isEmpty();
+        leftoverReal = !backing.getItem(BackpackLayout.POWER_SLOT).isEmpty();
+        return true;
+    }
+
     /** Sets the first shown row (clamped). Returns whether it changed. The caller resyncs the window. */
     boolean setScrollRow(int row) {
         int r = Math.max(0, Math.min(maxScroll(), row));
@@ -64,16 +89,22 @@ public final class BackpackView implements Container {
     }
 
     /** Index in the backpack's saved layout for a view slot, or -1 when the slot is a filler. */
+    @SuppressWarnings("deprecation")
     public int backingIndex(int view) {
-        if (view >= 0 && view < visible) return scrollRow * BackpackLayout.COLUMNS + view;
-        int c = view - visible;
-        if (c == C_TOOL && toolSlot) return BackpackLayout.TOOL_SLOT;
-        if (c == C_POWER && powerSlot) return BackpackLayout.POWER_SLOT;
-        return -1;
+        if (view >= 0 && view < visible) {
+            if (page == 0) return scrollRow * BackpackLayout.COLUMNS + view;
+            if (view >= U_SLOT && view < U_SLOT + BackpackLayout.UPGRADE_SLOTS) return BackpackLayout.UPGRADE_SLOT + view - U_SLOT;
+            if (view == U_ABILITY && abilityReal) return BackpackLayout.ABILITY_SLOT;
+            if (view == U_LEFTOVER && leftoverReal) return BackpackLayout.POWER_SLOT;
+            return -1;
+        }
+        int tool = view - visible - C_TOOL;
+        return toolSlot && tool >= 0 && tool < BackpackLayout.TOOL_SLOTS ? BackpackLayout.TOOL_SLOT + tool : -1;
     }
 
-    void setFiller(int control, ItemStack stack) {
-        fillers[control] = stack;
+    /** Sets what a filler view slot shows. */
+    void setFiller(int view, ItemStack stack) {
+        fillers[view] = stack;
     }
 
     @Override
@@ -90,7 +121,7 @@ public final class BackpackView implements Container {
     public ItemStack getItem(int slot) {
         int b = backingIndex(slot);
         if (b >= 0) return backing.getItem(b);
-        return slot >= visible && slot < getContainerSize() ? fillers[slot - visible] : ItemStack.EMPTY;
+        return slot >= 0 && slot < getContainerSize() ? fillers[slot] : ItemStack.EMPTY;
     }
 
     @Override

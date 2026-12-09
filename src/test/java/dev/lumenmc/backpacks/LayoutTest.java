@@ -20,9 +20,13 @@ class LayoutTest {
     void slotNumbersAreStable() {
         // changing these would move players' items: this test is the alarm
         assertEquals(108, BackpackLayout.STORAGE_MAX);
-        assertEquals(108, BackpackLayout.POWER_SLOT);
         assertEquals(109, BackpackLayout.TOOL_SLOT);
-        assertEquals(110, BackpackLayout.TOTAL);
+        assertEquals(3, BackpackLayout.TOOL_SLOTS);
+        assertEquals(java.util.List.of(112, 113, 114, 115, 116),
+                java.util.Arrays.stream(dev.lumenmc.backpacks.api.Upgrade.values()).map(dev.lumenmc.backpacks.api.Upgrade::slot).toList());
+        assertEquals("[MAGNET, AUTOFEED, TOTEM, ENDERCHEST, AUTOSWITCH]", java.util.Arrays.toString(dev.lumenmc.backpacks.api.Upgrade.values()));
+        assertEquals(117, BackpackLayout.ABILITY_SLOT);
+        assertEquals(118, BackpackLayout.TOTAL);
         assertEquals(54, BackpackLayout.DEFAULT_STORAGE);
     }
 
@@ -63,7 +67,7 @@ class LayoutTest {
         items.set(100, new ItemStack(Items.DIAMOND));
         assertEquals(108, BackpackLayout.effectiveSize(27, items));
         assertEquals(108, BackpackLayout.effectiveSize(54, items));
-        items.set(BackpackLayout.POWER_SLOT, new ItemStack(Items.BEACON));
+        for (int i = BackpackLayout.STORAGE_MAX; i < BackpackLayout.TOTAL; i++) items.set(i, new ItemStack(Items.BEACON));
         items.set(100, ItemStack.EMPTY);
         assertEquals(54, BackpackLayout.effectiveSize(27, items), "the power slot does not count as storage");
     }
@@ -78,7 +82,7 @@ class LayoutTest {
         old.set(46, new ItemStack(Items.IRON_PICKAXE));
         bag.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(old));
         var read = BackpackData.read(bag);
-        assertTrue(ModItems.isPower(read.get(BackpackLayout.POWER_SLOT), ModItems.MAGNET));
+        assertTrue(ModItems.isPower(read.get(112), ModItems.MAGNET));
         assertTrue(read.get(BackpackLayout.TOOL_SLOT).is(Items.IRON_PICKAXE));
         assertTrue(read.get(45).isEmpty() && read.get(46).isEmpty());
         assertEquals(5, read.get(3).getCount());
@@ -89,7 +93,7 @@ class LayoutTest {
         again.set(45, new ItemStack(Items.STONE));
         BackpackData.write(bag, again);
         assertTrue(BackpackData.read(bag).get(45).is(Items.STONE));
-        assertTrue(ModItems.isPower(BackpackData.read(bag).get(BackpackLayout.POWER_SLOT), ModItems.MAGNET));
+        assertTrue(ModItems.isPower(BackpackData.read(bag).get(112), ModItems.MAGNET));
     }
 
     @Test
@@ -98,7 +102,7 @@ class LayoutTest {
         items.set(0, new ItemStack(Items.DIAMOND, 3));
         items.set(1, new ItemStack(Items.COBBLESTONE, 64));
         items.set(2, new ItemStack(Items.DIAMOND, 4));
-        items.set(BackpackLayout.POWER_SLOT, new ItemStack(Items.BEACON));
+        for (int i = BackpackLayout.STORAGE_MAX; i < BackpackLayout.TOTAL; i++) items.set(i, new ItemStack(Items.BEACON));
         var t = BackpackTooltip.totals(items);
         assertEquals(2, t.size());
         assertEquals(Items.COBBLESTONE, t.get(0).item());

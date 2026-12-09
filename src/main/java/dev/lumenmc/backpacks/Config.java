@@ -24,9 +24,9 @@ public final class Config {
     public int storageSlots = BackpackLayout.DEFAULT_STORAGE;
     /** When a migration claim is delivered and the player wears no backpack, wear the first one delivered. */
     public boolean claimEquip = true;
-    /** Show the power slot (where a power item goes). */
+    /** Show the upgrades page (the five upgrade slots and the ability slot). */
     public boolean powerSlot = true;
-    /** Show the tool slot (one tool or damageable item). */
+    /** Show the three tool slots (one tool or damageable item each). */
     public boolean toolSlot = true;
     /**
      * Right click with the backpack in hand wears it when the back slot is free (else it opens); Shift + right click does the other thing.

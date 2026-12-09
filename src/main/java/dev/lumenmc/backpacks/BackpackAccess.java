@@ -1,8 +1,7 @@
 package dev.lumenmc.backpacks;
 
-import dev.lumenmc.backpacks.power.BackpackPower;
+import dev.lumenmc.backpacks.api.Upgrade;
 import dev.lumenmc.backpacks.power.EnderChestPower;
-import dev.lumenmc.backpacks.power.PowerRegistry;
 import dev.lumenmc.backpacks.power.PowerState;
 import dev.lumenmc.backpacks.power.Powers;
 import dev.lumenmc.backpacks.skin.Skins;
@@ -201,23 +200,24 @@ public final class BackpackAccess {
 
     // ---- powers ----
 
-    public static final int POWER_TOGGLE = 0;
+    /** Action of {@code PowerRequest}: open the ender chest (worn backpack with that upgrade only). */
     public static final int POWER_ENDER = 1;
 
-    /** A button of the open backpack window: switch its power on/off, or open the ender chest (worn backpack with that power only). */
     public static boolean powerAction(ServerPlayer player, int action) {
-        if (action == POWER_ENDER) return EnderChestPower.openFromButton(player);
-        if (action != POWER_TOGGLE) return false;
+        return action == POWER_ENDER && EnderChestPower.openFromButton(player);
+    }
+
+    /** The upgrades page's switch: turns one installed upgrade of the open backpack on or off. */
+    public static boolean toggleUpgrade(ServerPlayer player, Upgrade upgrade) {
         BackpackMenu menu = openMenu(player);
         if (menu == null) return false;
-        ItemStack stack = menu.serverContainer().owner();
-        BackpackPower power = PowerRegistry.forItem(BackpackData.powerItem(stack));
-        if (power == null) return false;
-        PowerState st = new PowerState(stack, power.id());
+        ItemStack item = menu.upgradeItem(upgrade);
+        if (!upgrade.accepts(item)) return false;
+        PowerState st = new PowerState(menu.serverContainer().owner(), upgrade.id());
         boolean on = !st.getBoolean(Powers.ENABLED, true);
         if (on) st.remove(Powers.ENABLED);
         else st.setBoolean(Powers.ENABLED, false);
-        msg(player, on ? "lumenbackpacks.msg.power_on" : "lumenbackpacks.msg.power_off", BackpackData.powerItem(stack).getHoverName().getString());
+        msg(player, on ? "lumenbackpacks.msg.power_on" : "lumenbackpacks.msg.power_off", item.getHoverName().getString());
         return true;
     }
 

@@ -4,6 +4,7 @@ import dev.lumenmc.backpacks.BackpackData;
 import dev.lumenmc.backpacks.WornBackpack;
 import dev.lumenmc.backpacks.api.ItemContainerView;
 import dev.lumenmc.backpacks.api.ItemContainers;
+import dev.lumenmc.backpacks.api.Upgrade;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,7 +25,8 @@ public final class Powers {
         if (player == null || !player.isAlive()) return ItemStack.EMPTY;
         ItemStack bag = WornBackpack.get(player);
         if (bag.isEmpty() || !BackpackData.isBackpack(bag)) return ItemStack.EMPTY;
-        if (PowerRegistry.forItem(BackpackData.powerItem(bag)) != power) return ItemStack.EMPTY;
+        List<ItemStack> items = BackpackData.read(bag);
+        if (java.util.Arrays.stream(Upgrade.values()).noneMatch(u -> PowerRegistry.forItem(items.get(u.slot())) == power)) return ItemStack.EMPTY;
         if (!PowerRegistry.isEnabled(power)) return ItemStack.EMPTY;
         if (!new PowerState(bag, power.id()).getBoolean(ENABLED, true)) return ItemStack.EMPTY;
         return bag;

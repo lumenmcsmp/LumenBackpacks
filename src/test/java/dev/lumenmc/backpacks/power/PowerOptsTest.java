@@ -37,7 +37,7 @@ class PowerOptsTest {
 
     @Test
     void everyPowerGetsAnEnabledSwitchFirstAndDefaults() {
-        for (BackpackPower p : new BackpackPower[]{new MagnetPower(), new AutofeedPower(), new EnderChestPower(), new TotemPower(), new ExamplePower()}) {
+        for (BackpackPower p : new BackpackPower[]{new MagnetPower(), new AutofeedPower(), new EnderChestPower(), new TotemPower(), new AutoSwitchPower()}) {
             JsonObject d = PowerRegistry.defaultsOf(p);
             assertTrue(d.get("enabled").getAsBoolean(), p.id() + " is enabled by default");
             assertEquals("enabled", d.keySet().iterator().next(), "enabled is the first option");
@@ -51,7 +51,7 @@ class PowerOptsTest {
     @Test
     void powerItemsHaveRecipeAdvancementModelTextureAndTranslations() throws Exception {
         dev.lumenmc.backpacks.McBootstrapAccess.init();
-        for (String n : new String[]{"power_magnet", "power_autofeed", "power_enderchest", "power_totem"}) {
+        for (String n : new String[]{"power_magnet", "power_autofeed", "power_enderchest", "power_totem", "power_autoswitch"}) {
             for (String f : new String[]{"data/lumenbackpacks/recipe/" + n + ".json", "data/lumenbackpacks/advancement/recipes/" + n + ".json",
                     "assets/minecraft/items/" + dev.lumenmc.backpacks.ModItems.POWER_BASES.get(n.substring(6)).builtInRegistryHolder().key().identifier().getPath() + ".json", "assets/lumenbackpacks/models/item/" + n + ".json",
                     "assets/lumenbackpacks/textures/item/" + n + ".png"}) {

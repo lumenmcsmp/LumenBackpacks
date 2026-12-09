@@ -1,5 +1,6 @@
 package dev.lumenmc.backpacks;
 
+import dev.lumenmc.backpacks.api.Upgrade;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -11,7 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
-/** The summary shown in the backpack tooltip: the biggest item totals, then "and N more", then the power. */
+/** The summary shown in the backpack tooltip: the biggest item totals, then "and N more", then the installed upgrades. */
 public final class BackpackTooltip {
     public record Entry(Item item, int count) {}
 
@@ -31,14 +32,14 @@ public final class BackpackTooltip {
     }
 
     /** English fallbacks, used by clients without the mod. Must match en_us.json. */
-    public static final String EMPTY = "Empty", ENTRY = "%1$s x %2$s", MORE = "and %1$s more kinds", POWER = "Power: %1$s";
+    public static final String EMPTY = "Empty", ENTRY = "%1$s x %2$s", MORE = "and %1$s more kinds", UPGRADE = "Upgrade: %1$s";
 
     private static Component gray(String key, String fallback, boolean dark, Object... args) {
         return Component.translatableWithFallback(key, fallback, args)
                 .withStyle(s -> s.withItalic(false).withColor(dark ? ChatFormatting.DARK_GRAY : ChatFormatting.GRAY));
     }
 
-    /** The lore of a backpack: item totals, "and N more", then the power. Translatable with an English fallback (vanilla clients). */
+    /** The lore of a backpack: item totals, "and N more", then one line per upgrade. Translatable with an English fallback (vanilla clients). */
     public static List<Component> lines(ItemStack backpack, int maxLines) {
         List<Component> out = new ArrayList<>();
         NonNullList<ItemStack> items = BackpackData.read(backpack);
@@ -53,9 +54,10 @@ public final class BackpackTooltip {
             }
             if (totals.size() > shown) out.add(gray("lumenbackpacks.tooltip.more", MORE, true, totals.size() - shown));
         }
-        ItemStack power = items.get(BackpackLayout.POWER_SLOT);
-        if (!power.isEmpty()) {
-            out.add(Component.translatableWithFallback("lumenbackpacks.tooltip.power", POWER, power.getHoverName())
+        for (Upgrade u : Upgrade.values()) {
+            ItemStack item = items.get(u.slot());
+            if (item.isEmpty()) continue;
+            out.add(Component.translatableWithFallback("lumenbackpacks.tooltip.upgrade", UPGRADE, item.getHoverName())
                     .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA)));
         }
         return out;

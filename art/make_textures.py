@@ -162,6 +162,11 @@ POWERS = {
     "power_totem": ((235, 190, 60), (255, 235, 140), (120, 80, 10),
                     [(6, 4), (7, 4), (8, 4), (9, 4), (6, 5), (9, 5), (7, 6), (8, 6), (7, 7), (8, 7), (6, 8), (9, 8), (7, 9), (8, 9), (7, 10), (8, 10)],
                     {"pattern": ["GEG", "ETE", "GEG"], "key": {"G": "minecraft:gold_ingot", "E": "minecraft:emerald", "T": "minecraft:totem_of_undying"}, "trigger": "minecraft:totem_of_undying"}),
+    "power_autoswitch": ((60, 150, 220), (140, 210, 250), (20, 60, 110),
+                         [(5, 5), (6, 5), (7, 5), (8, 5), (9, 5), (8, 4), (8, 6), (6, 9), (7, 9), (8, 9), (9, 9), (10, 9), (7, 8), (7, 10)],
+                         {"pattern": ["RPR", "ACS", "RIR"], "key": {"R": "minecraft:redstone", "P": "minecraft:iron_pickaxe", "A": "minecraft:iron_axe",
+                                                                  "C": "minecraft:comparator", "S": "minecraft:iron_shovel", "I": "minecraft:iron_ingot"},
+                          "trigger": "minecraft:comparator"}),
 }
 
 

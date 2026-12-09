@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 - one backpack per player, 3 tools, 5 upgrades
+- **One backpack per player** (worn, inventory, offhand, cursor). A second one stays where it was, with a message: pickup, clicks, shift-click, number keys, offhand swap, crafting result (no ingredients used), armor stands, allays, shelves, magnet, `Inventory.add`, migration claims. Nothing is deleted; players with several keep them. Creative inventory and `/item` can still create a second one.
+- **Layout 3:** storage `0..107`, tools `109..111`, upgrades `112..116` (magnet, autofeed, totem, ender chest, autoswitch), ability `117` (reserved, locked). Old backpacks convert on first read, the power moves from 108 to its upgrade slot. **Do not downgrade** after that.
+- **Five upgrades at once**, each with its own slot and switch. New AutoSwitch item and recipe (no effect yet).
+- **Window:** control row is look, wear, up, 3 tools, **Upgrades**, down, ender chest; the upgrades page opens in the same window. The "rows X-Y of Z" text is now in the up/down tooltips.
+- Migration claim: one backpack per delivery, the rest waits in the file.
+- Default size stays 54 (`storageSlots`).
+- The developers' Power Core no longer fits any slot (one found in an old backpack moves to the storage); `ExamplePower` is gone.
+- **For other mods** ([docs/API.md](docs/API.md)): new `api.Backpacks` and `api.Upgrade`; `BackpackData.powerItem` -> `upgradeItem(bag, upgrade)`, `PowerTicker.activePower` -> `activePowers`, `BackpackMenu.powerItem/powerOn` -> `upgradeItem/upgradeOn`, `BackpackAccess.POWER_TOGGLE` -> `toggleUpgrade`, `BackpackLayout.POWER_SLOT` deprecated, `TOTAL` = 118, `BackpackView.C_*` changed.
+
 ## 0.4.2 - size cap, partly readable claim items
 - **Size cap:** a backpack's contents may take at most 1,000,000 bytes on the network. An insert over it is refused (window clicks, shift-click, number keys, container API including shulkers inside the backpack) with a message. Without it, heavy items (custom heads, long books) could make the backpack larger than one packet and kick players for good. Nothing already stored is touched. The migration claim splits heavy items over more backpacks. A mod that writes to the backpack through its own slots (not the API) is not checked.
 - Migration claim: a stack that is only partly readable (a shulker box with one item of a removed mod, an unknown component) is delivered without the unreadable part instead of being skipped whole. The claim file keeps the original.

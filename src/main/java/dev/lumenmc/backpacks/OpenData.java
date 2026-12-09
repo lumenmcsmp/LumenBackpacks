@@ -6,8 +6,8 @@ import net.minecraft.resources.Identifier;
  * What the server needs to build the backpack window (nothing is sent to clients: the window is a vanilla chest menu).
  *
  * @param size        the backpack's effective storage size (27, 54, 81 or 108); the window shows at most 5 rows of it
- * @param powerSlot   whether the power slot exists
- * @param toolSlot    whether the tool slot exists
+ * @param powerSlot   whether the upgrades page exists
+ * @param toolSlot    whether the tool slots exist
  * @param lockedSlot  inventory slot holding this very backpack (it cannot be touched while open), or -1 when worn
  * @param worn        the backpack is worn (so the window offers "take off"), not carried
  * @param skin        the skin shown now

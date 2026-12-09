@@ -30,7 +30,7 @@
         },
         {
           "translate": "lumenbackpacks.power.hint",
-          "fallback": "Put it in the power slot of a worn backpack",
+          "fallback": "Put it in its upgrade slot of a worn backpack",
           "color": "dark_aqua",
           "italic": false
         }

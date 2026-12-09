@@ -1,8 +1,7 @@
 package dev.lumenmc.backpacks;
 
-import dev.lumenmc.backpacks.power.BackpackPower;
+import dev.lumenmc.backpacks.api.Upgrade;
 import dev.lumenmc.backpacks.power.EnderChestPower;
-import dev.lumenmc.backpacks.power.PowerRegistry;
 import dev.lumenmc.backpacks.power.PowerState;
 import dev.lumenmc.backpacks.power.Powers;
 import dev.lumenmc.backpacks.skin.Skins;
@@ -25,10 +24,11 @@ import org.jspecify.annotations.Nullable;
  * {@code n..n+8}, player 36 slots, where n = {@link #visibleStorageSlots()}. A backpack bigger than that scrolls: the visible slots are
  * a window over {@link #totalStorageSlots()} real slots (see {@link #scrollBy}); everything a click does acts on the real slot shown.
  * <pre>
- * control row: [look] [wear] [up] [rows X-Y of Z] [down] [TOOL] [POWER] [power on/off] [ender chest]
+ * control row: [look] [wear] [up] [TOOL] [TOOL] [TOOL] [upgrades] [down] [ender chest]
  * </pre>
- * [TOOL] and [POWER] are real slots; the rest are vanilla filler items whose clicks the server turns into actions ({@link #clicked}).
- * Scroll state lives only in this menu (never saved).
+ * The upgrades button swaps the storage rows for the upgrades page ({@link BackpackView}) in the same window, and back.
+ * [TOOL] are real slots; the rest are vanilla filler items whose clicks the server turns into actions ({@link #clicked}).
+ * Scroll position and page live only in this menu (never saved).
  */
 public class BackpackMenu extends ChestMenu {
     private final OpenData data;
@@ -75,15 +75,26 @@ public class BackpackMenu extends ChestMenu {
 
     // ---- state ----
 
-    /** The item in the power slot (empty when there is none or the slot is hidden). */
-    public ItemStack powerItem() {
-        return data.powerSlot() ? container.getItem(BackpackLayout.POWER_SLOT) : ItemStack.EMPTY;
+    /** The item in an upgrade's slot (empty when there is none or the server has no upgrade slots). */
+    public ItemStack upgradeItem(Upgrade upgrade) {
+        return data.powerSlot() ? container.getItem(upgrade.slot()) : ItemStack.EMPTY;
     }
 
-    /** The player's on/off switch for the power in the slot (true when none). */
-    public boolean powerOn() {
-        BackpackPower power = PowerRegistry.forItem(BackpackData.powerItem(container.owner()));
-        return power == null || new PowerState(container.owner(), power.id()).getBoolean(Powers.ENABLED, true);
+    /** The player's on/off switch of an upgrade (true when never touched). */
+    public boolean upgradeOn(Upgrade upgrade) {
+        return new PowerState(container.owner(), upgrade.id()).getBoolean(Powers.ENABLED, true);
+    }
+
+    /** 0 = storage rows, 1 = upgrades page. */
+    public int page() {
+        return view.page();
+    }
+
+    /** Switches page. Same rules as scrolling: a drag is cancelled, the cursor is untouched, the window is resent. */
+    public boolean showPage(int page) {
+        if (!view.setPage(page)) return false;
+        remapped();
+        return true;
     }
 
     public OpenData data() {
@@ -128,14 +139,16 @@ public class BackpackMenu extends ChestMenu {
     }
 
     public boolean scrollTo(int row) {
-        int before = view.scrollRow();
-        if (!view.setScrollRow(row)) return false;
-        if (before == view.scrollRow()) return false;
+        if (view.page() != 0 || !view.setScrollRow(row)) return false;
+        remapped();
+        return true;
+    }
+
+    private void remapped() {
         resetQuickCraft();
         if (ModItems.isUiFiller(getCarried())) setCarried(ItemStack.EMPTY);
         refreshUi();
         if (owner != null && owner.containerMenu == this) broadcastFullState();
-        return true;
     }
 
     /**
@@ -176,30 +189,38 @@ public class BackpackMenu extends ChestMenu {
         return owner == null ? "en_us" : owner.clientInformation().language();
     }
 
-    /** Rebuilds the filler items when what they show changed (skin, worn, power, switch). Cheap when nothing changed. */
+    /** Rebuilds the filler items when what they show changed (page, skin, worn, upgrades, switches). Cheap when nothing changed. */
     public void refreshUi() {
         ItemStack bag = container.owner();
         String lang = lang();
         Identifier skin = Skins.effective(BackpackData.skin(bag));
         if (skin == null) skin = LumenBackpacks.id("forest");
         boolean worn = ref instanceof BackpackRef.Worn;
-        ItemStack power = powerItem();
-        boolean on = powerOn();
-        BackpackPower p = PowerRegistry.forItem(BackpackData.powerItem(bag));
-        boolean ender = p != null && p.id().equals(EnderChestPower.ID) && worn && owner != null && EnderChestPower.available(owner);
-        String sig = lang + "|" + view.scrollRow() + "|" + skin + "|" + worn + "|" + on + "|" + ender + "|" + net.minecraft.world.item.ItemStack.hashItemAndComponents(power);
-        if (sig.equals(uiSignature)) return;
-        uiSignature = sig;
-        view.setFiller(BackpackView.C_SKIN, UiItems.skin(lang, skin));
-        view.setFiller(BackpackView.C_WEAR, UiItems.wear(lang, worn));
-        view.setFiller(BackpackView.C_TOOL, UiItems.disabled(lang));
-        view.setFiller(BackpackView.C_POWER, UiItems.disabled(lang));
-        view.setFiller(BackpackView.C_ONOFF, UiItems.switchItem(lang, power, on));
-        view.setFiller(BackpackView.C_ENDER, UiItems.ender(lang, ender));
+        boolean ender = worn && owner != null && EnderChestPower.available(owner);
+        StringBuilder sig = new StringBuilder(lang).append('|').append(view.page()).append('|').append(view.scrollRow()).append('|')
+                .append(skin).append('|').append(worn).append('|').append(ender);
+        for (Upgrade u : Upgrade.values()) sig.append('|').append(ItemStack.hashItemAndComponents(upgradeItem(u))).append(upgradeOn(u));
+        if (sig.toString().equals(uiSignature)) return;
+        uiSignature = sig.toString();
+
         int first = view.scrollRow() + 1, shown = storage / BackpackLayout.COLUMNS, rows = total / BackpackLayout.COLUMNS;
-        view.setFiller(BackpackView.C_UP, UiItems.scroll(lang, true, view.scrollRow() > 0));
-        view.setFiller(BackpackView.C_DOWN, UiItems.scroll(lang, false, view.scrollRow() < view.maxScroll()));
-        view.setFiller(BackpackView.C_INFO, UiItems.rows(lang, first, first + shown - 1, rows));
+        boolean paging = view.page() == 0;
+        view.setFiller(storage + BackpackView.C_SKIN, UiItems.skin(lang, skin));
+        view.setFiller(storage + BackpackView.C_WEAR, UiItems.wear(lang, worn));
+        view.setFiller(storage + BackpackView.C_UP, UiItems.scroll(lang, true, paging && view.scrollRow() > 0, first, first + shown - 1, rows));
+        view.setFiller(storage + BackpackView.C_DOWN, UiItems.scroll(lang, false, paging && view.scrollRow() < view.maxScroll(), first, first + shown - 1, rows));
+        for (int i = 0; i < BackpackLayout.TOOL_SLOTS; i++) view.setFiller(storage + BackpackView.C_TOOL + i, UiItems.disabled(lang));
+        view.setFiller(storage + BackpackView.C_UPGRADES, !data.powerSlot() ? UiItems.disabled(lang) : paging ? UiItems.upgrades(lang) : UiItems.back(lang));
+        view.setFiller(storage + BackpackView.C_ENDER, UiItems.ender(lang, ender));
+        if (paging) return;
+
+        for (int i = 0; i < storage; i++) view.setFiller(i, UiItems.pad(Items.STAINED_GLASS_PANE.gray()));
+        for (Upgrade u : Upgrade.values()) {
+            view.setFiller(BackpackView.U_LABEL + u.ordinal(), UiItems.upgradeLabel(lang, u.kind()));
+            view.setFiller(BackpackView.U_SWITCH + u.ordinal(), UiItems.switchItem(lang, upgradeItem(u), upgradeOn(u)));
+        }
+        view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang));
+        view.setFiller(BackpackView.U_ABILITY, UiItems.disabled(lang));
     }
 
     @Override
@@ -216,19 +237,19 @@ public class BackpackMenu extends ChestMenu {
 
     // ---- clicks ----
 
-    /** Clicks on the control row's filler items run an action on the server; nothing is ever picked up from them. */
+    /** Clicks on filler items run an action on the server; nothing is ever picked up from them. */
     @Override
     public void clicked(int slotIndex, int button, ContainerInput input, Player player) {
-        int c = slotIndex - storage;
-        if (c >= 0 && c < BackpackLayout.COLUMNS && view.backingIndex(slotIndex) < 0 && input != ContainerInput.QUICK_CRAFT) {
-            if (owner != null && player == owner && (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE)) action(c, button, input);
+        boolean inView = slotIndex >= 0 && slotIndex < view.getContainerSize();
+        if (inView && view.backingIndex(slotIndex) < 0 && input != ContainerInput.QUICK_CRAFT) {
+            if (owner != null && player == owner && (input == ContainerInput.PICKUP || input == ContainerInput.QUICK_MOVE)) action(slotIndex, button, input);
             if (owner != null && owner.containerMenu == this) {
                 refreshUi();
                 broadcastFullState(); // the client guessed a pick-up; tell it what really happened
             }
             return;
         }
-        if (input == ContainerInput.PICKUP && slotIndex >= 0 && slotIndex < storage + BackpackLayout.COLUMNS) {
+        if (input == ContainerInput.PICKUP && inView) {
             int b = view.backingIndex(slotIndex);
             if (b >= 0 && !getCarried().isEmpty() && !BackpackSize.fits(container.getItems(), b, getCarried())) tooHeavy();
         }
@@ -240,15 +261,18 @@ public class BackpackMenu extends ChestMenu {
         if (owner != null) BackpackAccess.msg(owner, "lumenbackpacks.msg.too_heavy");
     }
 
-    private void action(int control, int button, ContainerInput input) {
-        switch (control) {
+    private void action(int slot, int button, ContainerInput input) {
+        if (slot < storage) {
+            int u = slot - BackpackView.U_SWITCH;
+            if (view.page() == 1 && u >= 0 && u < Upgrade.values().length) BackpackAccess.toggleUpgrade(owner, Upgrade.values()[u]);
+            return;
+        }
+        switch (slot - storage) {
             case BackpackView.C_SKIN -> BackpackAccess.cycleSkin(owner, button == 1 ? -1 : 1);
             case BackpackView.C_WEAR -> BackpackAccess.toggleWear(owner);
             case BackpackView.C_UP -> scrollBy(-step(button, input));
             case BackpackView.C_DOWN -> scrollBy(step(button, input));
-            case BackpackView.C_ONOFF -> {
-                if (!powerItem().isEmpty()) BackpackAccess.powerAction(owner, BackpackAccess.POWER_TOGGLE);
-            }
+            case BackpackView.C_UPGRADES -> showPage(1 - view.page());
             case BackpackView.C_ENDER -> BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
             default -> {}
         }
@@ -277,7 +301,10 @@ public class BackpackMenu extends ChestMenu {
         if (index < controlEnd) {
             if (!moveItemStackTo(stack, controlEnd, slots.size(), true)) return ItemStack.EMPTY;
         } else {
-            if (data.powerSlot() && PowerRegistry.isPowerItem(stack)) moveItemStackTo(stack, storage + BackpackView.C_POWER, storage + BackpackView.C_POWER + 1, false);
+            Upgrade u = data.powerSlot() ? Upgrade.of(stack) : null; // an upgrade goes to its own slot, on whatever page
+            if (u != null && container.getItem(u.slot()).isEmpty() && BackpackSize.fits(container.getItems(), u.slot(), stack)) {
+                container.setItem(u.slot(), stack.split(1));
+            }
             if (!stack.isEmpty()) insertIntoStorage(stack);
             if (stack.getCount() == copy.getCount()) return ItemStack.EMPTY;
         }
@@ -331,7 +358,7 @@ public class BackpackMenu extends ChestMenu {
 
     // ---- slots ----
 
-    /** A slot of the view: storage, tool/power (real) or a filler (inert). Reports the backpack's own layout index. */
+    /** A slot of the view: storage, tool, upgrade (real) or a filler (inert). Reports the backpack's own layout index. */
     private static final class ViewSlot extends Slot {
         private final BackpackView view;
         private final int viewIndex;
@@ -368,7 +395,7 @@ public class BackpackMenu extends ChestMenu {
             return Math.min(getMaxStackSize(), stack.getMaxStackSize());
         }
 
-        /** The layout index (storage 0.., power, tool); fillers report a number past the layout so nobody mistakes them for storage. */
+        /** The layout index (storage, tools, upgrades); fillers report a number past the layout so nobody mistakes them for storage. */
         @Override
         public int getContainerSlot() {
             int b = backing();

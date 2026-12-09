@@ -17,11 +17,11 @@ public final class PowerRegistry {
     private PowerRegistry() {}
 
     public static void init() {
-        register(new ExamplePower());
         register(new MagnetPower());
         register(new AutofeedPower());
         register(new EnderChestPower());
         register(new TotemPower());
+        register(new AutoSwitchPower());
     }
 
     /** Adds a power. Its default options are added to the config file. Registering an id twice replaces the first. */

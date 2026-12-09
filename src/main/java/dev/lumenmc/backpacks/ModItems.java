@@ -38,6 +38,7 @@ public final class ModItems {
     public static final String AUTOFEED = "autofeed";
     public static final String ENDERCHEST = "enderchest";
     public static final String TOTEM = "totem";
+    public static final String AUTOSWITCH = "autoswitch";
 
     /** Power name to its vanilla base item. Chosen to have no use of their own (and no trim/repair use). */
     public static final Map<String, Item> POWER_BASES = new LinkedHashMap<>();
@@ -48,11 +49,13 @@ public final class ModItems {
         POWER_BASES.put(AUTOFEED, Items.NAUTILUS_SHELL);
         POWER_BASES.put(ENDERCHEST, Items.SHULKER_SHELL);
         POWER_BASES.put(TOTEM, Items.DISC_FRAGMENT_5);
+        POWER_BASES.put(AUTOSWITCH, Items.POPPED_CHORUS_FRUIT);
         POWER_BASES.put(CORE, Items.PRISMARINE_CRYSTALS);
         POWER_NAMES.put(MAGNET, "Magnet Power");
         POWER_NAMES.put(AUTOFEED, "Autofeed Power");
         POWER_NAMES.put(ENDERCHEST, "Ender Chest Power");
         POWER_NAMES.put(TOTEM, "Totem Power");
+        POWER_NAMES.put(AUTOSWITCH, "AutoSwitch Power");
         POWER_NAMES.put(CORE, "Power Core");
     }
     public static final Map<String, String> POWER_TIPS = new LinkedHashMap<>();
@@ -61,9 +64,10 @@ public final class ModItems {
         POWER_TIPS.put(AUTOFEED, "Eats food from the backpack when you get hungry");
         POWER_TIPS.put(ENDERCHEST, "Opens your ender chest from the backpack");
         POWER_TIPS.put(TOTEM, "Offers the totems in the backpack to LumenTotemRefill");
+        POWER_TIPS.put(AUTOSWITCH, "Picks the best tool for you (coming soon)");
         POWER_TIPS.put(CORE, "Does nothing: a template for developers");
     }
-    public static final String POWER_HINT = "Put it in the power slot of a worn backpack";
+    public static final String POWER_HINT = "Put it in its upgrade slot of a worn backpack";
     public static final String BACKPACK_NAME = "Backpack";
 
     private ModItems() {}
@@ -96,7 +100,7 @@ public final class ModItems {
         return s;
     }
 
-    /** A power item: {@code kind} is one of {@link #CORE}, {@link #MAGNET}, {@link #AUTOFEED}, {@link #ENDERCHEST}, {@link #TOTEM}. */
+    /** A power item: {@code kind} is one of {@link #CORE}, {@link #MAGNET}, {@link #AUTOFEED}, {@link #ENDERCHEST}, {@link #TOTEM}, {@link #AUTOSWITCH}. */
     public static ItemStack power(String kind) {
         Item base = POWER_BASES.get(kind);
         if (base == null) throw new IllegalArgumentException("unknown power item " + kind);

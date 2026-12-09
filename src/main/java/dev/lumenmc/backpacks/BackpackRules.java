@@ -1,6 +1,6 @@
 package dev.lumenmc.backpacks;
 
-import dev.lumenmc.backpacks.power.PowerRegistry;
+import dev.lumenmc.backpacks.api.Upgrade;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 
@@ -11,9 +11,13 @@ public final class BackpackRules {
     public static boolean canPlace(int slot, ItemStack stack) {
         if (stack.isEmpty()) return true;
         if (slot >= 0 && slot < BackpackLayout.STORAGE_MAX) return !holdsBackpack(stack, 0); // shulkers are fine, unless one carries a backpack
-        if (slot == BackpackLayout.POWER_SLOT) return PowerRegistry.isPowerItem(stack);
-        if (slot == BackpackLayout.TOOL_SLOT) return isTool(stack);
-        return false;
+        if (isToolSlot(slot)) return isTool(stack);
+        Upgrade upgrade = Upgrade.atSlot(slot);
+        return upgrade != null && upgrade.accepts(stack); // the retired power slot and the ability slot accept nothing
+    }
+
+    public static boolean isToolSlot(int slot) {
+        return slot >= BackpackLayout.TOOL_SLOT && slot < BackpackLayout.TOOL_SLOT + BackpackLayout.TOOL_SLOTS;
     }
 
     /**
@@ -35,7 +39,7 @@ public final class BackpackRules {
         return !BackpackData.isBackpack(stack) && (stack.has(DataComponents.TOOL) || stack.isDamageableItem());
     }
 
-    /** Largest stack the slot takes: power and tool slots hold one item. */
+    /** Largest stack the slot takes: everything past the storage holds one item. */
     public static int maxStack(int slot, ItemStack stack) {
         return slot >= BackpackLayout.STORAGE_MAX ? 1 : stack.getMaxStackSize();
     }

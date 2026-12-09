@@ -12,7 +12,7 @@ Source of truth is the **live player data** (`<world>/players/data/<uuid>.dat`),
 - any Traveler's backpack carried in `Inventory` or `EnderItems`,
 - optionally (`--region-scan`) backpacks **placed as blocks** in the world, read from the `.mca` files (read only, never edited).
 
-Per player everything goes into **one** claim; the mod splits it over several 108-slot backpacks when it overflows.
+Per player everything goes into **one** claim; the mod delivers one 108-slot backpack at a time; an overflow stays in the claim file until the player has no backpack and joins again.
 
 | Kept (as normal items, every component intact) | Dropped (and counted) |
 |---|---|
@@ -65,11 +65,11 @@ The report contains player data: keep `<out>` outside any git repository.
    the old attachment and items stay in the player files; the game ignores unknown ids, but it is untidy.
 7. Remove the Traveler's Backpack jar (keep it in a `mods-disabled` folder as a fallback), install the LumenBackpacks jar (+ its
    dependencies), start the server.
-8. Players join and receive their backpacks (the first one is worn when nothing is worn and `claimEquip` is on, the rest go to
-   the inventory, what does not fit is dropped at their feet). Placed backpack blocks stay in the world as unknown blocks:
+8. Players join and receive one backpack (worn when `claimEquip` is on, else in the inventory or at their feet). An overflow
+   waits in the claim file (`claimed:false`) until they have no backpack and join again. Placed backpack blocks stay in the world as unknown blocks:
    remove them by hand.
 9. **Verify**: the server log has one `Migration claim for <name> ... Per item: {...}` line per player (compare with the report's
-   claim column) followed by `delivered`; the claim files now say `claimed:true` (`python3 -I tools/nbt_dump.py FILE`).
+   claim column) followed by `delivered`; the claim files now say `claimed:true` (unless an overflow is waiting) (`python3 -I tools/nbt_dump.py FILE`).
 
 ## Tests
 

@@ -3,7 +3,7 @@
   "id": "lumenbackpacks",
   "version": "${version}",
   "name": "LumenBackpacks",
-  "description": "One backpack with swappable skins, a power slot and a tool slot. Wear it on your back, open it with a key, and store shulker boxes in it.\n\nReport issues to: https://github.com/lumenmcsmp/LumenBackpacks/issues",
+  "description": "One backpack with swappable skins, three tool slots and five upgrades. Wear it on your back, open it with a key, and store shulker boxes in it.\n\nReport issues to: https://github.com/lumenmcsmp/LumenBackpacks/issues",
   "authors": [
     "LumenMC"
   ],

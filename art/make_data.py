@@ -16,6 +16,7 @@ POWERS = {  # kind: (base item, English name)
     "autofeed": ("nautilus_shell", "Autofeed Power"),
     "enderchest": ("shulker_shell", "Ender Chest Power"),
     "totem": ("disc_fragment_5", "Totem Power"),
+    "autoswitch": ("popped_chorus_fruit", "AutoSwitch Power"),
     "core": ("prismarine_crystals", "Power Core"),
 }
 TIPS = {
@@ -23,9 +24,10 @@ TIPS = {
     "autofeed": "Eats food from the backpack when you get hungry",
     "enderchest": "Opens your ender chest from the backpack",
     "totem": "Offers the totems in the backpack to LumenTotemRefill",
+    "autoswitch": "Picks the best tool for you (coming soon)",
     "core": "Does nothing: a template for developers",
 }
-HINT = "Put it in the power slot of a worn backpack"
+HINT = "Put it in its upgrade slot of a worn backpack"
 
 VANILLA_CHEST = {
     "type": "minecraft:select",

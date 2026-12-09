@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
+import dev.lumenmc.backpacks.api.Upgrade;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -56,11 +57,11 @@ class ItemsTest {
         ItemStack bag = ModItems.backpack();
         var items = BackpackData.read(bag);
         items.set(3, new ItemStack(Items.DIAMOND, 5));
-        items.set(BackpackLayout.POWER_SLOT, ModItems.power(ModItems.MAGNET));
+        items.set(Upgrade.MAGNET.slot(), ModItems.power(ModItems.MAGNET));
         BackpackData.write(bag, items);
         var back = BackpackData.read(bag);
         assertTrue(back.get(3).is(Items.DIAMOND) && back.get(3).getCount() == 5);
-        assertTrue(ModItems.isPower(BackpackData.powerItem(bag), ModItems.MAGNET));
+        assertTrue(ModItems.isPower(BackpackData.upgradeItem(bag, Upgrade.MAGNET), ModItems.MAGNET));
         assertNotNull(bag.get(DataComponents.CONTAINER));
         assertFalse(bag.get(DataComponents.LORE).lines().isEmpty(), "the tooltip lives in the lore");
     }
@@ -76,9 +77,24 @@ class ItemsTest {
     }
 
     @Test
+    void everySlotAcceptsOnlyWhatBelongsThere() {
+        ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
+        for (Upgrade u : Upgrade.values()) {
+            for (String kind : ModItems.POWER_BASES.keySet()) {
+                assertEquals(kind.equals(u.kind()), BackpackRules.canPlace(u.slot(), ModItems.power(kind)), u + " / " + kind);
+            }
+            assertFalse(BackpackRules.canPlace(u.slot(), pick));
+        }
+        for (int slot : new int[]{108, BackpackLayout.ABILITY_SLOT, BackpackLayout.TOTAL}) {
+            assertFalse(BackpackRules.canPlace(slot, pick), "slot " + slot + " is locked");
+            assertFalse(BackpackRules.canPlace(slot, ModItems.power(ModItems.MAGNET)), "slot " + slot + " is locked");
+        }
+    }
+
+    @Test
     void recipeResultsAreExactlyTheStacksTheCodeBuilds() throws Exception {
         var ops = RegistryOps.create(JsonOps.INSTANCE, net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
-        for (String id : List.of("backpack", "power_magnet", "power_autofeed", "power_enderchest", "power_totem")) {
+        for (String id : List.of("backpack", "power_magnet", "power_autofeed", "power_enderchest", "power_totem", "power_autoswitch")) {
             JsonElement json = JsonParser.parseString(Files.readString(Path.of("src/main/resources/data/lumenbackpacks/recipe/" + id + ".json")))
                     .getAsJsonObject().get("result");
             ItemStack parsed = ItemStack.CODEC.parse(ops, json).getOrThrow();
@@ -102,7 +118,7 @@ class ItemsTest {
         assertEquals(en.get("lumenbackpacks.tooltip.empty"), BackpackTooltip.EMPTY);
         assertEquals(en.get("lumenbackpacks.tooltip.entry"), BackpackTooltip.ENTRY);
         assertEquals(en.get("lumenbackpacks.tooltip.more"), BackpackTooltip.MORE);
-        assertEquals(en.get("lumenbackpacks.tooltip.power"), BackpackTooltip.POWER);
+        assertEquals(en.get("lumenbackpacks.tooltip.upgrade"), BackpackTooltip.UPGRADE);
         for (String k : ModItems.POWER_BASES.keySet()) {
             assertEquals(en.get("item.lumenbackpacks.power_" + k), ModItems.POWER_NAMES.get(k), k);
             assertEquals(en.get("lumenbackpacks.power." + k + ".tip"), ModItems.POWER_TIPS.get(k), k);

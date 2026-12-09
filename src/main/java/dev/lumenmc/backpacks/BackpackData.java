@@ -1,5 +1,6 @@
 package dev.lumenmc.backpacks;
 
+import dev.lumenmc.backpacks.api.Upgrade;
 import java.util.List;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
@@ -32,9 +33,9 @@ public final class BackpackData {
     }
 
     /**
-     * A fresh list of {@link BackpackLayout#TOTAL} copies of the stored stacks. A backpack written by 0.1-0.3 (no layout marker) keeps
-     * its power/tool items at 45/46: they are moved to {@link BackpackLayout#POWER_SLOT}/{@link BackpackLayout#TOOL_SLOT} here (saved by
-     * the next write), so nothing is lost and nothing collides with the storage that now reaches slot 107.
+     * A fresh list of {@link BackpackLayout#TOTAL} copies of the stored stacks, converted to the current layout (saved by the next
+     * write): layout 1 (no marker) power/tool at 45/46 move out of the storage, and what sat in the single power slot of layouts 1/2
+     * moves to its upgrade slot. Nothing is ever lost.
      */
     public static NonNullList<ItemStack> read(ItemStack backpack) {
         NonNullList<ItemStack> items = NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
@@ -42,7 +43,7 @@ public final class BackpackData {
         if (c != null) {
             NonNullList<ItemStack> raw = NonNullList.withSize(Math.max(BackpackLayout.TOTAL, c.size()), ItemStack.EMPTY);
             c.copyInto(raw);
-            boolean legacy = data(backpack).getIntOr(LAYOUT_KEY, 1) < BackpackLayout.LAYOUT_VERSION && !reachesPastLegacy(raw);
+            boolean legacy = data(backpack).getIntOr(LAYOUT_KEY, 1) < 2 && !reachesPastLegacy(raw);
             for (int i = 0; i < raw.size(); i++) {
                 ItemStack s = raw.get(i);
                 if (s.isEmpty()) continue;
@@ -55,8 +56,26 @@ public final class BackpackData {
                         && raw.get(BackpackLayout.TOOL_SLOT).isEmpty()) to = BackpackLayout.TOOL_SLOT;
                 if (to < items.size()) items.set(to, s);
             }
+            relocateOldPower(items);
         }
         return items;
+    }
+
+    /**
+     * Slot 108 is not used any more, so this needs no marker: an upgrade item there goes to its own slot, anything else (the
+     * developers' Power Core) to the first free storage slot. With the storage completely full it stays where it is, and the upgrades
+     * page of the window offers it back.
+     */
+    @SuppressWarnings("deprecation")
+    private static void relocateOldPower(NonNullList<ItemStack> items) {
+        ItemStack old = items.get(BackpackLayout.POWER_SLOT);
+        if (old.isEmpty()) return;
+        Upgrade u = Upgrade.of(old);
+        int to = u != null && items.get(u.slot()).isEmpty() ? u.slot() : -1;
+        for (int i = 0; i < BackpackLayout.STORAGE_MAX && to < 0; i++) if (items.get(i).isEmpty()) to = i;
+        if (to < 0) return;
+        items.set(to, old);
+        items.set(BackpackLayout.POWER_SLOT, ItemStack.EMPTY);
     }
 
     /** Layout 1 never stored anything past its tool slot (46): a stack beyond it proves the list is layout 2 whatever the marker says. */
@@ -108,9 +127,10 @@ public final class BackpackData {
                 List.of(skin == null ? ModItems.DEFAULT_MODEL : skin.toString()), List.of()));
     }
 
-    public static ItemStack powerItem(ItemStack backpack) {
+    /** The item in an upgrade's slot (EMPTY when not installed), a copy. */
+    public static ItemStack upgradeItem(ItemStack backpack, Upgrade upgrade) {
         if (backpack.get(DataComponents.CONTAINER) == null) return ItemStack.EMPTY;
-        return read(backpack).get(BackpackLayout.POWER_SLOT);
+        return read(backpack).get(upgrade.slot());
     }
 
     /** All persistent power state (one sub-tag per power id), a copy. */

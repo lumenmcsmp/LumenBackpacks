@@ -10,7 +10,12 @@
     "BlockItemMixin",
     "ItemStackMixin",
     "ChestedHorseMixin",
-    "ShulkerBoxBlockEntityMixin"
+    "ShulkerBoxBlockEntityMixin",
+    "InventoryMixin",
+    "AbstractContainerMenuMixin",
+    "ArmorStandMixin",
+    "AllayMixin",
+    "ShelfBlockMixin"
   ],
   "client": [
     "AbstractContainerScreenAccessor",

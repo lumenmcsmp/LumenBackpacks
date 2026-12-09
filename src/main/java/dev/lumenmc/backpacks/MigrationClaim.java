@@ -1,5 +1,6 @@
 package dev.lumenmc.backpacks;
 
+import dev.lumenmc.backpacks.api.Backpacks;
 import dev.lumenmc.backpacks.skin.Skins;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,8 +31,9 @@ import net.minecraft.world.level.storage.LevelResource;
  *
  * <p>File {@code <world>/lumenbackpacks/migration/<uuid>.nbt}, compressed NBT:
  * {@code { version:1, source:string, type:string, items:[ItemStack...], claimed:false }}. The items are the game's own ItemStack codec,
- * a flat list without slots. When that player joins, every item is put into LumenBackpacks backpacks (108 slots each, a second and a
- * third backpack when it overflows) and delivered; the file is kept as a backup with {@code claimed:true}.
+ * a flat list without slots. When that player joins, the items are put into LumenBackpacks backpacks (108 slots each) and delivered; the
+ * file is kept as a backup with {@code claimed:true}. A player may only get one backpack: with one already, the claim waits; an overflow
+ * stays in the file ({@code items} = what is left, {@code originalItems} = the full list, {@code claimed:false}) until they have none.
  *
  * <p>Safety: the file is marked claimed (atomic write) BEFORE anything is given, and un-marked again if the delivery throws, so a
  * restart in the middle can never hand it out twice (worst case after a hard crash: marked but not given; the log lists every item
@@ -132,9 +134,26 @@ public final class MigrationClaim {
         LumenBackpacks.LOGGER.info("Migration claim for {}: source={} type={} items={} skipped={} -> {} backpack(s), {} loose stack(s). Per item: {}",
                 who, root.getStringOr("source", "?"), type, decoded.size(), skipped, backpacks.size(), loose.size(), audit);
 
+        // one backpack per player: with one already, the whole claim waits; an overflow stays in the file for another time
+        if (Backpacks.count(player) > 0) {
+            player.sendSystemMessage(Component.literal(Lang.tr(player.clientInformation().language(), "lumenbackpacks.msg.claim_waiting")), false);
+            return new Outcome(Result.DEFERRED, 0, 0, skipped);
+        }
+        List<ItemStack> waiting = new ArrayList<>(backpacks.subList(1, backpacks.size()));
+        List<ItemStack> now = new ArrayList<>(backpacks.subList(0, 1));
+
         // mark first (atomic), give second, revert when giving fails
+        CompoundTag before = root.copy();
         try {
-            root.putBoolean("claimed", true);
+            if (!waiting.isEmpty()) {
+                ListTag rest = new ListTag();
+                for (ItemStack bag : waiting) {
+                    for (ItemStack s : BackpackData.read(bag)) if (!s.isEmpty()) rest.add(ItemStack.CODEC.encodeStart(ops, s).getOrThrow());
+                }
+                if (!root.contains("originalItems")) root.put("originalItems", list.copy());
+                root.put("items", rest);
+            }
+            root.putBoolean("claimed", waiting.isEmpty());
             root.putString("claimedAt", Instant.now().toString());
             root.putLong("claimedAtMillis", System.currentTimeMillis());
             write(file, root);
@@ -143,23 +162,22 @@ public final class MigrationClaim {
             return new Outcome(Result.FAILED, 0, 0, skipped);
         }
         try {
-            delivery.give(player, backpacks, loose);
+            delivery.give(player, now, loose);
         } catch (Throwable t) {
             LumenBackpacks.LOGGER.error("Migration {}: delivery failed, un-marking the claim", who, t);
             try {
-                root.putBoolean("claimed", false);
-                root.remove("claimedAt");
-                root.remove("claimedAtMillis");
-                write(file, root);
+                write(file, before);
             } catch (Exception e) {
                 LumenBackpacks.LOGGER.error("Migration {}: could NOT un-mark {}; set claimed to false by hand", who, file, e);
             }
             player.sendSystemMessage(Component.literal(Lang.tr(player.clientInformation().language(), "lumenbackpacks.msg.claim_failed")), false);
             return new Outcome(Result.FAILED, 0, 0, skipped);
         }
-        LumenBackpacks.LOGGER.info("Migration claim for {} delivered ({} backpack(s))", who, backpacks.size());
-        player.sendSystemMessage(Component.literal(Lang.tr(player.clientInformation().language(), "lumenbackpacks.msg.claim_done", backpacks.size())), false);
-        return new Outcome(Result.DELIVERED, backpacks.size(), decoded.size(), skipped);
+        LumenBackpacks.LOGGER.info("Migration claim for {} delivered ({} backpack(s), {} waiting in the file)", who, now.size(), waiting.size());
+        String language = player.clientInformation().language();
+        player.sendSystemMessage(Component.literal(Lang.tr(language, "lumenbackpacks.msg.claim_done", now.size())), false);
+        if (!waiting.isEmpty()) player.sendSystemMessage(Component.literal(Lang.tr(language, "lumenbackpacks.msg.claim_more", waiting.size())), false);
+        return new Outcome(Result.DELIVERED, now.size(), decoded.size(), skipped);
     }
 
     /**
@@ -228,11 +246,13 @@ public final class MigrationClaim {
     /** Equip the first backpack when nothing is worn (config), everything else to the inventory, what does not fit to the feet. */
     public static void deliver(ServerPlayer player, List<ItemStack> backpacks, List<ItemStack> loose) {
         List<ItemStack> toGive = new ArrayList<>(backpacks);
-        if (Config.INSTANCE.claimEquip && !WornBackpack.has(player) && !toGive.isEmpty()) WornBackpack.set(player, toGive.remove(0));
+        if (Config.INSTANCE.claimEquip && !WornBackpack.has(player) && !toGive.isEmpty() && Backpacks.mayAcquire(player, toGive.get(0))) {
+            WornBackpack.set(player, toGive.remove(0));
+        }
         toGive.addAll(loose);
         boolean dropped = false;
         for (ItemStack s : toGive) {
-            if (!player.getInventory().add(s) && !s.isEmpty()) {
+            if (!player.getInventory().add(s) && !s.isEmpty()) { // full, or a backpack the player may not get
                 var e = new net.minecraft.world.entity.item.ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), s);
                 e.setPickUpDelay(0);
                 e.setUnlimitedLifetime(); // a big claim must not despawn after 5 minutes if the player logs off

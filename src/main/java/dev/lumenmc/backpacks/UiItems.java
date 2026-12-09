@@ -63,17 +63,30 @@ final class UiItems {
                 : make(Items.ARMOR_STAND, text(lang, "lumenbackpacks.button.wear"), text(lang, "lumenbackpacks.button.wear.tip"));
     }
 
-    /** Scroll button of the control row: an arrow-like item when it can move, a gray pane when it cannot. */
-    static ItemStack scroll(String lang, boolean up, boolean enabled) {
-        if (!enabled) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, up ? "lumenbackpacks.ui.up_off" : "lumenbackpacks.ui.down_off"));
-        return make(up ? Items.SPECTRAL_ARROW : Items.ARROW, text(lang, up ? "lumenbackpacks.ui.up" : "lumenbackpacks.ui.down"),
+    /** Scroll button of the control row: an arrow-like item when it can move, a gray pane when it cannot. Both name the rows shown. */
+    static ItemStack scroll(String lang, boolean up, boolean enabled, int first, int last, int total) {
+        Component rows = text(lang, "lumenbackpacks.ui.rows", first, last, total);
+        if (!enabled) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, up ? "lumenbackpacks.ui.up_off" : "lumenbackpacks.ui.down_off"), rows);
+        return make(up ? Items.SPECTRAL_ARROW : Items.ARROW, text(lang, up ? "lumenbackpacks.ui.up" : "lumenbackpacks.ui.down"), rows,
                 text(lang, "lumenbackpacks.ui.scroll.tip"));
     }
 
-    /** "Rows first-last of total" indicator. */
-    static ItemStack rows(String lang, int first, int last, int total) {
-        return make(Items.STAINED_GLASS_PANE.lightBlue(), text(lang, "lumenbackpacks.ui.rows", first, last, total),
-                text(lang, "lumenbackpacks.ui.rows.tip"));
+    static ItemStack upgrades(String lang) {
+        return make(Items.BOOK, text(lang, "lumenbackpacks.ui.upgrades"), text(lang, "lumenbackpacks.ui.upgrades.tip"));
+    }
+
+    static ItemStack back(String lang) {
+        return make(Items.BARRIER, text(lang, "lumenbackpacks.ui.back"));
+    }
+
+    static ItemStack upgradeLabel(String lang, String kind) {
+        Component name = Component.translatableWithFallback("item.lumenbackpacks.power_" + kind, Lang.tr(lang, "item.lumenbackpacks.power_" + kind));
+        return make(Items.STAINED_GLASS_PANE.lightBlue(), text(lang, "lumenbackpacks.ui.upgrade_slot", name),
+                text(lang, "lumenbackpacks.power." + kind + ".tip"));
+    }
+
+    static ItemStack abilityLabel(String lang) {
+        return make(Items.STAINED_GLASS_PANE.purple(), text(lang, "lumenbackpacks.ui.ability"), text(lang, "lumenbackpacks.ui.ability.tip"));
     }
 
     static ItemStack disabled(String lang) {
@@ -81,7 +94,7 @@ final class UiItems {
     }
 
     static ItemStack switchItem(String lang, ItemStack power, boolean on) {
-        if (power.isEmpty()) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, "lumenbackpacks.ui.no_power"));
+        if (power.isEmpty()) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, "lumenbackpacks.ui.no_upgrade"));
         return make(on ? Items.STAINED_GLASS_PANE.lime() : Items.STAINED_GLASS_PANE.red(),
                 text(lang, on ? "lumenbackpacks.button.power_on" : "lumenbackpacks.button.power_off"), power.getHoverName(),
                 text(lang, "lumenbackpacks.button.power.tip"));

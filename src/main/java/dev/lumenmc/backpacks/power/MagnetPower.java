@@ -3,6 +3,7 @@ package dev.lumenmc.backpacks.power;
 import com.google.gson.JsonObject;
 import dev.lumenmc.backpacks.LumenBackpacks;
 import dev.lumenmc.backpacks.ModItems;
+import dev.lumenmc.backpacks.api.Backpacks;
 import dev.lumenmc.backpacks.mixin.ItemEntityAccessor;
 import java.util.Comparator;
 import java.util.List;
@@ -82,7 +83,7 @@ public final class MagnetPower implements BackpackPower {
         int handled = 0;
         for (ItemEntity e : items) {
             if (handled >= maxItems) break;
-            if (!fits(p.getInventory(), e.getItem())) continue;
+            if (!fits(p.getInventory(), e.getItem()) || !Backpacks.mayAcquire(p, e.getItem())) continue; // a second backpack stays put
             handled++;
             double dist = Math.sqrt(e.distanceToSqr(pos));
             if (dist <= TOUCH) {

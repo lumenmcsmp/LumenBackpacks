@@ -5,8 +5,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * A power: what a worn backpack does while a matching power item sits in its power slot. Register one with
- * {@link PowerRegistry#register}. Powers run on the server only, and only for WORN backpacks.
+ * A power: what a worn backpack does while its item sits in its upgrade slot (see {@code api.Upgrade}; several run at the same
+ * time). Registered with {@link PowerRegistry#register}. Powers run on the server only, and only for WORN backpacks.
  *
  * <p>Lifecycle per player: {@link #onActivate} when the power starts (backpack put on with the item in place, or the item put in),
  * {@link #tick} every {@link #tickInterval()} ticks, {@link #onDeactivate} when it stops for any reason (item removed, backpack taken
@@ -17,7 +17,7 @@ public interface BackpackPower {
     /** Unique id; also the key of the power's section in {@code config/lumenbackpacks.json}. */
     Identifier id();
 
-    /** Whether this item is the power's item (what the power slot accepts). */
+    /** Whether this item is the power's item (see {@code api.Upgrade}). */
     boolean accepts(ItemStack item);
 
     /** Ticks between two {@link #tick} calls, rounded up to a multiple of 10. Default 20 (once a second). */
