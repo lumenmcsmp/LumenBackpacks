@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the item definitions (assets/minecraft/items/*.json) and the recipe results of LumenBackpacks.
 
-The mod registers no items: the backpack is a vanilla chest and each power is a vanilla item carrying data components. Their look for
+The mod registers no items: the backpack is a vanilla chest carrying data components (the power gems of 0.13 are gone). Its look for
 players with the mod comes from these overrides (select on custom_model_data, falling back to the vanilla model), and the recipes
 build the same stacks as ModItems (a unit test, RecipeResultsTest, compares them). No Pillow needed.
 Run from the repo root: python3 art/make_data.py
@@ -12,24 +12,6 @@ import os
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources")
 SKINS = ["forest", "ocean", "ember", "sand", "violet", "slate", "rose", "midnight",
          "dragon", "enderman", "fox", "netherite", "creeper", "bee", "wolf", "warden", "bat"]
-POWERS = {  # kind: (base item, English name)
-    "magnet": ("heart_of_the_sea", "Magnet Power"),
-    "autofeed": ("nautilus_shell", "Autofeed Power"),
-    "enderchest": ("shulker_shell", "Ender Chest Power"),
-    "totem": ("disc_fragment_5", "Totem Power"),
-    "autoswitch": ("popped_chorus_fruit", "AutoSwitch Power"),
-    "core": ("prismarine_crystals", "Power Core"),
-}
-TIPS = {
-    "magnet": "Pulls nearby dropped items to you",
-    "autofeed": "Eats food from the backpack when you get hungry",
-    "enderchest": "Opens your ender chest from the backpack",
-    "totem": "Puts the next totem in your offhand after one saves you",
-    "autoswitch": "Picks the best tool or weapon for you",
-    "core": "Does nothing: a template for developers",
-}
-HINT = "Put it in its upgrade slot of a worn backpack"
-
 VANILLA_CHEST = {
     "type": "minecraft:select",
     "cases": [{
@@ -80,25 +62,15 @@ def stack(item, kind, name_key, name, lore, rarity, cmd, extra=None):
 write("assets/minecraft/items/chest.json", select(
     [("lumenbackpacks:default", model("lumenbackpacks:item/backpack/forest"))]
     + [("lumenbackpacks:" + s, model("lumenbackpacks:item/backpack/" + s)) for s in SKINS], VANILLA_CHEST))
-for kind, (base, _) in POWERS.items():
-    write("assets/minecraft/items/%s.json" % base, select([("lumenbackpacks:power_" + kind, model("lumenbackpacks:item/power_" + kind))],
-                                                          model("minecraft:item/" + base)))
 
 # recipe results
-for rid in ["backpack"] + ["power_" + k for k in POWERS if k != "core"]:
+for rid in ["backpack"]:
     path = "data/lumenbackpacks/recipe/%s.json" % rid
     full = os.path.join(ROOT, path)
     with open(full) as f:
         r = json.load(f)
-    if rid == "backpack":
-        r["result"] = stack("chest", "backpack", "item.lumenbackpacks.backpack", "Backpack", [gray("lumenbackpacks.tooltip.empty", "Empty")],
-                            "uncommon", "lumenbackpacks:default",
-                            {"minecraft:container": [], "!minecraft:cooking_fuel": {}})
-    else:
-        kind = rid[len("power_"):]
-        base, name = POWERS[kind]
-        r["result"] = stack(base, "power_" + kind, "item.lumenbackpacks." + rid, name,
-                            [gray("lumenbackpacks.power.%s.tip" % kind, TIPS[kind]), gray("lumenbackpacks.power.hint", HINT, "dark_aqua")],
-                            "rare", "lumenbackpacks:" + rid)
+    r["result"] = stack("chest", "backpack", "item.lumenbackpacks.backpack", "Backpack", [gray("lumenbackpacks.tooltip.empty", "Empty")],
+                        "uncommon", "lumenbackpacks:default",
+                        {"minecraft:container": [], "!minecraft:cooking_fuel": {}})
     write(path, r)
 print("ok")

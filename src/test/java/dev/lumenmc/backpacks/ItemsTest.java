@@ -39,17 +39,22 @@ class ItemsTest {
     }
 
     @Test
-    void powerItemsAreVanillaItemsWithDistinctBases() {
-        var bases = new java.util.HashSet<>();
-        for (String k : ModItems.POWER_BASES.keySet()) {
-            ItemStack p = ModItems.power(k);
-            assertTrue(ModItems.isPower(p, k));
-            assertTrue(ModItems.isOurs(p));
-            assertFalse(BackpackData.isBackpack(p));
-            assertTrue(bases.add(p.getItem()), "bases are distinct: " + k);
-            assertFalse(ModItems.isPower(new ItemStack(p.getItem()), k), "the bare base item is not a power");
-            assertEquals("lumenbackpacks:power_" + k, p.get(DataComponents.CUSTOM_MODEL_DATA).getString(0));
+    void oldGemsAreRecognisedByTheirMarkAloneAndNothingElseIs() {
+        for (String k : List.of("core", "magnet", "autofeed", "enderchest", "totem", "autoswitch")) {
+            ItemStack gem = Gems.legacy(k);
+            assertTrue(Gems.isGem(gem) && Gems.has(gem), k);
+            assertTrue(ModItems.isOurs(gem), "still protected from recipes until it is deleted");
+            assertFalse(BackpackData.isBackpack(gem));
+            assertFalse(Gems.isGem(new ItemStack(gem.getItem())), "the bare base item is not a gem: " + k);
         }
+        assertFalse(Gems.isGem(ModItems.backpack()));
+        assertFalse(Gems.isGem(new ItemStack(Items.HEART_OF_THE_SEA)));
+        assertFalse(Gems.isGem(new ItemStack(Items.SHULKER_BOX)));
+        ItemStack other = new ItemStack(Items.HEART_OF_THE_SEA);
+        net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
+        t.putString("lumenbackpacks", "power_something_else");
+        other.set(DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(t));
+        assertFalse(Gems.isGem(other), "only the six kinds ever given out");
     }
 
     @Test
@@ -57,11 +62,11 @@ class ItemsTest {
         ItemStack bag = ModItems.backpack();
         var items = BackpackData.read(bag);
         items.set(3, new ItemStack(Items.DIAMOND, 5));
-        items.set(Upgrade.MAGNET.slot(), ModItems.power(ModItems.MAGNET));
+        items.set(BackpackLayout.toolSlot(4), new ItemStack(Items.IRON_AXE));
         BackpackData.write(bag, items);
         var back = BackpackData.read(bag);
         assertTrue(back.get(3).is(Items.DIAMOND) && back.get(3).getCount() == 5);
-        assertTrue(ModItems.isPower(BackpackData.upgradeItem(bag, Upgrade.MAGNET), ModItems.MAGNET));
+        assertTrue(back.get(BackpackLayout.toolSlot(4)).is(Items.IRON_AXE));
         assertNotNull(bag.get(DataComponents.CONTAINER));
         assertFalse(bag.get(DataComponents.LORE).lines().isEmpty(), "the tooltip lives in the lore");
     }
@@ -77,53 +82,35 @@ class ItemsTest {
     }
 
     @Test
-    void everySlotAcceptsOnlyWhatBelongsThere() {
+    void theRetiredSlotsAcceptNothingAndStorageStillTakesItems() {
         ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
-        for (Upgrade u : Upgrade.values()) {
-            for (String kind : ModItems.POWER_BASES.keySet()) {
-                assertEquals(kind.equals(u.kind()), BackpackRules.canPlace(u.slot(), ModItems.power(kind)), u + " / " + kind);
-            }
-            assertFalse(BackpackRules.canPlace(u.slot(), pick));
+        for (int slot : new int[]{108, 112, 113, 114, 115, 116, BackpackLayout.ABILITY_SLOT, BackpackLayout.TOTAL}) {
+            assertFalse(BackpackRules.canPlace(slot, pick), "slot " + slot + " is retired");
+            assertFalse(BackpackRules.canPlace(slot, new ItemStack(Items.SWEET_BERRIES)), "slot " + slot + " is retired");
+            assertFalse(BackpackRules.canPlace(slot, Gems.legacy("magnet")), "slot " + slot + " is retired");
         }
-        for (int slot : new int[]{108, BackpackLayout.ABILITY_SLOT, BackpackLayout.TOTAL}) {
-            assertFalse(BackpackRules.canPlace(slot, pick), "slot " + slot + " is locked");
-            assertFalse(BackpackRules.canPlace(slot, ModItems.power(ModItems.MAGNET)), "slot " + slot + " is locked");
-        }
+        assertTrue(BackpackRules.canPlace(0, new ItemStack(Items.DIRT)));
     }
 
     @Test
-    void theAbilitySlotTakesOneItemPerAbilityAndNothingElse() {
+    void everyAbilityAndPowerHasAnIconAndNoItemOfItsOwn() {
         for (var a : dev.lumenmc.backpacks.ability.Ability.values()) {
-            ItemStack item = new ItemStack(a.item(), 5);
-            assertEquals(a, dev.lumenmc.backpacks.ability.Ability.of(item), a.id());
-            assertTrue(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, item), a.id());
-            assertEquals(1, BackpackRules.maxStack(BackpackLayout.ABILITY_SLOT, item));
+            assertNotEquals(Items.AIR, a.icon(), a.id());
+            assertEquals("lumenbackpacks:ability_" + a.id(), a.stateId().toString());
         }
-        assertEquals(Items.SWEET_BERRIES, dev.lumenmc.backpacks.ability.Ability.FOX.item());
-        assertEquals(Items.SCULK_CATALYST, dev.lumenmc.backpacks.ability.Ability.WARDEN.item());
-        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.DIRT)));
-        var cfg = dev.lumenmc.backpacks.ability.Ability.FOX.config();
-        cfg.addProperty("item", "minecraft:apple");
-        assertTrue(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.APPLE)), "the item is configurable");
-        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES)));
-        cfg.addProperty("item", "nope:nothing");
-        assertEquals(Items.SWEET_BERRIES, dev.lumenmc.backpacks.ability.Ability.FOX.item(), "a bad id falls back to the default");
-        cfg.addProperty("enabled", false);
-        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES)));
-        cfg.addProperty("enabled", true);
-        cfg.addProperty("item", "minecraft:sweet_berries");
+        assertEquals(Items.SWEET_BERRIES, dev.lumenmc.backpacks.ability.Ability.FOX.icon());
+        assertEquals(Items.SCULK_CATALYST, dev.lumenmc.backpacks.ability.Ability.WARDEN.icon());
+        for (Upgrade u : Upgrade.values()) assertNotEquals(Items.AIR, u.icon(), u.name());
     }
 
     @Test
-    void recipeResultsAreExactlyTheStacksTheCodeBuilds() throws Exception {
+    void theBackpackRecipeResultIsExactlyTheStackTheCodeBuilds() throws Exception {
         var ops = RegistryOps.create(JsonOps.INSTANCE, net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
-        for (String id : List.of("backpack", "power_magnet", "power_autofeed", "power_enderchest", "power_totem", "power_autoswitch")) {
-            JsonElement json = JsonParser.parseString(Files.readString(Path.of("src/main/resources/data/lumenbackpacks/recipe/" + id + ".json")))
-                    .getAsJsonObject().get("result");
-            ItemStack parsed = ItemStack.CODEC.parse(ops, json).getOrThrow();
-            ItemStack built = id.equals("backpack") ? ModItems.backpack() : ModItems.power(id.substring("power_".length()));
-            assertTrue(ItemStack.matches(parsed, built), id + ": recipe result differs from the code stack\n recipe=" + parsed.getComponents() + "\n code=" + built.getComponents());
-        }
+        JsonElement json = JsonParser.parseString(Files.readString(Path.of("src/main/resources/data/lumenbackpacks/recipe/backpack.json")))
+                .getAsJsonObject().get("result");
+        ItemStack parsed = ItemStack.CODEC.parse(ops, json).getOrThrow();
+        ItemStack built = ModItems.backpack();
+        assertTrue(ItemStack.matches(parsed, built), "recipe result differs from the code stack\n recipe=" + parsed.getComponents() + "\n code=" + built.getComponents());
     }
 
     @Test
@@ -137,29 +124,31 @@ class ItemsTest {
     void englishFallbacksMatchTheEnglishLangFile() {
         var en = Lang.load("en_us");
         assertEquals(en.get("item.lumenbackpacks.backpack"), ModItems.BACKPACK_NAME);
-        assertEquals(en.get("lumenbackpacks.power.hint"), ModItems.POWER_HINT);
         assertEquals(en.get("lumenbackpacks.tooltip.empty"), BackpackTooltip.EMPTY);
         assertEquals(en.get("lumenbackpacks.tooltip.entry"), BackpackTooltip.ENTRY);
         assertEquals(en.get("lumenbackpacks.tooltip.more"), BackpackTooltip.MORE);
         assertEquals(en.get("lumenbackpacks.tooltip.upgrade"), BackpackTooltip.UPGRADE);
-        for (String k : ModItems.POWER_BASES.keySet()) {
-            assertEquals(en.get("item.lumenbackpacks.power_" + k), ModItems.POWER_NAMES.get(k), k);
-            assertEquals(en.get("lumenbackpacks.power." + k + ".tip"), ModItems.POWER_TIPS.get(k), k);
+        assertEquals(en.get("lumenbackpacks.tooltip.ability"), BackpackTooltip.ABILITY);
+        for (Upgrade u : Upgrade.values()) assertEquals(en.get(u.nameKey()), u.englishName(), u.name());
+        for (var a : dev.lumenmc.backpacks.ability.Ability.values()) {
+            assertEquals(en.get(a.nameKey()), a.englishName(), a.id());
+            assertEquals(en.get(a.tipKey()), a.englishTip(), a.id());
         }
     }
 
     @Test
-    void itemDefinitionsExistForTheBackpackSkinsAndEveryPowerBase() throws Exception {
+    void onlyTheBackpackKeepsAnItemDefinitionAndNoGemModelsOrTexturesRemain() throws Exception {
         String chest = Files.readString(Path.of("src/main/resources/assets/minecraft/items/chest.json"));
         for (String skin : List.of("forest", "ocean", "ember", "sand", "violet", "slate", "rose", "midnight")) {
             assertTrue(chest.contains("lumenbackpacks:item/backpack/" + skin), skin);
             assertTrue(Files.exists(Path.of("src/main/resources/assets/lumenbackpacks/models/item/backpack/" + skin + ".json")));
         }
         assertTrue(chest.contains("minecraft:item/chest"), "falls back to the vanilla chest model");
-        for (var e : ModItems.POWER_BASES.entrySet()) {
-            String base = e.getValue().builtInRegistryHolder().key().identifier().getPath();
-            String def = Files.readString(Path.of("src/main/resources/assets/minecraft/items/" + base + ".json"));
-            assertTrue(def.contains("lumenbackpacks:power_" + e.getKey()) && def.contains("minecraft:item/" + base), base);
+        try (var files = Files.list(Path.of("src/main/resources/assets/minecraft/items"))) {
+            assertEquals(List.of("chest.json"), files.map(f -> f.getFileName().toString()).toList(), "no gem item definitions");
+        }
+        try (var files = Files.walk(Path.of("src/main/resources/assets/lumenbackpacks"))) {
+            assertTrue(files.map(f -> f.getFileName().toString()).noneMatch(n -> n.startsWith("power_")), "no gem models or textures");
         }
     }
 }

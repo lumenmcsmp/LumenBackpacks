@@ -50,18 +50,24 @@ class PowerOptsTest {
     }
 
     @Test
-    void powerItemsHaveRecipeAdvancementModelTextureAndTranslations() throws Exception {
+    void everySwitchHasTranslationsAndNoGemFilesAreLeft() throws Exception {
         dev.lumenmc.backpacks.McBootstrapAccess.init();
-        for (String n : new String[]{"power_magnet", "power_autofeed", "power_enderchest", "power_totem", "power_autoswitch"}) {
-            for (String f : new String[]{"data/lumenbackpacks/recipe/" + n + ".json", "data/lumenbackpacks/advancement/recipes/" + n + ".json",
-                    "assets/minecraft/items/" + dev.lumenmc.backpacks.ModItems.POWER_BASES.get(n.substring(6)).builtInRegistryHolder().key().identifier().getPath() + ".json", "assets/lumenbackpacks/models/item/" + n + ".json",
-                    "assets/lumenbackpacks/textures/item/" + n + ".png"}) {
-                assertTrue(Files.exists(Path.of("src/main/resources/" + f)), f);
-            }
+        for (var u : dev.lumenmc.backpacks.api.Upgrade.values()) {
             for (String lang : new String[]{"en_us", "es_ar"}) {
                 String text = Files.readString(Path.of("src/main/resources/assets/lumenbackpacks/lang/" + lang + ".json"));
-                assertTrue(text.contains("\"item.lumenbackpacks." + n + "\""), lang + " name of " + n);
-                assertTrue(text.contains("\"lumenbackpacks.power." + n.substring(6) + ".tip\""), lang + " tooltip of " + n);
+                assertTrue(text.contains("\"" + u.nameKey() + "\""), lang + " name of " + u);
+                assertTrue(text.contains("\"" + u.tipKey() + "\""), lang + " tip of " + u);
+                assertFalse(text.contains("\"item.lumenbackpacks.power_" + u.kind() + "\""), lang + ": the gem name is gone");
+            }
+            for (String f : new String[]{"data/lumenbackpacks/recipe/power_" + u.kind() + ".json", "data/lumenbackpacks/advancement/recipes/power_" + u.kind() + ".json",
+                    "assets/lumenbackpacks/models/item/power_" + u.kind() + ".json", "assets/lumenbackpacks/textures/item/power_" + u.kind() + ".png"}) {
+                assertFalse(Files.exists(Path.of("src/main/resources/" + f)), f + " must be gone");
+            }
+        }
+        for (var a : dev.lumenmc.backpacks.ability.Ability.values()) {
+            for (String lang : new String[]{"en_us", "es_ar"}) {
+                String text = Files.readString(Path.of("src/main/resources/assets/lumenbackpacks/lang/" + lang + ".json"));
+                assertTrue(text.contains("\"" + a.nameKey() + "\"") && text.contains("\"" + a.tipKey() + "\""), lang + " " + a.id());
             }
         }
     }

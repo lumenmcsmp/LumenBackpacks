@@ -3,7 +3,6 @@ package dev.lumenmc.backpacks.power;
 import com.google.gson.JsonObject;
 import dev.lumenmc.backpacks.BackpackAccess;
 import dev.lumenmc.backpacks.LumenBackpacks;
-import dev.lumenmc.backpacks.ModItems;
 import dev.lumenmc.backpacks.api.ItemContainerView;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,11 +31,6 @@ public final class TotemPower implements BackpackPower {
     @Override
     public Identifier id() {
         return ID;
-    }
-
-    @Override
-    public boolean accepts(ItemStack item) {
-        return ModItems.isPower(item, ModItems.TOTEM);
     }
 
     @Override

@@ -1,12 +1,13 @@
 package dev.lumenmc.backpacks.ability;
 
 import dev.lumenmc.backpacks.BackpackData;
-import dev.lumenmc.backpacks.BackpackLayout;
 import dev.lumenmc.backpacks.LumenBackpacks;
 import dev.lumenmc.backpacks.WornBackpack;
 import dev.lumenmc.backpacks.mixin.MobEffectInstanceAccessor;
 import dev.lumenmc.backpacks.net.ClimbPayload;
 import dev.lumenmc.backpacks.power.Opts;
+import dev.lumenmc.backpacks.power.Powers;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -14,14 +15,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.Holder;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -37,8 +36,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.hurtingprojectile.SmallFireball;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ItemContainerContents;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Runs the ability of the worn backpack, server side. Nothing it gives is permanent: attribute modifiers are transient (never saved)
@@ -65,8 +62,6 @@ public final class Abilities {
     private static final Map<UUID, Set<Holder<MobEffect>>> GRANTED = new HashMap<>();
     private static final Map<UUID, Integer> LAST_WET = new HashMap<>();
     private static final Set<UUID> CLIMBING = new HashSet<>();
-    private record Slot(ItemContainerContents contents, ItemStack item) {}
-    private static final Map<Player, Slot> CACHE = new WeakHashMap<>();
 
     private Abilities() {}
 
@@ -93,26 +88,28 @@ public final class Abilities {
         });
     }
 
-    /** The ability running for this player right now: alive, not a spectator, wearing a backpack with an ability item. */
-    public static @Nullable Ability active(ServerPlayer p) {
-        if (!p.isAlive() || p.isSpectator()) return null;
+    /**
+     * The abilities running for this player right now: alive, not a spectator, wearing a backpack whose switch for the ability is on
+     * (all off by default) and the server config allows it. Any number can run at once.
+     */
+    public static Set<Ability> active(ServerPlayer p) {
+        Set<Ability> out = EnumSet.noneOf(Ability.class);
+        if (!p.isAlive() || p.isSpectator()) return out;
         ItemStack bag = WornBackpack.get(p);
-        if (bag.isEmpty() || !BackpackData.isBackpack(bag)) return null;
-        ItemContainerContents contents = bag.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY);
-        Slot slot = CACHE.get(p);
-        // the component is immutable and replaced on every change: same instance, same slot (no copying 118 stacks each time)
-        if (slot == null || slot.contents != contents) {
-            slot = new Slot(contents, BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT));
-            CACHE.put(p, slot);
-        }
-        return Ability.of(slot.item);
+        if (bag.isEmpty() || !BackpackData.isBackpack(bag)) return out;
+        for (Ability a : Ability.values()) if (a.enabled() && Powers.isOn(bag, a.stateId())) out.add(a);
+        return out;
+    }
+
+    public static boolean has(ServerPlayer p, Ability a) {
+        return active(p).contains(a);
     }
 
     /** Brings effects, attributes and the climb flag in line with the active ability. Public so the headless test can drive it. */
     public static void update(ServerPlayer p, int now) {
-        Ability a = active(p);
+        Set<Ability> on = active(p);
         Map<Holder<MobEffect>, Integer> wanted = new LinkedHashMap<>();
-        if (a != null) {
+        for (Ability a : on) {
             switch (a) {
                 case FOX -> wanted.put(MobEffects.SPEED, amplifier(MobEffects.SPEED));
                 case BAT -> wanted.put(MobEffects.NIGHT_VISION, amplifier(MobEffects.NIGHT_VISION));
@@ -143,8 +140,8 @@ public final class Abilities {
             granted.add(effect);
         }
         if (granted.isEmpty()) GRANTED.remove(p.getUUID());
-        attributes(p, a);
-        climbFlag(p, a == Ability.SPIDER);
+        attributes(p, on);
+        climbFlag(p, on.contains(Ability.SPIDER));
     }
 
     /** Ends everything the ability gave (leaving, dying, server stopping). */
@@ -152,7 +149,7 @@ public final class Abilities {
         Set<Holder<MobEffect>> granted = GRANTED.remove(p.getUUID());
         if (granted != null) granted.forEach(e -> removeOurs(p, e));
         LAST_WET.remove(p.getUUID());
-        attributes(p, null);
+        attributes(p, Set.of());
         climbFlag(p, false);
     }
 
@@ -193,9 +190,9 @@ public final class Abilities {
 
     // ---- attributes ----
 
-    private static void attributes(ServerPlayer p, @Nullable Ability a) {
-        double reach = a == Ability.ENDERMAN ? Opts.num(a.config(), "extraReach", 1, 0, 8) : 0;
-        double health = a == Ability.WARDEN ? Opts.num(a.config(), "extraHealth", 4, 0, 20) : 0;
+    private static void attributes(ServerPlayer p, Set<Ability> on) {
+        double reach = on.contains(Ability.ENDERMAN) ? Opts.num(Ability.ENDERMAN.config(), "extraReach", 1, 0, 8) : 0;
+        double health = on.contains(Ability.WARDEN) ? Opts.num(Ability.WARDEN.config(), "extraHealth", 4, 0, 20) : 0;
         modifier(p, Attributes.MOVEMENT_SPEED, SPEED, 0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL); // the +10% of 0.7.x
         modifier(p, Attributes.BLOCK_INTERACTION_RANGE, BLOCK_REACH, reach, AttributeModifier.Operation.ADD_VALUE);
         modifier(p, Attributes.ENTITY_INTERACTION_RANGE, ENTITY_REACH, reach, AttributeModifier.Operation.ADD_VALUE);
@@ -231,13 +228,13 @@ public final class Abilities {
 
     /** Sliding down a wall is not falling. Only for clients that really climb (they have the mod). Public for the test. */
     public static void holdWall(ServerPlayer p, boolean clientClimbs) {
-        if (clientClimbs && p.horizontalCollision && active(p) == Ability.SPIDER) p.resetFallDistance();
+        if (clientClimbs && p.horizontalCollision && has(p, Ability.SPIDER)) p.resetFallDistance();
     }
 
     // ---- damage and XP ----
 
     private static boolean blocks(ServerPlayer p, DamageSource source) {
-        if (active(p) != Ability.BLAZE) return false;
+        if (!has(p, Ability.BLAZE)) return false;
         if (source.is(DamageTypes.FALL) || source.is(DamageTypes.STALAGMITE)) return true;
         if (source.getDirectEntity() instanceof SmallFireball ball) {
             ball.discard();
@@ -248,7 +245,7 @@ public final class Abilities {
 
     private static void onHit(LivingEntity victim, DamageSource source) {
         if (!(source.getEntity() instanceof ServerPlayer p) || source.getDirectEntity() != p || victim == p || source.is(DamageTypes.THORNS)) return;
-        if (active(p) != Ability.WARDEN) return;
+        if (!has(p, Ability.WARDEN)) return;
         int ticks = (int) (20 * Opts.num(Ability.WARDEN.config(), "slownessSeconds", 2, 0, 30));
         if (ticks > 0) victim.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, ticks, 1), p);
     }
@@ -260,7 +257,7 @@ public final class Abilities {
      * @param roll a number in [0, 1)
      */
     public static int orbXp(Player player, int amount, double roll) {
-        if (!(player instanceof ServerPlayer p) || amount <= 0 || active(p) != Ability.LAPIS) return amount;
+        if (!(player instanceof ServerPlayer p) || amount <= 0 || !has(p, Ability.LAPIS)) return amount;
         return roll < Opts.num(Ability.LAPIS.config(), "chance", 0.15, 0, 1) ? amount * 2 : amount;
     }
 

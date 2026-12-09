@@ -98,12 +98,11 @@ public final class Backpacks {
 
     // ---- upgrades and tools ----
 
-    /** The upgrades installed in a backpack (whether or not they are switched on). */
+    /** The powers switched on in a backpack (off unless the player turned them on; whether the server allows them is another matter). */
     public static EnumSet<Upgrade> upgrades(ItemStack backpack) {
         EnumSet<Upgrade> out = EnumSet.noneOf(Upgrade.class);
         if (!BackpackData.isBackpack(backpack)) return out;
-        List<ItemStack> items = BackpackData.read(backpack);
-        for (Upgrade u : Upgrade.values()) if (u.accepts(items.get(u.slot()))) out.add(u);
+        for (Upgrade u : Upgrade.values()) if (Powers.isOn(backpack, u.id())) out.add(u);
         return out;
     }
 

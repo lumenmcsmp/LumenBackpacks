@@ -3,7 +3,7 @@ package dev.lumenmc.backpacks;
 import dev.lumenmc.backpacks.ability.Ability;
 import dev.lumenmc.backpacks.api.Upgrade;
 import dev.lumenmc.backpacks.power.EnderChestPower;
-import dev.lumenmc.backpacks.power.PowerState;
+import dev.lumenmc.backpacks.power.PowerRegistry;
 import dev.lumenmc.backpacks.power.Powers;
 import dev.lumenmc.backpacks.skin.Skins;
 import net.minecraft.resources.Identifier;
@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * </pre>
  * Page 2 is the filters page ({@link FilterPage}): the Save and Void switches, their white/black list mode and their ghost item slots. The
  * book opens the upgrades page (right click: the filters page, or left click when the server has no upgrades page).
- * The upgrades page also has the straw bed button (top left, {@link StrawBeds}). The upgrades button swaps the storage rows for the upgrades page ({@link BackpackView}) in the same window, and back.
+ * The powers page (switches of the powers and the abilities) also has the straw bed button (top left, {@link StrawBeds}). The upgrades button swaps the storage rows for the upgrades page ({@link BackpackView}) in the same window, and back.
  * [TOOL] are real slots; the rest are vanilla filler items whose clicks the server turns into actions ({@link #clicked}).
  * Scroll position and page live only in this menu (never saved).
  */
@@ -82,14 +82,14 @@ public class BackpackMenu extends ChestMenu {
 
     // ---- state ----
 
-    /** The item in an upgrade's slot (empty when there is none or the server has no upgrade slots). */
-    public ItemStack upgradeItem(Upgrade upgrade) {
-        return data.powerSlot() ? container.getItem(upgrade.slot()) : ItemStack.EMPTY;
+    /** The player's on/off switch of a power (off until they turn it on). */
+    public boolean upgradeOn(Upgrade upgrade) {
+        return Powers.isOn(container.owner(), upgrade.id());
     }
 
-    /** The player's on/off switch of an upgrade (true when never touched). */
-    public boolean upgradeOn(Upgrade upgrade) {
-        return new PowerState(container.owner(), upgrade.id()).getBoolean(Powers.ENABLED, true);
+    /** The player's on/off switch of an ability (off until they turn it on). */
+    public boolean abilityOn(Ability ability) {
+        return Powers.isOn(container.owner(), ability.stateId());
     }
 
     /** 0 = storage rows, 1 = upgrades page. */
@@ -222,8 +222,8 @@ public class BackpackMenu extends ChestMenu {
         StringBuilder sig = new StringBuilder(lang).append('|').append(view.page()).append('|').append(view.scrollRow()).append('|')
                 .append(skin).append('|').append(worn).append('|').append(ender)
                 .append('|').append(Config.INSTANCE.strawBed.enabled).append(Config.INSTANCE.strawBed.requireHayBale);
-        for (Upgrade u : Upgrade.values()) sig.append('|').append(ItemStack.hashItemAndComponents(upgradeItem(u))).append(upgradeOn(u));
-        sig.append('|').append(ItemStack.hashItemAndComponents(container.getItem(BackpackLayout.ABILITY_SLOT)));
+        for (Upgrade u : Upgrade.values()) sig.append('|').append(upgradeOn(u)).append(PowerRegistry.isEnabled(u.id()));
+        for (Ability a : Ability.values()) sig.append('|').append(abilityOn(a)).append(a.enabled());
         sig.append('|').append(BackpackData.tag(bag, BackpackFilters.KEY).hashCode()).append(Config.INSTANCE.overflow.enabled).append(Config.INSTANCE.voidItems.enabled);
         if (sig.toString().equals(uiSignature)) return;
         uiSignature = sig.toString();
@@ -258,12 +258,14 @@ public class BackpackMenu extends ChestMenu {
             return;
         }
         view.setFiller(BackpackView.U_FILTERS, UiItems.filters(lang));
+        view.setFiller(BackpackView.U_HEADER, UiItems.togglesHeader(lang));
         for (Upgrade u : Upgrade.values()) {
-            view.setFiller(BackpackView.U_LABEL + u.ordinal(), UiItems.upgradeLabel(lang, u.kind()));
-            view.setFiller(BackpackView.U_SWITCH + u.ordinal(), UiItems.switchItem(lang, upgradeItem(u), upgradeOn(u)));
+            view.setFiller(BackpackView.U_POWER + u.ordinal(), UiItems.powerToggle(lang, u, upgradeOn(u), !PowerRegistry.isEnabled(u.id())));
+        }
+        for (Ability a : Ability.values()) {
+            view.setFiller(BackpackView.U_ABILITY + a.ordinal(), UiItems.abilityToggle(lang, a, abilityOn(a), !a.enabled()));
         }
         if (Config.INSTANCE.strawBed.enabled) view.setFiller(BackpackView.U_BED, UiItems.strawBed(lang, Config.INSTANCE.strawBed.requireHayBale));
-        view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang, container.getItem(BackpackLayout.ABILITY_SLOT)));
         if (mode == BackpackView.MODE_ROW) view.setFiller(BackpackView.U_ENDER, UiItems.ender(lang, ender));
     }
 
@@ -372,10 +374,15 @@ public class BackpackMenu extends ChestMenu {
                 showPage(2);
                 return;
             }
-            int u = slot - BackpackView.U_SWITCH;
+            int u = slot - BackpackView.U_POWER;
+            int a = slot - BackpackView.U_ABILITY;
             if (view.page() == 1 && u >= 0 && u < Upgrade.values().length) {
                 if (BackpackAccess.toggleUpgrade(owner, Upgrade.values()[u])) click(upgradeOn(Upgrade.values()[u]));
-                else sound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value(), 0.8f); // nothing installed there
+                else sound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value(), 0.8f); // the server turned it off
+            }
+            else if (view.page() == 1 && a >= 0 && a < Ability.values().length) {
+                if (BackpackAccess.toggleAbility(owner, Ability.values()[a])) click(abilityOn(Ability.values()[a]));
+                else sound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value(), 0.8f);
             }
             else if (view.page() == 1 && slot == BackpackView.U_ENDER && view.mode() == BackpackView.MODE_ROW) {
                 if (worn() && owner != null && EnderChestPower.available(owner)) BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
@@ -443,19 +450,6 @@ public class BackpackMenu extends ChestMenu {
         if (index < controlEnd) {
             if (!moveItemStackTo(stack, controlEnd, slots.size(), true)) return ItemStack.EMPTY;
         } else {
-            // vanilla items: only on the upgrades page, or storing food would fill the ability slot by itself. Returning EMPTY stops
-            // vanilla from calling again, so the rest of the stack stays in the inventory.
-            if (view.page() == 1 && Ability.of(stack) != null && container.getItem(BackpackLayout.ABILITY_SLOT).isEmpty()
-                    && BackpackSize.fits(container.getItems(), BackpackLayout.ABILITY_SLOT, stack)) {
-                container.setItem(BackpackLayout.ABILITY_SLOT, stack.split(1));
-                if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
-                else slot.setChanged();
-                return ItemStack.EMPTY;
-            }
-            Upgrade u = data.powerSlot() ? Upgrade.of(stack) : null; // an upgrade goes to its own slot, on whatever page
-            if (u != null && container.getItem(u.slot()).isEmpty() && BackpackSize.fits(container.getItems(), u.slot(), stack)) {
-                container.setItem(u.slot(), stack.split(1));
-            }
             if (!stack.isEmpty()) insertIntoStorage(stack);
             if (stack.getCount() == copy.getCount()) return ItemStack.EMPTY;
         }

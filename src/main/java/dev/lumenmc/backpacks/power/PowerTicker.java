@@ -3,10 +3,8 @@ package dev.lumenmc.backpacks.power;
 import dev.lumenmc.backpacks.BackpackData;
 import dev.lumenmc.backpacks.LumenBackpacks;
 import dev.lumenmc.backpacks.WornBackpack;
-import dev.lumenmc.backpacks.api.Upgrade;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * Runs the powers of worn backpacks. Once every 10 ticks it checks each online player's worn backpack, starts or stops the powers
- * that match the upgrade slots, and ticks each one on its own interval. A power that throws is stopped without touching the others.
+ * whose switch is on, and ticks each one on its own interval. A power that throws is stopped without touching the others.
  */
 public final class PowerTicker {
     private static final int CHECK = 10;
@@ -55,24 +53,22 @@ public final class PowerTicker {
     /** One check-and-tick for a player, as the server tick does it. Public so the headless test can drive it without waiting. */
     public static void update(ServerPlayer p, int now) {
         ItemStack bag = WornBackpack.get(p);
-        Map<BackpackPower, ItemStack> wanted = new LinkedHashMap<>();
+        List<BackpackPower> wanted = new ArrayList<>();
         if (p.isAlive() && !bag.isEmpty() && BackpackData.isBackpack(bag)) {
-            List<ItemStack> items = BackpackData.read(bag);
-            for (Upgrade u : Upgrade.values()) {
-                ItemStack item = items.get(u.slot());
-                BackpackPower power = PowerRegistry.forItem(item);
-                if (power != null && PowerRegistry.isEnabled(power)) wanted.put(power, item); // the server config may switch it off
+            for (BackpackPower power : PowerRegistry.all()) {
+                // the server config may switch a power off for everybody; the player's own switch is off until they turn it on
+                if (PowerRegistry.isEnabled(power) && Powers.isOn(bag, power.id())) wanted.add(power);
             }
         }
         Set<Identifier> running = ACTIVE.computeIfAbsent(p.getUUID(), k -> new LinkedHashSet<>());
         for (Identifier id : new ArrayList<>(running)) {
-            if (wanted.keySet().stream().anyMatch(w -> w.id().equals(id))) continue;
+            if (wanted.stream().anyMatch(w -> w.id().equals(id))) continue;
             running.remove(id);
             deactivate(p, bag, id);
         }
-        wanted.forEach((power, item) -> {
+        for (BackpackPower power : wanted) {
             try {
-                PowerContext ctx = context(p, bag, item, power);
+                PowerContext ctx = context(p, bag, power);
                 if (running.add(power.id())) power.onActivate(ctx);
                 int interval = Math.max(CHECK, (power.tickInterval() + CHECK - 1) / CHECK * CHECK);
                 if (now % interval == 0) power.tick(ctx);
@@ -80,7 +76,7 @@ public final class PowerTicker {
                 LumenBackpacks.LOGGER.error("Backpack power {} failed for {}; stopping it", power.id(), p.getGameProfile().name(), e);
                 running.remove(power.id());
             }
-        });
+        }
         if (running.isEmpty()) ACTIVE.remove(p.getUUID());
     }
 
@@ -95,14 +91,10 @@ public final class PowerTicker {
     private static void deactivate(ServerPlayer p, ItemStack bag, Identifier id) {
         BackpackPower power = PowerRegistry.get(id);
         if (power == null) return;
-        ItemStack item = ItemStack.EMPTY;
-        if (BackpackData.isBackpack(bag)) {
-            for (ItemStack s : BackpackData.read(bag)) if (!s.isEmpty() && power.accepts(s)) item = s;
-        }
-        power.onDeactivate(context(p, bag, item, power));
+        power.onDeactivate(context(p, bag, power));
     }
 
-    private static PowerContext context(ServerPlayer p, ItemStack bag, ItemStack item, BackpackPower power) {
-        return new PowerContext(p, bag, item, new PowerState(bag, power.id()), PowerRegistry.configOf(power));
+    private static PowerContext context(ServerPlayer p, ItemStack bag, BackpackPower power) {
+        return new PowerContext(p, bag, new PowerState(bag, power.id()), PowerRegistry.configOf(power));
     }
 }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.14.0 - powers and abilities are switches, the gems are gone
+Powers and abilities no longer need an item. Each one is a per-player on/off switch on the backpack (like Void and Save), **all OFF by default**:
+- **Powers page** (the book of the control row, renamed from "Upgrades"): five power switches (Magnet, Autofeed, Totem, Ender Chest, AutoSwitch) and eleven ability switches (Fox, Spider, Blaze, Bat, Squid, Magma cube, Quartz, Enderman, Lapis, Dragon, Warden). Each switch is the power's vanilla icon: glint and a green ON, or a red OFF; click to flip; es_ar and en_us names and tooltips. Works the same in the chest window (no mod on the client) and in the wide window (same filler items, no new channel needed). The straw bed, filters and ender chest buttons stay.
+- Any number of abilities can be on at once (before, one item = one ability). Powers and abilities still only work on a WORN backpack.
+- Server switches per power and ability (`powers.<id>.enabled`, `abilities.<id>.enabled`, like `voidItems.enabled`): off means the switch shows a barrier and cannot be flipped. The old `abilities.<id>.item` option is ignored.
+- The tooltip of the backpack lists the powers and abilities that are on.
+- Old on/off states are not kept: everything starts off.
+Gems removed:
+- The five power items (and the developers' Power Core) are gone: no item, recipe, advancement, loot, model, texture or lang entry. `assets/minecraft/items/chest.json` is the only item definition left.
+- Any old gem found anywhere is **deleted silently, and nothing else is touched**: the old gem slots (112..116) and power slot (108) of a backpack, storage, inventory, cursor, ender chest, containers (when their chunk loads and when a player opens them), shulker boxes, bundles, boxes inside boxes, backpacks inside any of those, and items on the ground. A container that holds gems only loses the gems; every other item stays in its own slot. Players are checked when they join and every half second.
+- The saved layout does not change: still 120 slots, no index moved. Slots 108, 112..116 and 117 (old power slot, gem slots, ability slot) are retired: they accept nothing. Reading a backpack deletes the gems and moves any other item left in a retired slot (for example the vanilla item of the old ability slot) to the first free storage slot; with the storage completely full it stays and the powers page gives it back.
+- Protocol: no new channel. The windows are still vanilla chest menus whose filler items changed; 0.13 clients (chest or wide window) render them as they are, and no click can create, lose or duplicate an item. Only `climb_v1` (spider) keeps its meaning.
+API: `Backpacks.upgrades` now reports the switches that are on; `Powers.isOn/setOn`, `Abilities.active` returns a set, `Ability.icon()`, `Upgrade.icon()/nameKey()`; removed `ModItems.power/isPower/POWER_*`, `Upgrade.accepts/of`, `BackpackData.upgradeItem`, `Ability.of/item`, `BackpackPower.accepts`, `PowerRegistry.forItem`, `PowerContext.powerItem` (see docs/API.md). `Gems.legacy(kind)` builds an old gem for tests.
+Tests: JUnit `GemsTest` (gems in every retired slot, in a shulker inside the backpack, in bundles and boxes in boxes, in a chest, exact census; switches start off, turn on and off, independent; old OFF states stay off) and updated layout/items tests; `runServerTest` `gems()` (worn backpack, inventory, cursor, ender chest, open chest window, chest block entity, items on the ground, opening the window, a gem forced into the open window) with exact censuses, powers and abilities driven by switches, the powers page clicks (all 16 switches, default off, server off, leftovers of retired slots), and the existing fuzzes unchanged.
+Not checked in a real game window.
+
 ## 0.13.0 - five tools in the window, light vanilla look, capacity bar, InvMove
 Five tool slots in the control row (window shape change, compatible):
 - The chest window (no client mod) shows all five tool slots in the control row: `[look] [wear] [scroll] [T1..T5] [upgrades]`. Up and down became ONE scroll button (click = one row down, right click = up, Shift = to the end). The ender chest button moved to the upgrades page (cell 7 of the first row); on the upgrades and filters pages, right click on Back hops to the other page. The upgrades page no longer repeats tool slots 4 and 5.

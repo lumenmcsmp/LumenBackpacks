@@ -75,16 +75,16 @@ class LayoutTest {
     }
 
     @Test
-    void layoutOneBackpackKeepsItsPowerAndToolWhenRead() {
+    void layoutOneBackpackKeepsItsToolAndLosesOnlyItsGemWhenRead() {
         ItemStack bag = ModItems.backpack();
         List<ItemStack> old = new ArrayList<>(NonNullList.withSize(47, ItemStack.EMPTY));
         old.set(3, new ItemStack(Items.DIAMOND, 5));
         old.set(44, new ItemStack(Items.APPLE, 2));
-        old.set(45, ModItems.power(ModItems.MAGNET));
+        old.set(45, Gems.legacy("magnet"));
         old.set(46, new ItemStack(Items.IRON_PICKAXE));
         bag.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(old));
         var read = BackpackData.read(bag);
-        assertTrue(ModItems.isPower(read.get(112), ModItems.MAGNET));
+        assertTrue(read.get(112).isEmpty(), "the old gem is deleted");
         assertTrue(read.get(BackpackLayout.TOOL_SLOT).is(Items.IRON_PICKAXE));
         assertTrue(read.get(45).isEmpty() && read.get(46).isEmpty());
         assertEquals(5, read.get(3).getCount());
@@ -95,7 +95,7 @@ class LayoutTest {
         again.set(45, new ItemStack(Items.STONE));
         BackpackData.write(bag, again);
         assertTrue(BackpackData.read(bag).get(45).is(Items.STONE));
-        assertTrue(ModItems.isPower(BackpackData.read(bag).get(112), ModItems.MAGNET));
+        assertTrue(BackpackData.read(bag).get(112).isEmpty());
     }
 
     @Test

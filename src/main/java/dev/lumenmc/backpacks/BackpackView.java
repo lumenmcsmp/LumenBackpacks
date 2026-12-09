@@ -9,7 +9,9 @@ import net.minecraft.world.item.ItemStack;
  * <ul>
  * <li><b>Storage</b> (0): the rows are a <b>scrolling window</b> over the backpack's whole storage, view slot {@code i} is the real slot
  * {@code scrollRow * 9 + i};</li>
- * <li><b>Upgrades</b> (1): row 1 holds the five upgrade slots (labels above, switches below) and the ability slot at its right end.</li>
+ * <li><b>Powers</b> (1): the switches of the five powers (row 0) and of the eleven abilities (from the middle of row 1); no real slots
+ * except the leftovers of the retired slots, see {@link #U_LEFTOVER};</li>
+ * <li><b>Filters</b> (2).</li>
  * </ul>
  * Real slots map straight to the backpack's own {@link StackContainer} (so every change is written through at once); every other slot
  * is a vanilla filler item (named glass, a chest...) that cannot be taken or changed. Clicks on those are intercepted by
@@ -27,9 +29,6 @@ public final class BackpackView implements Container {
     public static final int MODE_CLASSIC = 0, MODE_ROW = 1, MODE_WIDE5 = 2;
     /** MODE_ROW: the one scroll button. */
     public static final int C_SCROLL = 2;
-    /** Upgrades page (MODE_ROW), view slot of the ender chest button. */
-    public static final int U_ENDER = 7;
-
     /** What a control cell does. */
     public enum Cell { SKIN, WEAR, UP, DOWN, SCROLL, TOOL, UPGRADES, ENDER }
 
@@ -58,13 +57,16 @@ public final class BackpackView implements Container {
         for (int c = 0; c < BackpackLayout.COLUMNS; c++) if (cellAt(mode, c) == role) return c;
         return -1;
     }
-    /** Upgrades page, view slots: labels, upgrade slots and switches (five each, in {@code Upgrade} order), then the ability column. */
-    public static final int U_LABEL = 2, U_SLOT = 11, U_SWITCH = 20, U_ABILITY_LABEL = 8, U_ABILITY = 17, U_LEFTOVER = 26;
-    /** Upgrades page, view slot of the straw bed button (top left, free). */
-    public static final int U_BED = 0;
-    /** Upgrades page, view slot of the button that opens the filters page. */
-    public static final int U_FILTERS = 1;
-    /** Upgrades page, view slots of tool slots 4 and 5 (left of the upgrade slots). */
+    /**
+     * Powers page, view slots. Row 0: straw bed, filters, the five power switches ({@link #U_POWER}, in {@code Upgrade} order), the ender
+     * chest button (five-tool chest window only), the heading. Row 1 (from cell 11) and row 2: the eleven ability switches
+     * ({@link #U_ABILITY}, in {@code Ability} order). Cells 9 and 10 hold tool slots 4 and 5 in the old control row shape. The last cells
+     * of the page ({@link #U_LEFTOVER} downwards) give back what a backpack of an older version left in a retired slot and could not move.
+     */
+    public static final int U_BED = 0, U_FILTERS = 1, U_POWER = 2, U_HEADER = 8, U_ABILITY = 11, U_LEFTOVER = 26, LEFTOVER_CELLS = 5;
+    /** Powers page (five-tool chest window), view slot of the ender chest button. */
+    public static final int U_ENDER = 7;
+    /** Powers page, view slots of tool slots 4 and 5 (left of the abilities, old control row shape only). */
     public static final int U_TOOL = 9;
 
     private final StackContainer backing;
@@ -75,8 +77,8 @@ public final class BackpackView implements Container {
     private final int mode;
     private int scrollRow;
     private int page;
-    /** Decided when the page is shown: the retired slot is only real while it holds something to take back. */
-    private boolean leftoverReal;
+    /** Decided when the page is shown: the retired slots that hold something to take back (only those are real slots). */
+    private int[] leftovers = new int[0];
     private final ItemStack[] fillers;
 
     BackpackView(StackContainer backing, OpenData data) {
@@ -124,11 +126,10 @@ public final class BackpackView implements Container {
     }
 
     /** Shows a page (the upgrades one only when the server has upgrade slots). Returns whether it changed. The caller resyncs. */
-    @SuppressWarnings("deprecation")
     boolean setPage(int p) {
         if (p == page || (p != 0 && (p != 1 || !powerSlot) && p != 2)) return false;
         page = p;
-        leftoverReal = !backing.getItem(BackpackLayout.POWER_SLOT).isEmpty();
+        leftovers = java.util.Arrays.stream(BackpackData.RETIRED).filter(i -> !backing.getItem(i).isEmpty()).limit(LEFTOVER_CELLS).toArray();
         return true;
     }
 
@@ -141,16 +142,14 @@ public final class BackpackView implements Container {
     }
 
     /** Index in the backpack's saved layout for a view slot, or -1 when the slot is a filler. */
-    @SuppressWarnings("deprecation")
     public int backingIndex(int view) {
         if (view >= 0 && view < visible) {
             if (page == 0) return scrollRow * BackpackLayout.COLUMNS + view;
             if (page == 2) return -1; // the filters page has no real slots
-            if (view >= U_SLOT && view < U_SLOT + BackpackLayout.UPGRADE_SLOTS) return BackpackLayout.UPGRADE_SLOT + view - U_SLOT;
             if (toolSlot && mode == MODE_CLASSIC && view >= U_TOOL && view < U_TOOL + BackpackLayout.TOOL_SLOTS - BackpackLayout.BASE_TOOL_SLOTS)
                 return BackpackLayout.toolSlot(BackpackLayout.BASE_TOOL_SLOTS + view - U_TOOL);
-            if (view == U_ABILITY) return BackpackLayout.ABILITY_SLOT;
-            if (view == U_LEFTOVER && leftoverReal) return BackpackLayout.POWER_SLOT;
+            int k = U_LEFTOVER - view;
+            if (k >= 0 && k < leftovers.length) return leftovers[k];
             return -1;
         }
         int cell = view - visible;

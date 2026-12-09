@@ -19,7 +19,7 @@ class MigrationPackTest {
 
     private static Map<String, Integer> totals(List<ItemStack> bags, List<ItemStack> loose) {
         Map<String, Integer> m = new TreeMap<>();
-        for (ItemStack bag : bags) for (ItemStack s : BackpackData.read(bag)) if (!s.isEmpty() && !ModItems.isPower(s, "x")) m.merge(s.getItem().toString(), s.getCount(), Integer::sum);
+        for (ItemStack bag : bags) for (ItemStack s : BackpackData.read(bag)) if (!s.isEmpty() && !Gems.isGem(s)) m.merge(s.getItem().toString(), s.getCount(), Integer::sum);
         for (ItemStack s : loose) m.merge(s.getItem().toString(), s.getCount(), Integer::sum);
         return m;
     }

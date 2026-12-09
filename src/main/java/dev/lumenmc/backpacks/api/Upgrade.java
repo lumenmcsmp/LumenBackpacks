@@ -2,54 +2,67 @@ package dev.lumenmc.backpacks.api;
 
 import dev.lumenmc.backpacks.BackpackLayout;
 import dev.lumenmc.backpacks.LumenBackpacks;
-import dev.lumenmc.backpacks.ModItems;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The five upgrades. Each one has its own fixed slot in the backpack that accepts only its item; all of them can be installed (and
- * running) at the same time. The order is the slot order: never reorder, it would move players' items.
+ * The five powers. Each one is a per-player switch on the backpack (off by default); all of them can be on at the same time. Until 0.13
+ * a power also needed its gem in a slot of its own: the gems and the slots ({@link #slot()}) are retired, the order below is kept
+ * because the retired slot numbers still follow it. Never reorder.
  */
 public enum Upgrade {
-    MAGNET(ModItems.MAGNET),
-    AUTOFEED(ModItems.AUTOFEED),
-    TOTEM(ModItems.TOTEM),
-    ENDERCHEST(ModItems.ENDERCHEST),
-    AUTOSWITCH(ModItems.AUTOSWITCH);
+    MAGNET("magnet", Items.LODESTONE, "Magnet"),
+    AUTOFEED("autofeed", Items.COOKED_BEEF, "Autofeed"),
+    TOTEM("totem", Items.TOTEM_OF_UNDYING, "Totem"),
+    ENDERCHEST("enderchest", Items.ENDER_CHEST, "Ender Chest"),
+    AUTOSWITCH("autoswitch", Items.DIAMOND_PICKAXE, "AutoSwitch");
 
     private final String kind;
+    private final Item icon;
+    private final String englishName;
 
-    Upgrade(String kind) {
+    Upgrade(String kind, Item icon, String englishName) {
         this.kind = kind;
+        this.icon = icon;
+        this.englishName = englishName;
     }
 
-    /** The item kind: {@code ModItems.power(kind())}, custom_data {@code {lumenbackpacks:"power_<kind>"}}. */
+    /** Short name: the power id's path, the config section and the lang key suffix. */
     public String kind() {
         return kind;
     }
 
-    /** The power id (also its config section). */
+    /** The power id (also its config section and the key of its switch in the backpack's saved state). */
     public Identifier id() {
         return LumenBackpacks.id(kind);
     }
 
-    /** Index of its slot in {@code BackpackData.read(backpack)}. */
+    /** Index in {@code BackpackData.read(backpack)} of this power's RETIRED gem slot: nothing is stored there any more. */
     public int slot() {
         return BackpackLayout.UPGRADE_SLOT + ordinal();
     }
 
-    public boolean accepts(ItemStack stack) {
-        return ModItems.isPower(stack, kind);
+    /** The vanilla item that stands for the power in the window. */
+    public Item icon() {
+        return icon;
     }
 
-    /** The upgrade this item is, or null. */
-    public static @Nullable Upgrade of(ItemStack stack) {
-        for (Upgrade u : values()) if (u.accepts(stack)) return u;
-        return null;
+    public String nameKey() {
+        return "lumenbackpacks.power." + kind;
     }
 
-    /** The upgrade that lives at a layout index, or null. */
+    public String tipKey() {
+        return nameKey() + ".tip";
+    }
+
+    /** English fallback for clients without the mod. Must match en_us.json. */
+    public String englishName() {
+        return englishName;
+    }
+
+    /** The power whose retired slot is this layout index, or null. */
     public static @Nullable Upgrade atSlot(int slot) {
         int i = slot - BackpackLayout.UPGRADE_SLOT;
         return i >= 0 && i < values().length ? values()[i] : null;

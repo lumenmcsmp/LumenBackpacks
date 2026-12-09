@@ -2,19 +2,17 @@ package dev.lumenmc.backpacks.ability;
 
 import com.google.gson.JsonObject;
 import dev.lumenmc.backpacks.Config;
-import dev.lumenmc.backpacks.ModItems;
+import dev.lumenmc.backpacks.LumenBackpacks;
 import dev.lumenmc.backpacks.power.Opts;
 import java.util.Locale;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import org.jspecify.annotations.Nullable;
 
 /**
- * The abilities of the ability slot. A plain vanilla item left in the slot gives its ability to whoever WEARS the backpack; taking it
- * back ends it. Which item gives what is configurable ({@code abilities.<id>.item} in the config).
+ * The abilities. Each one is a per-player switch on the backpack (off by default): while it is on and the backpack is WORN, the ability
+ * works. The server can turn one off for everybody ({@code abilities.<id>.enabled} in the config). Until 0.13 an ability came from a
+ * vanilla item left in the ability slot; the slot is retired and whatever sat in it is kept (see {@code BackpackData#read}).
  */
 public enum Ability {
     FOX("minecraft:sweet_berries", "Speed II"),
@@ -29,12 +27,17 @@ public enum Ability {
     DRAGON("minecraft:dragon_breath", "Regeneration I and Strength I"),
     WARDEN("minecraft:sculk_catalyst", "+2 hearts; what you hit is slowed");
 
-    private final String defaultItem;
+    private final String icon;
     private final String englishTip;
 
-    Ability(String defaultItem, String englishTip) {
-        this.defaultItem = defaultItem;
+    Ability(String icon, String englishTip) {
+        this.icon = icon;
         this.englishTip = englishTip;
+    }
+
+    /** Key of this ability's switch in the backpack's saved power state (not a registered id, just a name). */
+    public Identifier stateId() {
+        return LumenBackpacks.id("ability_" + id());
     }
 
     public String id() {
@@ -62,7 +65,6 @@ public enum Ability {
     private JsonObject defaults() {
         JsonObject o = new JsonObject();
         o.addProperty("enabled", true);
-        o.addProperty("item", defaultItem);
         switch (this) {
             case ENDERMAN -> o.addProperty("extraReach", 1.0);
             case LAPIS -> o.addProperty("chance", 0.15);
@@ -84,22 +86,13 @@ public enum Ability {
         return Opts.bool(config(), "enabled", true);
     }
 
-    /** The item that gives this ability; a bad id in the config falls back to the default one. */
-    public Item item() {
-        Identifier id = Identifier.tryParse(Opts.string(config(), "item", defaultItem));
-        Item item = id == null ? Items.AIR : BuiltInRegistries.ITEM.getValue(id);
-        return item == Items.AIR ? BuiltInRegistries.ITEM.getValue(Identifier.parse(defaultItem)) : item;
+    /** The vanilla item that stands for this ability in the window (the item that used to give it). */
+    public Item icon() {
+        return BuiltInRegistries.ITEM.getValue(Identifier.parse(icon));
     }
 
     /** Writes every ability's options into the config, so the file lists them. */
     public static void registerConfig() {
         for (Ability a : values()) a.config();
-    }
-
-    /** The ability an item gives, or null. The mod's own items never give one. */
-    public static @Nullable Ability of(ItemStack stack) {
-        if (stack.isEmpty() || ModItems.isOurs(stack)) return null;
-        for (Ability a : values()) if (stack.is(a.item()) && a.enabled()) return a;
-        return null;
     }
 }

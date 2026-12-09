@@ -1,35 +1,52 @@
-# LumenBackpacks API for other mods (0.6.0)
+# LumenBackpacks API for other mods (0.14.0)
 
 Server side only. Guard every reference with `FabricLoader.getInstance().isModLoaded("lumenbackpacks")` and keep it in one class.
 Packages: `dev.lumenmc.backpacks` (data, layout, worn slot) and `dev.lumenmc.backpacks.api` (stable helpers).
 
 ## Slot indexes (layout 3)
-`BackpackData.read(bag)` returns a fresh list of `BackpackLayout.TOTAL` (118) copies; `BackpackData.write(bag, list)` saves it.
+`BackpackData.read(bag)` returns a fresh list of `BackpackLayout.TOTAL` (120) copies; `BackpackData.write(bag, list)` saves it.
 Old backpacks (layouts 1 and 2) are converted by `read`.
 
 | Index | Constant | What | Accepts |
 |---|---|---|---|
 | 0..107 | `STORAGE_MAX` = 108 | storage (effective size 27/54/81/108, `BackpackLayout.effectiveSize(bag)`) | anything that holds no backpack |
-| 108 | `POWER_SLOT` (deprecated) | retired power slot of layout 2: normally empty | nothing |
-| 109..111 | `TOOL_SLOT`, `TOOL_SLOTS` = 3 | tools | `BackpackRules.isTool`, one item |
-| 112..116 | `UPGRADE_SLOT`, `UPGRADE_SLOTS` = 5 | magnet, autofeed, totem, enderchest, autoswitch (`api.Upgrade` order) | only its own item |
-| 117 | `ABILITY_SLOT` | ability (0.7.0, `ability.Ability`; `ability.Abilities.active(player)` says which one runs) | one item of an enabled ability |
+| 108 | `POWER_SLOT` (deprecated) | retired power slot of layout 2 | nothing |
+| 109..111 | `TOOL_SLOT`, `BASE_TOOL_SLOTS` = 3 | tools 1..3 | `BackpackRules.isTool`, one item |
+| 112..116 | `UPGRADE_SLOT`, `UPGRADE_SLOTS` = 5 | **retired in 0.14.0**: the five gem slots (`api.Upgrade#slot()`); powers are switches now | nothing |
+| 117 | `ABILITY_SLOT` | **retired in 0.14.0**: the ability slot; abilities are switches now | nothing |
+| 118..119 | `EXTRA_TOOL_SLOT` | tools 4 and 5 (`BackpackLayout.toolSlot(n)`) | `BackpackRules.isTool`, one item |
+
+The saved layout did not change (`TOTAL` is still 120, no index moved). The retired slots are emptied by `read`: an old power gem is
+deleted (see "Old gems" below) and any other item is moved to the first free storage slot (or stays when the storage is full; the
+powers page of the window gives it back).
 
 `BackpackRules.canPlace(index, stack)` is the single rule. If you write a backpack's slots yourself, also respect the size cap:
 `BackpackSize.fits(BackpackData.read(bag), index, stack)` (the container views below already do).
 
 Constants are inlined by the Java compiler: recompile against 0.5.0, and stop using index 108 as "the power".
 
-## Upgrades
+## Powers and abilities (switches, 0.14.0)
+Powers and abilities have no item any more: each is a per-player switch stored in the backpack's `custom_data`
+(`lumenbackpacks_state`, one sub-tag per id, only the ON state is stored: everything starts OFF).
 ```java
-EnumSet<Upgrade> Backpacks.upgrades(ItemStack bag);              // installed, switched on or not
-boolean          Backpacks.isActive(ServerPlayer p, Upgrade u);  // worn + installed + server config + the player's switch
-ItemStack        BackpackData.upgradeItem(ItemStack bag, Upgrade u);
+EnumSet<Upgrade> Backpacks.upgrades(ItemStack bag);              // the powers switched ON (whether the server allows them or not)
+boolean          Backpacks.isActive(ServerPlayer p, Upgrade u);  // worn + server config + the player's switch
+boolean          Powers.isOn(ItemStack bag, Identifier id);      // id = Upgrade.id() or Ability.stateId()
+void             Powers.setOn(ItemStack bag, Identifier id, boolean on);
+Set<Ability>     Abilities.active(ServerPlayer p);               // any number, worn backpack only
 List<ItemStack>  Backpacks.tools(ItemStack bag);                 // copies of the 5 tool slots, empties included
-Upgrade.slot(), kind(), id(), accepts(stack), Upgrade.of(stack), Upgrade.atSlot(index)
+Upgrade.slot() (retired slot number), kind(), id(), icon(), Upgrade.atSlot(index)
 Set<Identifier>  PowerTicker.activePowers(ServerPlayer p);       // what is running right now
 ```
-Items are vanilla items with `custom_data` `{lumenbackpacks:"power_<kind>"}`; autoswitch is a popped chorus fruit.
+Removed: `ModItems.power(..)`, `ModItems.isPower(..)`, `ModItems.POWER_*`, `Upgrade.accepts/of`, `BackpackData.upgradeItem`, `Ability.of(stack)`,
+`Ability.item()` (now `icon()`), `BackpackPower.accepts`, `PowerRegistry.forItem`, `PowerContext.powerItem`. Third-party powers
+registered through `PowerRegistry.register` now run when the player's switch for their id is on (`Powers.setOn(bag, id, true)`).
+
+## Old gems
+`Gems.isGem(stack)` recognises an old power gem (custom_data `{lumenbackpacks:"power_<kind>"}`); `Gems.legacy(kind)` builds one (tests
+only). `Gems.cleanInside(stack)` / `cleanList` / `cleanContainer` remove gems at any depth (shulker boxes, bundles, backpacks) and keep
+every other item in its own slot. `BackpackData.read` already does it; `GemSweep` does it for players, containers in loaded chunks and
+items on the ground. Do not give gems to players: they are deleted.
 
 ## AutoSwitch exchanges
 While AutoSwitch has a backpack tool in a player's hand, that tool slot holds what they had in the hand. Window clicks, saves,
@@ -61,10 +78,10 @@ else player.getInventory().add(bag);
 
 ## Contents
 `ItemContainers.backpacksOf(player)` (worn first), `shulkersInBackpacks(player)`, `viewOf(stack)`, `childrenOf(view)`. A backpack
-view covers the whole effective storage only (no tool, upgrade or ability slots). See [ARCHITECTURE.md](ARCHITECTURE.md).
+view covers the whole effective storage only (no tool or retired slots). See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Window
 `BackpackMenu extends ChestMenu`. `visibleStorageSlots()` menu slots, then the control row (`BackpackView.C_*`). `page()` is 0
-(storage) or 1 (upgrades); on page 1 the top rows are not storage. `Slot.getContainerSlot()` gives the layout index of a real slot,
+(storage), 1 (powers: the switches) or 2 (filters); on pages 1 and 2 the top rows are not storage. `Slot.getContainerSlot()` gives the layout index of a real slot,
 1000+ for buttons. Button items carry `custom_data` key `lumenbackpacks_ui`; every row with buttons has at least one (inventory
 mods use it to leave the row alone), keep it that way.

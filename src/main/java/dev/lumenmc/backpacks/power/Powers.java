@@ -4,31 +4,41 @@ import dev.lumenmc.backpacks.BackpackData;
 import dev.lumenmc.backpacks.WornBackpack;
 import dev.lumenmc.backpacks.api.ItemContainerView;
 import dev.lumenmc.backpacks.api.ItemContainers;
-import dev.lumenmc.backpacks.api.Upgrade;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 /** Helpers shared by the powers that are not driven by the ticker (the totem source, the ender chest button). */
 public final class Powers {
-    /** Key in the power's {@link PowerState}: the player's own on/off switch (missing = on). */
+    /** Key in the power's {@link PowerState}: the player's own switch (missing = OFF; only "on" is ever stored). */
     public static final String ENABLED = "enabled";
 
     private Powers() {}
 
+    /** Whether the switch {@code id} (a power id or {@code Ability#stateId}) is on for this backpack. Off unless somebody turned it on. */
+    public static boolean isOn(ItemStack backpack, Identifier id) {
+        return new PowerState(backpack, id).getBoolean(ENABLED, false);
+    }
+
+    /** Turns the switch on or off. Off is the default, so it is stored by removing the key. */
+    public static void setOn(ItemStack backpack, Identifier id, boolean on) {
+        PowerState st = new PowerState(backpack, id);
+        if (on) st.setBoolean(ENABLED, true);
+        else st.remove(ENABLED);
+    }
+
     /**
-     * The player's worn backpack when it carries {@code power}'s item and the power is allowed (server config on, player's switch on),
-     * else {@link ItemStack#EMPTY}.
+     * The player's worn backpack when {@code power} is allowed (server config on) and the player switched it on, else
+     * {@link ItemStack#EMPTY}.
      */
     public static ItemStack wornWith(ServerPlayer player, BackpackPower power) {
         if (player == null || !player.isAlive()) return ItemStack.EMPTY;
         ItemStack bag = WornBackpack.get(player);
         if (bag.isEmpty() || !BackpackData.isBackpack(bag)) return ItemStack.EMPTY;
-        List<ItemStack> items = BackpackData.read(bag);
-        if (java.util.Arrays.stream(Upgrade.values()).noneMatch(u -> PowerRegistry.forItem(items.get(u.slot())) == power)) return ItemStack.EMPTY;
         if (!PowerRegistry.isEnabled(power)) return ItemStack.EMPTY;
-        if (!new PowerState(bag, power.id()).getBoolean(ENABLED, true)) return ItemStack.EMPTY;
+        if (!isOn(bag, power.id())) return ItemStack.EMPTY;
         return bag;
     }
 

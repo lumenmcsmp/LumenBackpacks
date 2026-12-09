@@ -2,6 +2,7 @@ package dev.lumenmc.backpacks;
 
 import dev.lumenmc.backpacks.ability.Ability;
 import dev.lumenmc.backpacks.api.Upgrade;
+import dev.lumenmc.backpacks.power.Powers;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,14 +34,14 @@ public final class BackpackTooltip {
     }
 
     /** English fallbacks, used by clients without the mod. Must match en_us.json. */
-    public static final String EMPTY = "Empty", ENTRY = "%1$s x %2$s", MORE = "and %1$s more kinds", UPGRADE = "Upgrade: %1$s", ABILITY = "Ability: %1$s";
+    public static final String EMPTY = "Empty", ENTRY = "%1$s x %2$s", MORE = "and %1$s more kinds", UPGRADE = "Power: %1$s", ABILITY = "Ability: %1$s";
 
     private static Component gray(String key, String fallback, boolean dark, Object... args) {
         return Component.translatableWithFallback(key, fallback, args)
                 .withStyle(s -> s.withItalic(false).withColor(dark ? ChatFormatting.DARK_GRAY : ChatFormatting.GRAY));
     }
 
-    /** The lore of a backpack: item totals, "and N more", then one line per upgrade. Translatable with an English fallback (vanilla clients). */
+    /** The lore of a backpack: item totals, "and N more", then one line per switch that is on. Translatable with an English fallback (vanilla clients). */
     public static List<Component> lines(ItemStack backpack, int maxLines) {
         List<Component> out = new ArrayList<>();
         NonNullList<ItemStack> items = BackpackData.read(backpack);
@@ -55,14 +56,16 @@ public final class BackpackTooltip {
             }
             if (totals.size() > shown) out.add(gray("lumenbackpacks.tooltip.more", MORE, true, totals.size() - shown));
         }
+        // the switches that are on (all start off): one line per power, one per ability
+        ItemStack bag = backpack;
         for (Upgrade u : Upgrade.values()) {
-            ItemStack item = items.get(u.slot());
-            if (item.isEmpty()) continue;
-            out.add(Component.translatableWithFallback("lumenbackpacks.tooltip.upgrade", UPGRADE, item.getHoverName())
+            if (!Powers.isOn(bag, u.id())) continue;
+            out.add(Component.translatableWithFallback("lumenbackpacks.tooltip.upgrade", UPGRADE,
+                            Component.translatableWithFallback(u.nameKey(), u.englishName()))
                     .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA)));
         }
-        Ability ability = Ability.of(items.get(BackpackLayout.ABILITY_SLOT));
-        if (ability != null) {
+        for (Ability ability : Ability.values()) {
+            if (!Powers.isOn(bag, ability.stateId())) continue;
             out.add(Component.translatableWithFallback("lumenbackpacks.tooltip.ability", ABILITY,
                             Component.translatableWithFallback(ability.nameKey(), ability.englishName()))
                     .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.LIGHT_PURPLE)));

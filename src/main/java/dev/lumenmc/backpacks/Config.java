@@ -24,7 +24,7 @@ public final class Config {
     public int storageSlots = BackpackLayout.DEFAULT_STORAGE;
     /** When a migration claim is delivered and the player wears no backpack, wear the first one delivered. */
     public boolean claimEquip = true;
-    /** Show the upgrades page (the five upgrade slots and the ability slot). */
+    /** Show the powers page (the switches of the powers and the abilities; the key keeps its old name). */
     public boolean powerSlot = true;
     /** Show the three tool slots (one tool or damageable item each). */
     public boolean toolSlot = true;
@@ -40,7 +40,7 @@ public final class Config {
     /** One section per power id: the power's own options. Powers add their defaults here the first time they register. */
     public Map<String, JsonObject> powers = new LinkedHashMap<>();
 
-    /** One section per ability of the ability slot: {@code enabled}, the {@code item} that gives it and its numbers. */
+    /** One section per ability: {@code enabled} (the server's switch) and its numbers. An old {@code item} entry is ignored. */
     public Map<String, JsonObject> abilities = new LinkedHashMap<>();
 
     /** The straw bed button of the upgrades page. */

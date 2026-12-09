@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates every texture and the skin/model JSON of LumenBackpacks from small palettes (no hand-drawn art to keep in sync).
+"""NOTE (0.14.0): the power gems are retired; the power_items() part of this old generator is history, do not run it.
+Generates every texture and the skin/model JSON of LumenBackpacks from small palettes (no hand-drawn art to keep in sync).
 
 Run from the repo root:  python3 art/make_textures.py      (needs Pillow, e.g. a venv: python3 -m venv /tmp/v && /tmp/v/bin/pip install pillow)
 Writes into src/main/resources: entity textures (64x64, unwrap layout of BackpackModel), 16x16 item icons, item model JSON,

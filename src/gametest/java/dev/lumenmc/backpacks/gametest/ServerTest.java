@@ -1,6 +1,9 @@
 package dev.lumenmc.backpacks.gametest;
 
 import dev.lumenmc.backpacks.BackpackAccess;
+import dev.lumenmc.backpacks.BackpackTooltip;
+import dev.lumenmc.backpacks.GemSweep;
+import dev.lumenmc.backpacks.Gems;
 import dev.lumenmc.backpacks.BackpackData;
 import dev.lumenmc.backpacks.BackpackFilters;
 import dev.lumenmc.backpacks.FilterPage;
@@ -114,7 +117,7 @@ public class ServerTest implements ModInitializer {
     /** A key per kind of item; our own items are told apart from their vanilla base. */
     private static String label(ItemStack s) {
         if (BackpackData.isBackpack(s)) return "lumenbackpacks:backpack";
-        for (String k : ModItems.POWER_BASES.keySet()) if (ModItems.isPower(s, k)) return "lumenbackpacks:power_" + k;
+        if (Gems.isGem(s)) return "lumenbackpacks:gem";
         return s.getItem().toString();
     }
 
@@ -187,9 +190,10 @@ public class ServerTest implements ModInitializer {
         check(inv.getItem(13).isEmpty() && BackpackData.read(bag).stream().anyMatch(s -> s.is(Items.SHULKER_BOX)), "a shulker box goes inside");
 
         // ---- 5. upgrade and tool slots obey their rules ----
-        inv.setItem(15, ModItems.power(ModItems.MAGNET));
+        inv.setItem(15, new ItemStack(Items.SWEET_BERRIES));
         m.quickMoveStack(p, playerMenuSlot(m, 15));
-        check(Upgrade.MAGNET.accepts(BackpackData.upgradeItem(bag, Upgrade.MAGNET)), "shift-click sends the magnet to its upgrade slot");
+        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).isEmpty() && BackpackData.read(bag).get(Upgrade.MAGNET.slot()).isEmpty(),
+                "shift-click never fills a retired slot (it is plain storage)");
         inv.setItem(16, new ItemStack(Items.IRON_PICKAXE));
         m.setCarried(inv.getItem(16).copy());
         m.clicked(m.storageSlots() + BackpackView.C_TOOL, 0, ContainerInput.PICKUP, p); // tool slot
@@ -234,14 +238,17 @@ public class ServerTest implements ModInitializer {
         p.closeContainer();
 
         // ---- 8. power lifecycle and persistent state ----
+        PowerTicker.update(p, 10);
+        check(PowerTicker.activePowers(p).isEmpty(), "no power runs until its switch is turned on");
+        setPower(bag, "magnet");
         PowerTicker.update(p, 20);
-        check(PowerTicker.activePowers(p).equals(java.util.Set.of(Upgrade.MAGNET.id())), "the magnet activates from its upgrade slot");
+        check(PowerTicker.activePowers(p).equals(java.util.Set.of(Upgrade.MAGNET.id())), "the magnet activates when its switch is on");
         PowerState st = new PowerState(bag, Upgrade.MAGNET.id());
         st.setInt("n", 2);
         check(new PowerState(bag.copy(), Upgrade.MAGNET.id()).getInt("n", 0) == 2, "power state lives on the backpack and moves with a copy");
         setPower(bag, null);
         PowerTicker.update(p, 60);
-        check(PowerTicker.activePowers(p).isEmpty(), "removing the item stops the power");
+        check(PowerTicker.activePowers(p).isEmpty(), "switching it off stops the power");
 
         // ---- 9. skins ----
         check(Skins.all().size() >= 8, "the data pack reload listener loaded the built-in skins");
@@ -311,6 +318,13 @@ public class ServerTest implements ModInitializer {
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.13.0 five-tool tests threw " + ex);
+        }
+
+        try {
+            gems();
+        } catch (Throwable ex) {
+            ex.printStackTrace();
+            check(false, "0.14.0 gem removal tests threw " + ex);
         }
 
         // ---- 10b. the real powers ----
@@ -725,14 +739,18 @@ public class ServerTest implements ModInitializer {
 
     // ---- 0.7.0 abilities ----
 
-    private ServerPlayer abilityPlayer(String name, Item item) {
+    private ServerPlayer abilityPlayer(String name, Ability ability) {
         ServerPlayer q = newPlayer(name);
         q.setPos(8.5, 100, 8.5);
         ItemStack bag = ModItems.backpack();
         WornBackpack.set(q, bag);
-        if (item != null) put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(item));
+        if (ability != null) abilitySwitch(bag, ability, true);
         Abilities.update(q, 10);
         return q;
+    }
+
+    private static void abilitySwitch(ItemStack bag, Ability a, boolean on) {
+        dev.lumenmc.backpacks.power.Powers.setOn(bag, a.stateId(), on);
     }
 
     private static boolean hasModifier(ServerPlayer q, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> a, String id) {
@@ -747,9 +765,12 @@ public class ServerTest implements ModInitializer {
     }
 
     private void abilities() {
-        // every ability starts with its item and leaves nothing behind
+        // nothing is on by default
+        ServerPlayer none = abilityPlayer("AbDefault", null);
+        check(Abilities.active(none).isEmpty() && clean(none), "abilities all start off");
+        // every ability starts from its switch and leaves nothing behind
         for (Ability a : Ability.values()) {
-            ServerPlayer q = abilityPlayer("Ab" + a.id(), a.item());
+            ServerPlayer q = abilityPlayer("Ab" + a.id(), a);
             boolean on = switch (a) {
                 case FOX -> !q.hasEffect(MobEffects.JUMP_BOOST) && q.getActiveEffects().size() == 1 && q.getEffect(MobEffects.SPEED) != null && q.getEffect(MobEffects.SPEED).getAmplifier() == 1
                         && !hasModifier(q, Attributes.MOVEMENT_SPEED, "ability_speed");
@@ -761,23 +782,38 @@ public class ServerTest implements ModInitializer {
                 case ENDERMAN -> q.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) == q.getAttributeBaseValue(Attributes.BLOCK_INTERACTION_RANGE) + 1
                         && hasModifier(q, Attributes.ENTITY_INTERACTION_RANGE, "ability_entity_reach");
                 case WARDEN -> q.getMaxHealth() == 24 && q.getHealth() == 20;
-                case SPIDER, BLAZE, LAPIS -> Abilities.active(q) == a;
+                case SPIDER, BLAZE, LAPIS -> true;
             };
-            check(on, "ability " + a.id() + " works with its item in a worn backpack");
-            put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
+            check(on && Abilities.active(q).equals(java.util.Set.of(a)), "ability " + a.id() + " works when its switch is on in a worn backpack");
+            // the server config can turn it off for everybody
+            a.config().addProperty("enabled", false);
+            check(Abilities.active(q).isEmpty(), "ability " + a.id() + ": off in the server config means off");
+            a.config().addProperty("enabled", true);
+            abilitySwitch(WornBackpack.get(q), a, false);
             Abilities.update(q, 20);
-            check(Abilities.active(q) == null && clean(q), "ability " + a.id() + ": taking the item out leaves nothing");
+            check(Abilities.active(q).isEmpty() && clean(q), "ability " + a.id() + ": switching it off leaves nothing");
         }
+        // abilities add up: several on at once
+        ServerPlayer multi = abilityPlayer("AbMulti", Ability.FOX);
+        abilitySwitch(WornBackpack.get(multi), Ability.QUARTZ, true);
+        abilitySwitch(WornBackpack.get(multi), Ability.BAT, true);
+        Abilities.update(multi, 20);
+        check(Abilities.active(multi).size() == 3 && multi.hasEffect(MobEffects.SPEED) && multi.hasEffect(MobEffects.HASTE) && multi.hasEffect(MobEffects.NIGHT_VISION),
+                "several abilities run at the same time");
+        abilitySwitch(WornBackpack.get(multi), Ability.QUARTZ, false);
+        Abilities.update(multi, 30);
+        check(Abilities.active(multi).size() == 2 && !multi.hasEffect(MobEffects.HASTE) && multi.hasEffect(MobEffects.SPEED), "switching one off leaves the others");
+        Abilities.stop(multi);
 
-        ServerPlayer q = abilityPlayer("AbOff", Items.SWEET_BERRIES);
+        ServerPlayer q = abilityPlayer("AbOff", Ability.FOX);
         ItemStack bag = WornBackpack.take(q);
         Abilities.update(q, 20);
         check(clean(q), "taking the backpack off ends the ability");
         q.getInventory().setItem(9, bag);
         Abilities.update(q, 30);
-        check(Abilities.active(q) == null && clean(q), "a carried backpack gives no ability");
+        check(Abilities.active(q).isEmpty() && clean(q), "a carried backpack gives no ability");
 
-        q = abilityPlayer("AbStop", Items.DRAGON_BREATH);
+        q = abilityPlayer("AbStop", Ability.DRAGON);
         Abilities.stop(q);
         check(clean(q), "leaving or stopping removes what the ability gave");
 
@@ -787,11 +823,12 @@ public class ServerTest implements ModInitializer {
         q.addEffect(new MobEffectInstance(MobEffects.HASTE, 3600, 1));
         bag = ModItems.backpack();
         WornBackpack.set(q, bag);
-        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.GOLDEN_CARROT));
+        abilitySwitch(bag, Ability.BAT, true);
         Abilities.update(q, 10);
-        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.QUARTZ_BLOCK));
+        abilitySwitch(bag, Ability.BAT, false);
+        abilitySwitch(bag, Ability.QUARTZ, true);
         Abilities.update(q, 20);
-        put(bag, BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
+        abilitySwitch(bag, Ability.QUARTZ, false);
         Abilities.update(q, 30);
         var nv = q.getEffect(MobEffects.NIGHT_VISION);
         var haste = q.getEffect(MobEffects.HASTE);
@@ -803,17 +840,17 @@ public class ServerTest implements ModInitializer {
         q.addEffect(new MobEffectInstance(MobEffects.SPEED, 3600, 0));
         bag = ModItems.backpack();
         WornBackpack.set(q, bag);
-        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES));
+        abilitySwitch(bag, Ability.FOX, true);
         Abilities.update(q, 10);
         var fast = q.getEffect(MobEffects.SPEED);
         check(fast.getAmplifier() == 1 && !fast.isVisible(), "fox: Speed II over a weaker potion");
-        put(bag, BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
+        abilitySwitch(bag, Ability.FOX, false);
         Abilities.update(q, 20);
         fast = q.getEffect(MobEffects.SPEED);
         check(fast != null && fast.getAmplifier() == 0 && fast.isVisible() && fast.getDuration() == 3600, "fox: the weaker potion is given back");
 
         // renewal: always long enough not to blink, and Regeneration keeps its rhythm
-        q = abilityPlayer("AbRegen", Items.DRAGON_BREATH);
+        q = abilityPlayer("AbRegen", Ability.DRAGON);
         var regen = q.getEffect(MobEffects.REGENERATION);
         check(regen.getDuration() == Abilities.DURATION - 1, "a fresh effect does not heal at once");
         for (int i = 0; i < 123; i++) q.getEffect(MobEffects.REGENERATION).tickServer(q.level(), q, () -> {});
@@ -823,13 +860,13 @@ public class ServerTest implements ModInitializer {
         check(renewed > low && renewed % 50 == low % 50 && renewed > 220, "renewed from " + low + " to " + renewed + " keeping the phase");
 
         // warden hearts never heal or kill
-        q = abilityPlayer("AbWarden", Items.SCULK_CATALYST);
+        q = abilityPlayer("AbWarden", Ability.WARDEN);
         q.setHealth(24);
-        put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
+        abilitySwitch(WornBackpack.get(q), Ability.WARDEN, false);
         Abilities.update(q, 20);
         check(q.getMaxHealth() == 20 && q.getHealth() <= 24 && q.isAlive(), "removing the hearts keeps the player alive");
         q.setHealth(3);
-        put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SCULK_CATALYST));
+        abilitySwitch(WornBackpack.get(q), Ability.WARDEN, true);
         Abilities.update(q, 30);
         check(q.getHealth() == 3 && q.getMaxHealth() == 24, "adding the hearts does not heal");
         var zombie = new net.minecraft.world.entity.monster.zombie.Zombie(q.level());
@@ -840,7 +877,7 @@ public class ServerTest implements ModInitializer {
 
         // blaze
         ServerPlayer plain = abilityPlayer("AbPlain", null);
-        q = abilityPlayer("AbBlaze", Items.BLAZE_ROD);
+        q = abilityPlayer("AbBlaze", Ability.BLAZE);
         loaded(plain);
         loaded(q);
         check(plain.hurtServer(plain.level(), plain.damageSources().fall(), 5) && plain.getHealth() == 15, "without the ability a fall hurts");
@@ -850,7 +887,7 @@ public class ServerTest implements ModInitializer {
                 "blaze: a small fireball is removed and does nothing");
 
         // lapis: orbs only, and only what is left after Mending
-        q = abilityPlayer("AbLapis", Items.LAPIS_BLOCK);
+        q = abilityPlayer("AbLapis", Ability.LAPIS);
         check(Abilities.orbXp(q, 10, 0.0) == 20 && Abilities.orbXp(q, 10, 0.5) == 10 && Abilities.orbXp(plain, 10, 0.0) == 10, "lapis: 15% double");
         Ability.LAPIS.config().addProperty("chance", 1.0);
         orb(q, 7);
@@ -863,7 +900,7 @@ public class ServerTest implements ModInitializer {
         Ability.LAPIS.config().addProperty("chance", 0.15);
 
         // spider: sliding down a wall resets the fall, only for clients that climb
-        q = abilityPlayer("AbSpider", Items.SPIDER_EYE);
+        q = abilityPlayer("AbSpider", Ability.SPIDER);
         q.horizontalCollision = true;
         q.fallDistance = 12;
         Abilities.holdWall(q, false);
@@ -872,7 +909,7 @@ public class ServerTest implements ModInitializer {
         check(kept && q.fallDistance == 0, "spider: no fall while holding a wall (with the mod)");
 
         // squid night vision in water only
-        q = abilityPlayer("AbSquid", Items.GLOW_INK_SAC);
+        q = abilityPlayer("AbSquid", Ability.SQUID);
         var pos = net.minecraft.core.BlockPos.containing(8.5, 100, 8.5);
         q.level().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
         fluids(q);
@@ -886,7 +923,7 @@ public class ServerTest implements ModInitializer {
         check(wet && grace && !q.hasEffect(MobEffects.NIGHT_VISION), "squid: night vision in the water, short grace, then gone");
 
         lookIcon();
-        // the window: one item stays in the slot, comes back, and storing food does not fill it
+        // the window: the ability switches. Food is plain storage, nothing fills a retired slot
         q = newPlayer("AbMenu");
         bag = ModItems.backpack();
         q.getInventory().setItem(10, new ItemStack(Items.SWEET_BERRIES, 5));
@@ -894,18 +931,34 @@ public class ServerTest implements ModInitializer {
         var before = census(q);
         m.quickMoveStack(q, playerMenuSlot(q, m, 10));
         check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).isEmpty() && BackpackData.read(bag).get(0).getCount() == 5,
-                "on the storage page shift-click just stores the food");
+                "shift-click on the storage page just stores the food");
         m.quickMoveStack(q, 0);
         m.showPage(1);
         int from = -1;
         for (int i = 0; i < q.getInventory().getContainerSize(); i++) if (q.getInventory().getItem(i).is(Items.SWEET_BERRIES)) from = i;
         m.clicked(playerMenuSlot(q, m, from), 0, ContainerInput.QUICK_MOVE, q);
-        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).getCount() == 1 && q.getInventory().getItem(from).getCount() == 4
-                && BackpackData.read(bag).get(0).isEmpty(), "on the upgrades page shift-click installs exactly one");
-        m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
-        check(m.getCarried().is(Items.SWEET_BERRIES) && m.getCarried().getCount() == 1 && census(q).equals(before), "and it can be taken back");
-        m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
-        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).getCount() == 1 && census(q).equals(before), "or put back by clicking");
+        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).isEmpty() && BackpackData.read(bag).get(0).getCount() == 5 && q.getInventory().getItem(from).isEmpty()
+                && census(q).equals(before), "on the powers page shift-click stores it too: no ability slot any more");
+        for (Ability a : Ability.values()) {
+            int cell = BackpackView.U_ABILITY + a.ordinal();
+            var shown = m.getSlot(cell).getItem();
+            check(shown.is(a.icon()) && ModItems.isUiFiller(shown) && !m.abilityOn(a) && shown.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) == null,
+                    "ability " + a.id() + ": the switch starts off (no glint)");
+            m.clicked(cell, 0, ContainerInput.PICKUP, q);
+            shown = m.getSlot(cell).getItem();
+            check(m.abilityOn(a) && Boolean.TRUE.equals(shown.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE)) && shown.getHoverName().getString().contains("ON"),
+                    "ability " + a.id() + ": a click turns it on");
+            check(m.getCarried().isEmpty() && census(q).equals(before), "ability " + a.id() + ": a click takes nothing");
+        }
+        check(BackpackLayout.TOTAL == BackpackData.read(bag).size() && java.util.Arrays.stream(Ability.values()).allMatch(m::abilityOn), "all eleven are on, independent of the powers");
+        check(Backpacks.upgrades(bag).isEmpty(), "abilities never turn a power on");
+        Ability.FOX.config().addProperty("enabled", false);
+        m.refreshUi();
+        check(m.getSlot(BackpackView.U_ABILITY + Ability.FOX.ordinal()).getItem().is(Items.BARRIER)
+                && !BackpackAccess.toggleAbility(q, Ability.FOX) && m.abilityOn(Ability.FOX), "an ability the server turned off shows a barrier and cannot be toggled");
+        Ability.FOX.config().addProperty("enabled", true);
+        m.clicked(BackpackView.U_ABILITY + Ability.FOX.ordinal(), 0, ContainerInput.PICKUP, q);
+        check(!m.abilityOn(Ability.FOX), "and works again once the server allows it");
         q.closeContainer();
     }
 
@@ -1261,7 +1314,7 @@ public class ServerTest implements ModInitializer {
         check(server.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,
                 net.minecraft.world.item.crafting.CraftingInput.of(3, 3, withBag), server.overworld()).isEmpty(), "iron + a backpack crafts nothing");
         var power = new java.util.ArrayList<ItemStack>(java.util.Collections.nCopies(9, ItemStack.EMPTY));
-        power.set(0, ModItems.power(ModItems.MAGNET));
+        power.set(0, Gems.legacy("magnet"));
         check(server.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,
                 net.minecraft.world.item.crafting.CraftingInput.of(3, 3, power), server.overworld()).isEmpty(), "a power item is never a recipe ingredient");
         // skins payload round trip
@@ -1343,7 +1396,7 @@ public class ServerTest implements ModInitializer {
         // ender chest button only appears with that power
         check(!m.getSlot(c0 + BackpackView.C_ENDER).getItem().is(Items.ENDER_CHEST), "no ender chest button without the ender power");
         v.closeContainer();
-        setPower(bag, ModItems.ENDERCHEST);
+        setPower(bag, "enderchest");
         BackpackAccess.openWorn(v);
         m = (BackpackMenu) v.containerMenu;
         check(m.getSlot(c0 + BackpackView.C_ENDER).getItem().is(Items.ENDER_CHEST), "with the ender power the ender chest button shows");
@@ -1565,7 +1618,7 @@ public class ServerTest implements ModInitializer {
         List<ItemStack> took = views.get(0).extract(s -> s.is(Items.DIAMOND), 64 * 100);
         check(took.stream().mapToInt(ItemStack::getCount).sum() == 6400, "API extract takes exactly what was asked from anywhere");
         check(!m.getSlot(0).getItem().is(Items.DIAMOND) || m.getSlot(0).getItem().getCount() <= 64, "the open menu follows the API (no desync)");
-        var pc = new dev.lumenmc.backpacks.power.PowerContext(q, bag, ItemStack.EMPTY, null, new com.google.gson.JsonObject());
+        var pc = new dev.lumenmc.backpacks.power.PowerContext(q, bag, null, new com.google.gson.JsonObject());
         check(pc.contents().size() == 108, "PowerContext.contents() sees all 108 slots");
         q.closeContainer();
         check(BackpackLayout.effectiveSize(bag) == 108, "BackpackLayout.effectiveSize(stack) reports the effective size");
@@ -1815,11 +1868,9 @@ public class ServerTest implements ModInitializer {
         return e;
     }
 
-    /** Installs one upgrade (others removed), or none. */
+    /** Switches one power on (every other one off), or all off with null. */
     private static void setPower(ItemStack bag, String power) {
-        var c = BackpackData.read(bag);
-        for (Upgrade u : Upgrade.values()) c.set(u.slot(), u.kind().equals(power) ? ModItems.power(power) : ItemStack.EMPTY);
-        BackpackData.write(bag, c);
+        for (Upgrade u : Upgrade.values()) dev.lumenmc.backpacks.power.Powers.setOn(bag, u.id(), u.kind().equals(power));
     }
 
     private static void put(ItemStack bag, int slot, ItemStack s) {
@@ -1868,19 +1919,15 @@ public class ServerTest implements ModInitializer {
         autoCfg.addProperty("cooldownSeconds", 0);
         autoCfg.addProperty("message", false);
 
-        // ---- registry: four real powers, each item maps to its power, configs written with defaults ----
-        for (var pair : new Object[][]{{ModItems.MAGNET, dev.lumenmc.backpacks.power.MagnetPower.ID},
-                {ModItems.AUTOFEED, dev.lumenmc.backpacks.power.AutofeedPower.ID},
-                {ModItems.ENDERCHEST, dev.lumenmc.backpacks.power.EnderChestPower.ID},
-                {ModItems.TOTEM, dev.lumenmc.backpacks.power.TotemPower.ID},
-                {ModItems.AUTOSWITCH, dev.lumenmc.backpacks.power.AutoSwitchPower.ID}}) {
-            var pw = dev.lumenmc.backpacks.power.PowerRegistry.forItem(ModItems.power((String) pair[0]));
-            check(pw != null && pw.id().equals(pair[1]) && Config.INSTANCE.powers.get(pw.id().toString()).get("enabled").getAsBoolean(),
-                    "power item " + pair[1] + " maps to its power and has a config section");
+        // ---- registry: five powers, each with a config section and an off-by-default switch ----
+        for (Upgrade u : Upgrade.values()) {
+            var pw = dev.lumenmc.backpacks.power.PowerRegistry.get(u.id());
+            check(pw != null && Config.INSTANCE.powers.get(u.id().toString()).get("enabled").getAsBoolean(), "power " + u.id() + " is registered and has a config section");
+            check(!dev.lumenmc.backpacks.power.Powers.isOn(ModItems.backpack(), u.id()), "power " + u.id() + " starts off");
         }
 
         // ---- MAGNET ----
-        ServerPlayer q = powerPlayer("Magnet", ModItems.MAGNET);
+        ServerPlayer q = powerPlayer("Magnet", "magnet");
         ItemStack qbag = WornBackpack.get(q);
         ItemEntity near = spawnLoose(q, new ItemStack(Items.DIAMOND, 3), 1.0, 0.0, 0);
         ItemEntity mid = spawnLoose(q, new ItemStack(Items.GOLD_INGOT, 2), 4.0, 0.0, 0);
@@ -1902,11 +1949,11 @@ public class ServerTest implements ModInitializer {
         PowerTicker.update(q, 20);
         check(invCount(q, Items.GOLD_INGOT) == 2 && !mid.isAlive(), "magnet: the pulled item is inserted once it arrives");
         // player switch and server config
-        new dev.lumenmc.backpacks.power.PowerState(qbag, dev.lumenmc.backpacks.power.MagnetPower.ID).setBoolean(dev.lumenmc.backpacks.power.Powers.ENABLED, false);
+        feedOff(qbag, dev.lumenmc.backpacks.power.MagnetPower.ID, true);
         ItemEntity off = spawnLoose(q, new ItemStack(Items.REDSTONE, 4), 1.0, 0.0, 0);
         PowerTicker.update(q, 30);
         check(off.isAlive() && invCount(q, Items.REDSTONE) == 0, "magnet: the player's off switch stops it");
-        new dev.lumenmc.backpacks.power.PowerState(qbag, dev.lumenmc.backpacks.power.MagnetPower.ID).remove(dev.lumenmc.backpacks.power.Powers.ENABLED);
+        feedOff(qbag, dev.lumenmc.backpacks.power.MagnetPower.ID, false);
         var magCfg = Config.INSTANCE.powers.get(dev.lumenmc.backpacks.power.MagnetPower.ID.toString());
         magCfg.addProperty("enabled", false);
         PowerTicker.update(q, 40);
@@ -1928,7 +1975,7 @@ public class ServerTest implements ModInitializer {
         for (ItemEntity e : new ItemEntity[]{far, delayed, reserved, thrown, out, blocked}) e.discard();
 
         // ---- AUTOFEED ----
-        q = powerPlayer("Feeder", ModItems.AUTOFEED);
+        q = powerPlayer("Feeder", "autofeed");
         qbag = WornBackpack.get(q);
         put(qbag, 0, new ItemStack(Items.ROTTEN_FLESH, 5));
         put(qbag, 1, new ItemStack(Items.PUFFERFISH, 2));
@@ -1978,11 +2025,10 @@ public class ServerTest implements ModInitializer {
         check(q.getFoodData().getFoodLevel() == 5, "autofeed: the cooldown holds it back");
         autoCfg.addProperty("cooldownSeconds", 0);
         // player switch
-        var feedState = new dev.lumenmc.backpacks.power.PowerState(qbag, dev.lumenmc.backpacks.power.AutofeedPower.ID);
-        feedState.setBoolean(dev.lumenmc.backpacks.power.Powers.ENABLED, false);
+        feedOff(qbag, dev.lumenmc.backpacks.power.AutofeedPower.ID, true);
         PowerTicker.update(q, 100);
         check(q.getFoodData().getFoodLevel() == 5, "autofeed: the off switch stops it");
-        feedState.remove(dev.lumenmc.backpacks.power.Powers.ENABLED);
+        feedOff(qbag, dev.lumenmc.backpacks.power.AutofeedPower.ID, false);
         // cheapest-first order and a reserved item
         autoCfg.addProperty("order", "cheapest");
         var reserve = new com.google.gson.JsonArray();
@@ -2036,7 +2082,7 @@ public class ServerTest implements ModInitializer {
         }
 
         // ---- TOTEM source ----
-        q = powerPlayer("Totemist", ModItems.TOTEM);
+        q = powerPlayer("Totemist", "totem");
         qbag = WornBackpack.get(q);
         put(qbag, 0, new ItemStack(Items.TOTEM_OF_UNDYING));
         ItemStack tbox = new ItemStack(Items.SHULKER_BOX);
@@ -2057,11 +2103,11 @@ public class ServerTest implements ModInitializer {
         feedOff(qbag, dev.lumenmc.backpacks.power.TotemPower.ID, false);
         setPower(qbag, null);
         check(dev.lumenmc.backpacks.power.TotemPower.count(q) == 0, "totem: no power item, no source");
-        setPower(qbag, ModItems.TOTEM);
+        setPower(qbag, "totem");
         totemUpgrade();
 
         // ---- ENDER CHEST ----
-        q = powerPlayer("Ender", ModItems.ENDERCHEST);
+        q = powerPlayer("Ender", "enderchest");
         qbag = WornBackpack.get(q);
         check(dev.lumenmc.backpacks.power.EnderChestPower.available(q), "ender: available with the power item in a worn backpack");
         check(BackpackAccess.powerAction(q, BackpackAccess.POWER_ENDER) && q.containerMenu instanceof net.minecraft.world.inventory.ChestMenu cm
@@ -2095,18 +2141,22 @@ public class ServerTest implements ModInitializer {
         enderCfg.addProperty("enabled", true);
 
         // ---- upgrade switch on the open window ----
-        check(BackpackAccess.openWorn(q) && menu(q).upgradeOn(Upgrade.ENDERCHEST), "window: the upgrade starts switched on");
+        check(BackpackAccess.openWorn(q) && menu(q).upgradeOn(Upgrade.ENDERCHEST) && !menu(q).upgradeOn(Upgrade.MAGNET), "window: the switches show what was set");
         check(BackpackAccess.toggleUpgrade(q, Upgrade.ENDERCHEST) && !menu(q).upgradeOn(Upgrade.ENDERCHEST), "window: toggling switches it off");
         check(BackpackAccess.toggleUpgrade(q, Upgrade.ENDERCHEST) && menu(q).upgradeOn(Upgrade.ENDERCHEST), "window: toggling again turns it back on");
-        check(!BackpackAccess.toggleUpgrade(q, Upgrade.MAGNET), "window: nothing to toggle for an upgrade that is not installed");
+        check(BackpackAccess.toggleUpgrade(q, Upgrade.MAGNET) && menu(q).upgradeOn(Upgrade.MAGNET) && BackpackAccess.toggleUpgrade(q, Upgrade.MAGNET) && !menu(q).upgradeOn(Upgrade.MAGNET),
+                "window: any power can be switched on and off, no item needed");
+        var magnetCfg = Config.INSTANCE.powers.get(Upgrade.MAGNET.id().toString());
+        magnetCfg.addProperty("enabled", false);
+        check(!BackpackAccess.toggleUpgrade(q, Upgrade.MAGNET) && !menu(q).upgradeOn(Upgrade.MAGNET), "window: a power the server turned off cannot be switched on");
+        magnetCfg.addProperty("enabled", true);
         check(!BackpackAccess.powerAction(q, 99) && !BackpackAccess.powerAction(q, 0), "window: unknown actions are ignored");
         q.closeContainer();
     }
 
+    /** The player's switch of a power: off = true turns it off, false turns it on (all start off). */
     private static void feedOff(ItemStack bag, Identifier power, boolean off) {
-        var st = new dev.lumenmc.backpacks.power.PowerState(bag, power);
-        if (off) st.setBoolean(dev.lumenmc.backpacks.power.Powers.ENABLED, false);
-        else st.remove(dev.lumenmc.backpacks.power.Powers.ENABLED);
+        dev.lumenmc.backpacks.power.Powers.setOn(bag, power, !off);
     }
 
     private static int countAll(ItemStack bag, String itemId) {
@@ -2169,12 +2219,12 @@ public class ServerTest implements ModInitializer {
         java.util.function.Supplier<ItemStack>[] pool = poolOf(
                 () -> new ItemStack(Items.DIAMOND, 1 + new Random().nextInt(64)), () -> new ItemStack(Items.COBBLESTONE, 1 + new Random().nextInt(64)),
                 () -> new ItemStack(Items.OAK_LOG, 1 + new Random().nextInt(64)), () -> new ItemStack(Items.IRON_PICKAXE),
-                () -> new ItemStack(Items.DIAMOND_SWORD), () -> new ItemStack(Items.TOTEM_OF_UNDYING), () -> ModItems.power(ModItems.CORE),
-                () -> ModItems.power(ModItems.AUTOSWITCH), () -> ModItems.power(ModItems.MAGNET), () -> ModItems.power(ModItems.TOTEM),
+                () -> new ItemStack(Items.DIAMOND_SWORD), () -> new ItemStack(Items.TOTEM_OF_UNDYING), () -> new ItemStack(Items.PRISMARINE_CRYSTALS),
+                () -> new ItemStack(Items.POPPED_CHORUS_FRUIT), () -> new ItemStack(Items.NAUTILUS_SHELL), () -> new ItemStack(Items.DISC_FRAGMENT_5),
                 () -> new ItemStack(Items.APPLE, 1 + new Random().nextInt(64)), () -> new ItemStack(Items.EGG, 1 + new Random().nextInt(16)),
                 () -> new ItemStack(Items.SHULKER_BOX), ModItems::backpack, () -> new ItemStack(Items.STICK, 1 + new Random().nextInt(64)),
-                () -> ModItems.power(ModItems.MAGNET), () -> ModItems.power(ModItems.AUTOFEED), () -> ModItems.power(ModItems.ENDERCHEST),
-                () -> ModItems.power(ModItems.TOTEM), () -> new ItemStack(Items.CHEST), () -> new ItemStack(Items.HEART_OF_THE_SEA),
+                () -> new ItemStack(Items.SHULKER_SHELL), () -> new ItemStack(Items.HEART_OF_THE_SEA), () -> new ItemStack(Items.ECHO_SHARD),
+                () -> new ItemStack(Items.AMETHYST_SHARD), () -> new ItemStack(Items.CHEST), () -> new ItemStack(Items.HEART_OF_THE_SEA),
                 () -> {
                     ItemStack box = new ItemStack(Items.SHULKER_BOX); // vanilla lets a chest (our backpack) into a shulker; the rules must still catch it
                     box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(ModItems.backpack(), new ItemStack(Items.DIAMOND, 2))));
@@ -2351,16 +2401,11 @@ public class ServerTest implements ModInitializer {
         int saved = cfg.storageSlots;
         for (int size : new int[]{27, 54}) {
             cfg.storageSlots = size;
-            String tag = "upgrades " + size + ": ";
+            String tag = "powers " + size + ": ";
             ServerPlayer q = freshPlayer("Up" + size);
             ItemStack bag = ModItems.backpack();
             BackpackMenu m = openBag(q, bag);
-            int slot = 10;
-            for (Upgrade u : Upgrade.values()) {
-                q.getInventory().setItem(slot, ModItems.power(u.kind()));
-                m.quickMoveStack(q, playerMenuSlot(q, m, slot++));
-            }
-            check(Backpacks.upgrades(bag).size() == 5, tag + "shift-click installs all five, each in its own slot");
+            check(Backpacks.upgrades(bag).isEmpty(), tag + "every power starts off");
             int c0 = m.controlStart();
             check(rowMarked(m, c0), tag + "the tool row has a marked button");
             for (int i = 0; i < 3; i++) {
@@ -2368,84 +2413,255 @@ public class ServerTest implements ModInitializer {
                 m.clicked(c0 + BackpackView.C_TOOL + i, 0, ContainerInput.PICKUP, q);
             }
             check(Backpacks.tools(bag).stream().filter(s -> s.is(Items.IRON_PICKAXE)).count() == 3, tag + "three tool slots take three tools");
-            var before = census(q);
             m.setCarried(new ItemStack(Items.DIAMOND, 3));
             m.clicked(c0 + BackpackView.C_UPGRADES, 0, ContainerInput.PICKUP, q);
-            check(m.page() == 1 && m.getCarried().getCount() == 3, tag + "the button opens the upgrades page, the cursor is kept");
+            check(m.page() == 1 && m.getCarried().getCount() == 3, tag + "the button opens the powers page, the cursor is kept");
             boolean mapped = true;
             for (Upgrade u : Upgrade.values()) {
-                var s = m.getSlot(BackpackView.U_SLOT + u.ordinal());
-                mapped &= u.accepts(s.getItem()) && s.getContainerSlot() == u.slot();
-                mapped &= m.getSlot(BackpackView.U_SWITCH + u.ordinal()).getItem().is(Items.STAINED_GLASS_PANE.lime());
-                mapped &= ModItems.isUiFiller(m.getSlot(BackpackView.U_LABEL + u.ordinal()).getItem());
+                var cell = m.getSlot(BackpackView.U_POWER + u.ordinal());
+                mapped &= ModItems.isUiFiller(cell.getItem()) && cell.getItem().is(u.icon()) && cell.getContainerSlot() >= 1000 && !m.upgradeOn(u)
+                        && cell.getItem().get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) == null && cell.getItem().getHoverName().getString().contains("OFF");
             }
-            check(mapped, tag + "five upgrade slots with labels and green switches");
+            for (Ability a : Ability.values()) {
+                var cell = m.getSlot(BackpackView.U_ABILITY + a.ordinal());
+                mapped &= ModItems.isUiFiller(cell.getItem()) && cell.getItem().is(a.icon()) && cell.getContainerSlot() >= 1000 && !m.abilityOn(a);
+            }
+            check(mapped, tag + "five power and eleven ability switches, all off, none a real slot");
             // MouseTweaks protects the rows of our window that hold a button marked lumenbackpacks_ui: keep one in every row
-            check(everyRowMarked(m), tag + "upgrades page: every row has a marked button");
-            m.clicked(BackpackView.U_SLOT, 0, ContainerInput.PICKUP, q);
-            check(Upgrade.MAGNET.accepts(BackpackData.upgradeItem(bag, Upgrade.MAGNET)) && m.getCarried().is(Items.DIAMOND), tag + "a wrong item cannot replace an upgrade");
-            m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
+            check(everyRowMarked(m), tag + "powers page: every row has a marked button");
             m.clicked(0, 0, ContainerInput.PICKUP, q);
-            check(m.getCarried().getCount() == 3 && BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).isEmpty() && BackpackData.read(bag).get(0).isEmpty(),
-                    tag + "the ability slot refuses what gives no ability and the page's fillers take nothing");
+            check(m.getCarried().getCount() == 3 && BackpackData.read(bag).get(0).isEmpty(), tag + "the page's fillers take nothing");
             m.setCarried(ItemStack.EMPTY);
-            check(!m.handleWheel(q, m.containerId, 1) && !m.scrollBy(1), tag + "no scrolling on the upgrades page");
-            m.clicked(BackpackView.U_SWITCH + Upgrade.TOTEM.ordinal(), 0, ContainerInput.PICKUP, q);
+            var before = census(q);
+            check(!m.handleWheel(q, m.containerId, 1) && !m.scrollBy(1), tag + "no scrolling on the powers page");
+            for (Upgrade u : Upgrade.values()) {
+                m.clicked(BackpackView.U_POWER + u.ordinal(), 0, ContainerInput.PICKUP, q);
+                check(m.upgradeOn(u) && Boolean.TRUE.equals(m.getSlot(BackpackView.U_POWER + u.ordinal()).getItem().get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE)),
+                        tag + u + " switches on with one click");
+                for (Upgrade other : Upgrade.values()) if (other.ordinal() > u.ordinal()) check(!m.upgradeOn(other), tag + other + " is independent of " + u);
+            }
+            check(Backpacks.upgrades(bag).size() == 5 && census(q).equals(before), tag + "all five on, no item involved");
+            m.clicked(BackpackView.U_POWER + Upgrade.TOTEM.ordinal(), 0, ContainerInput.PICKUP, q);
             check(!m.upgradeOn(Upgrade.TOTEM) && m.upgradeOn(Upgrade.MAGNET)
-                    && m.getSlot(BackpackView.U_SWITCH + Upgrade.TOTEM.ordinal()).getItem().is(Items.STAINED_GLASS_PANE.red()), tag + "each upgrade has its own switch");
-            m.clicked(BackpackView.U_SLOT, 0, ContainerInput.PICKUP, q);
-            check(Upgrade.MAGNET.accepts(m.getCarried()) && !Backpacks.upgrades(bag).contains(Upgrade.MAGNET), tag + "an upgrade can be taken out");
-            m.clicked(BackpackView.U_SLOT + 1, 0, ContainerInput.PICKUP, q);
-            check(Upgrade.MAGNET.accepts(m.getCarried()), tag + "and only goes back into its own slot");
-            m.clicked(BackpackView.U_SLOT, 0, ContainerInput.PICKUP, q);
+                    && m.getSlot(BackpackView.U_POWER + Upgrade.TOTEM.ordinal()).getItem().getHoverName().getString().contains("OFF"), tag + "each power has its own switch");
+            check(BackpackTooltip.lines(bag, 5).size() >= 4, tag + "the tooltip lists the powers that are on");
             m.clicked(m.controlStart() + BackpackView.C_UPGRADES, 0, ContainerInput.PICKUP, q);
             check(m.page() == 0 && m.getSlot(0).getContainerSlot() == 0 && census(q).equals(before), tag + "back to the storage, nothing lost");
             q.closeContainer();
             WornBackpack.set(q, bag);
             q.getInventory().setItem(9, ItemStack.EMPTY);
             PowerTicker.update(q, 10);
-            check(PowerTicker.activePowers(q).size() == 5, tag + "all five run at the same time");
+            check(PowerTicker.activePowers(q).size() == 4, tag + "the four powers that are on run at the same time (" + PowerTicker.activePowers(q) + ")");
             for (Upgrade u : Upgrade.values()) {
                 if (u != Upgrade.TOTEM && !Backpacks.isActive(q, u)) check(false, tag + u + " not active");
             }
-            check(!Backpacks.isActive(q, Upgrade.TOTEM), tag + "a switched off upgrade is not active");
+            check(!Backpacks.isActive(q, Upgrade.TOTEM), tag + "a switched off power is not active");
             PowerTicker.stop(q);
         }
         cfg.storageSlots = saved;
 
-        // the server can hide the upgrade slots
+        // the server can hide the powers page
         cfg.powerSlot = false;
         ServerPlayer q = freshPlayer("NoUp");
         BackpackMenu m = openBag(q, ModItems.backpack());
         m.clicked(m.controlStart() + BackpackView.C_UPGRADES, 0, ContainerInput.PICKUP, q);
-        check(m.page() == 2 && !m.showPage(1), "powerSlot off: the book opens the filters page, never the upgrades page");
+        check(m.page() == 2 && !m.showPage(1), "powerSlot off: the book opens the filters page, never the powers page");
         q.closeContainer();
         cfg.powerSlot = true;
 
-        // a 0.4 backpack: opening and closing it saves the power in its upgrade slot
+        // a 0.4 backpack: opening and closing it converts it; the gem in the power slot is deleted, nothing else is
         ItemStack old = ModItems.backpack();
         var raw = new java.util.ArrayList<ItemStack>(java.util.Collections.nCopies(110, ItemStack.EMPTY));
         raw.set(0, new ItemStack(Items.DIAMOND, 7));
-        raw.set(108, ModItems.power(ModItems.TOTEM));
+        raw.set(108, Gems.legacy("totem"));
         raw.set(109, new ItemStack(Items.IRON_PICKAXE));
         old.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(raw));
         m = openBag(q, old);
         q.closeContainer();
         var stored = old.get(DataComponents.CONTAINER).nonEmptyItemCopyStream().toList();
-        check(stored.size() == 3 && Backpacks.upgrades(old).contains(Upgrade.TOTEM) && countAll(old, "minecraft:diamond") == 7, "0.4 backpack converts on use, nothing lost");
+        check(stored.size() == 2 && Backpacks.upgrades(old).isEmpty() && countAll(old, "minecraft:diamond") == 7 && !Gems.has(old),
+                "0.4 backpack converts on use: only the gem is gone, and no power is on");
 
-        // a leftover in the retired slot (full storage) can be taken back from the upgrades page
+        // leftovers in retired slots (full storage) can be taken back from the powers page; nothing can be put in
         ItemStack full = ModItems.backpack();
         var all = BackpackData.read(full);
         for (int i = 0; i < 108; i++) all.set(i, new ItemStack(Items.STONE, 64));
-        all.set(108, ModItems.power(ModItems.CORE));
+        all.set(108, new ItemStack(Items.BEACON));
+        all.set(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES));
         BackpackData.write(full, all);
         m = openBag(q, full);
         m.showPage(1);
         m.clicked(BackpackView.U_LEFTOVER, 0, ContainerInput.PICKUP, q);
-        check(ModItems.isPower(m.getCarried(), ModItems.CORE) && BackpackData.read(full).get(108).isEmpty(), "the retired slot gives its leftover back");
+        check(m.getCarried().is(Items.BEACON) && BackpackData.read(full).get(108).isEmpty(), "the retired power slot gives its leftover back");
+        m.clicked(BackpackView.U_LEFTOVER, 0, ContainerInput.PICKUP, q);
+        check(m.getCarried().is(Items.BEACON) && BackpackData.read(full).get(108).isEmpty(), "and takes nothing back");
+        m.setCarried(ItemStack.EMPTY);
+        m.clicked(BackpackView.U_LEFTOVER - 1, 0, ContainerInput.PICKUP, q);
+        check(m.getCarried().is(Items.SWEET_BERRIES) && BackpackData.read(full).get(BackpackLayout.ABILITY_SLOT).isEmpty(), "the old ability slot gives its item back too");
         m.setCarried(ItemStack.EMPTY);
         q.closeContainer();
+    }
+
+    // ---- 0.14.0: the gems are gone ----
+
+    /** Item + custom_data + count of everything, shulker boxes and backpacks opened at any depth (raw, as saved); gems are one key. */
+    private static void exact(ItemStack s, Map<String, Integer> out) {
+        if (s.isEmpty()) return;
+        boolean gem = Gems.isGem(s);
+        out.merge(gem ? "GEM" : s.getItem() + "/" + s.get(DataComponents.CUSTOM_DATA), s.getCount(), Integer::sum);
+        if (gem) return;
+        ItemContainerContents inner = s.get(DataComponents.CONTAINER);
+        if (inner != null) inner.nonEmptyItemCopyStream().forEach(c -> exact(c, out));
+    }
+
+    private static Map<String, Integer> exact(Iterable<ItemStack> items) {
+        Map<String, Integer> m = new TreeMap<>();
+        for (ItemStack s : items) exact(s, m);
+        return m;
+    }
+
+    private static List<ItemStack> contentsOf(net.minecraft.world.Container c) {
+        var l = new java.util.ArrayList<ItemStack>();
+        for (int i = 0; i < c.getContainerSize(); i++) l.add(c.getItem(i));
+        return l;
+    }
+
+    /** What the backpack stack holds as saved (no read conversion). */
+    private static List<ItemStack> rawOf(ItemStack bag) {
+        return bag.get(DataComponents.CONTAINER).nonEmptyItemCopyStream().toList();
+    }
+
+    private static Map<String, Integer> noGems(Map<String, Integer> m) {
+        Map<String, Integer> o = new TreeMap<>(m);
+        o.remove("GEM");
+        return o;
+    }
+
+    private static ItemStack boxWith(ItemStack... inside) {
+        ItemStack b = new ItemStack(Items.SHULKER_BOX);
+        var l = new java.util.ArrayList<ItemStack>(java.util.Collections.nCopies(27, ItemStack.EMPTY));
+        for (int i = 0; i < inside.length; i++) l.set(i * 3, inside[i]);
+        b.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(l));
+        return b;
+    }
+
+    /** A backpack as 0.13 saved it: gems in every retired slot and in storage, a shulker with a gem inside. */
+    private static ItemStack oldBackpack() {
+        ItemStack bag = ModItems.backpack();
+        var raw = new java.util.ArrayList<ItemStack>(java.util.Collections.nCopies(BackpackLayout.TOTAL, ItemStack.EMPTY));
+        raw.set(0, new ItemStack(Items.DIAMOND, 9));
+        raw.set(1, boxWith(new ItemStack(Items.GOLD_INGOT, 4), Gems.legacy("totem"), new ItemStack(Items.COMPASS)));
+        raw.set(2, Gems.legacy("core"));
+        raw.set(107, new ItemStack(Items.APPLE, 2));
+        for (Upgrade u : Upgrade.values()) raw.set(u.slot(), Gems.legacy(u.kind()));
+        raw.set(BackpackLayout.ABILITY_SLOT, Gems.legacy("magnet"));
+        raw.set(BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
+        raw.set(BackpackLayout.toolSlot(4), new ItemStack(Items.IRON_AXE));
+        bag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(raw));
+        return bag;
+    }
+
+    private void gems() {
+        // ---- A. a worn 0.13 backpack: gem in slot 117, in the gem slots, in storage and inside a shulker ----
+        ServerPlayer q = newPlayer("Gemmer");
+        q.setPos(8.5, 100, 8.5);
+        ItemStack bag = oldBackpack();
+        WornBackpack.set(q, bag);
+        var before = exact(List.of(bag));
+        check(before.get("GEM") == 8 && Gems.has(bag), "gems: the old backpack really holds eight gems (117, 112..116, storage, inside a shulker) " + before);
+        check(GemSweep.sweep(q) && !Gems.has(bag), "gems: the sweep finds them in the worn backpack");
+        check(exact(List.of(bag)).equals(noGems(before)), "gems: the worn backpack lost the gems and NOTHING else (exact census)");
+        var read = BackpackData.read(bag);
+        check(read.get(0).getCount() == 9 && read.get(107).is(Items.APPLE) && read.get(BackpackLayout.TOOL_SLOT).is(Items.IRON_PICKAXE)
+                && read.get(BackpackLayout.toolSlot(4)).is(Items.IRON_AXE) && read.size() == BackpackLayout.TOTAL, "gems: every saved index is where it was");
+        net.minecraft.core.NonNullList<ItemStack> boxItems = net.minecraft.core.NonNullList.withSize(27, ItemStack.EMPTY);
+        read.get(1).get(DataComponents.CONTAINER).copyInto(boxItems);
+        check(boxItems.get(0).is(Items.GOLD_INGOT) && boxItems.get(3).isEmpty() && boxItems.get(6).is(Items.COMPASS), "gems: the shulker keeps its items in their own slots");
+        check(!GemSweep.sweep(q), "gems: a second sweep changes nothing");
+
+        // ---- B. the player's inventory, cursor and a carried backpack ----
+        ServerPlayer w = newPlayer("GemCarrier");
+        w.setPos(8.5, 100, 8.5);
+        var inv = w.getInventory();
+        inv.setItem(0, Gems.legacy("autoswitch"));
+        inv.setItem(1, new ItemStack(Items.EMERALD, 5));
+        inv.setItem(2, boxWith(new ItemStack(Items.IRON_INGOT, 3), Gems.legacy("enderchest")));
+        inv.setItem(3, oldBackpack());
+        inv.setItem(4, Gems.legacy("autofeed"));
+        w.containerMenu.setCarried(Gems.legacy("totem"));
+        var invBefore = new java.util.ArrayList<ItemStack>();
+        for (int i = 0; i < inv.getContainerSize(); i++) invBefore.add(inv.getItem(i).copy());
+        invBefore.add(w.containerMenu.getCarried().copy());
+        var invCensus = exact(invBefore);
+        check(GemSweep.sweep(w), "gems: the sweep finds them in the inventory");
+        var invAfter = new java.util.ArrayList<ItemStack>();
+        for (int i = 0; i < inv.getContainerSize(); i++) invAfter.add(inv.getItem(i));
+        invAfter.add(w.containerMenu.getCarried());
+        check(exact(invAfter).equals(noGems(invCensus)) && !exact(invAfter).containsKey("GEM"), "gems: inventory, cursor, shulker and carried backpack lost only gems");
+        check(inv.getItem(1).is(Items.EMERALD) && inv.getItem(1).getCount() == 5 && inv.getItem(0).isEmpty() && inv.getItem(4).isEmpty() && w.containerMenu.getCarried().isEmpty()
+                && inv.getItem(2).is(Items.SHULKER_BOX) && inv.getItem(3).get(DataComponents.CONTAINER) != null, "gems: stacks stay in their slots, the gem slots are just empty");
+
+        // ---- C. the ender chest ----
+        w.getEnderChestInventory().setItem(0, new ItemStack(Items.DIAMOND, 2));
+        w.getEnderChestInventory().setItem(5, Gems.legacy("magnet"));
+        w.getEnderChestInventory().setItem(9, boxWith(Gems.legacy("totem"), new ItemStack(Items.GOLD_NUGGET, 7)));
+        var enderBefore = exact(w.getEnderChestInventory().getItems());
+        check(GemSweep.sweep(w) && exact(w.getEnderChestInventory().getItems()).equals(noGems(enderBefore)) && w.getEnderChestInventory().getItem(5).isEmpty(), "gems: the ender chest loses only gems");
+
+        // ---- D. a chest the player opens, and a chest block entity (chunk load) ----
+        net.minecraft.world.SimpleContainer chest = new net.minecraft.world.SimpleContainer(27);
+        chest.setItem(0, new ItemStack(Items.DIAMOND_BLOCK, 3));
+        chest.setItem(4, Gems.legacy("core"));
+        chest.setItem(8, boxWith(new ItemStack(Items.COAL, 11), Gems.legacy("autofeed")));
+        chest.setItem(26, oldBackpack());
+        var chestBefore = exact(chest.getItems());
+        w.containerMenu = new net.minecraft.world.inventory.ChestMenu(net.minecraft.world.inventory.MenuType.GENERIC_9x3, 77, w.getInventory(), chest, 3);
+        check(GemSweep.sweep(w), "gems: opening a chest with gems sweeps it");
+        check(exact(chest.getItems()).equals(noGems(chestBefore)) && chest.getItem(4).isEmpty() && chest.getItem(0).getCount() == 3, "gems: the chest lost only gems (box and backpack inside included)");
+        w.containerMenu = w.inventoryMenu;
+        var pos = net.minecraft.core.BlockPos.containing(13, 110, 13);
+        server.overworld().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState());
+        var be = (net.minecraft.world.level.block.entity.ChestBlockEntity) server.overworld().getBlockEntity(pos);
+        be.setItem(0, Gems.legacy("totem"));
+        be.setItem(1, new ItemStack(Items.NETHERITE_INGOT));
+        be.setItem(2, boxWith(Gems.legacy("magnet"), new ItemStack(Items.AMETHYST_SHARD, 3)));
+        var beBefore = exact(contentsOf(be));
+        check(GemSweep.sweepContainer(be) && exact(contentsOf(be)).equals(noGems(beBefore)), "gems: a chest block entity loses only gems when its chunk loads");
+        server.overworld().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+
+        // ---- E. items on the ground ----
+        ItemEntity onGround = spawnLoose(w, Gems.legacy("enderchest"), 2.0, 0.0, 0);
+        ItemEntity boxOnGround = spawnLoose(w, boxWith(new ItemStack(Items.QUARTZ, 6), Gems.legacy("totem")), 2.0, 1.0, 0);
+        GemSweep.sweepItem(onGround); // (the entity-load hook may have done it already: the state is what counts)
+        GemSweep.sweepItem(boxOnGround);
+        check(onGround.isRemoved(), "gems: a gem on the ground is discarded");
+        check(!boxOnGround.isRemoved() && !Gems.has(boxOnGround.getItem())
+                && exact(List.of(boxOnGround.getItem())).equals(Map.of("minecraft:shulker_box/null", 1, "minecraft:quartz/null", 6)), "gems: a shulker on the ground only loses its gem " + exact(List.of(boxOnGround.getItem())));
+        boxOnGround.discard();
+
+        // ---- F. the window: gems and old ability items on open ----
+        ServerPlayer o = newPlayer("GemOpener");
+        o.setPos(8.5, 100, 8.5);
+        ItemStack berriesBag = oldBackpack();
+        net.minecraft.core.NonNullList<ItemStack> nn = net.minecraft.core.NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
+        berriesBag.get(DataComponents.CONTAINER).copyInto(nn);
+        nn.set(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES)); // the old vanilla ability item instead of a gem
+        berriesBag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(nn));
+        var openBefore = exact(rawOf(berriesBag));
+        BackpackMenu m = openBag(o, berriesBag);
+        var shown = exact(BackpackData.read(berriesBag));
+        check(shown.equals(noGems(openBefore)), "gems: opening the window shows everything but the gems; the ability item is not lost " + shown + " vs " + noGems(openBefore));
+        check(BackpackData.read(berriesBag).get(BackpackLayout.ABILITY_SLOT).isEmpty()
+                && BackpackData.read(berriesBag).subList(0, 108).stream().anyMatch(i -> i.is(Items.SWEET_BERRIES)), "gems: the old ability item moved to a free storage slot");
+        o.closeContainer();
+        check(!Gems.has(berriesBag) && exact(rawOf(berriesBag)).equals(noGems(openBefore)), "gems: closing saved the backpack clean, nothing else changed");
+
+        // ---- G. window sweep while open: a gem put into a window slot is deleted too ----
+        BackpackMenu m2 = openBag(o, ModItems.backpack());
+        m2.getSlot(0).set(Gems.legacy("totem")); // forced in, as a buggy mod could
+        o.containerMenu.getSlot(1).set(new ItemStack(Items.DIAMOND, 4));
+        check(GemSweep.sweep(o) && m2.getSlot(0).getItem().isEmpty() && m2.getSlot(1).getItem().getCount() == 4, "gems: a gem forced into the open window is swept, the diamonds stay");
+        o.closeContainer();
     }
 
     private static boolean rowMarked(BackpackMenu m, int start) {
@@ -2695,7 +2911,7 @@ public class ServerTest implements ModInitializer {
     }
 
     private void totemUpgrade() {
-        ServerPlayer q = powerPlayer("Refill", ModItems.TOTEM);
+        ServerPlayer q = powerPlayer("Refill", "totem");
         ItemStack bag = WornBackpack.get(q);
         var inv = q.getInventory();
         inv.setItem(5, new ItemStack(Items.TOTEM_OF_UNDYING));
@@ -2769,7 +2985,7 @@ public class ServerTest implements ModInitializer {
 
     /** Wearing the upgrade, pickaxe/shovel/sword in the tool slots, 64 dirt in the selected hotbar slot 0. */
     private ServerPlayer switcher(String name) {
-        ServerPlayer q = powerPlayer(name, ModItems.AUTOSWITCH);
+        ServerPlayer q = powerPlayer(name, "autoswitch");
         ItemStack bag = WornBackpack.get(q);
         put(bag, BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
         put(bag, BackpackLayout.TOOL_SLOT + 1, new ItemStack(Items.IRON_SHOVEL));
@@ -3452,7 +3668,7 @@ public class ServerTest implements ModInitializer {
             }
             case 8 -> new ItemStack(Items.TOTEM_OF_UNDYING);
             case 9 -> ModItems.backpack();
-            case 10 -> ModItems.power(ModItems.MAGNET);
+            case 10 -> new ItemStack(Items.HEART_OF_THE_SEA);
             case 11 -> {
                 ItemStack n = new ItemStack(Items.IRON_SWORD);
                 n.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("n" + r.nextInt(3)));

@@ -2,7 +2,6 @@ package dev.lumenmc.backpacks.power;
 
 import com.google.gson.JsonObject;
 import dev.lumenmc.backpacks.LumenBackpacks;
-import dev.lumenmc.backpacks.ModItems;
 import dev.lumenmc.backpacks.api.Backpacks;
 import dev.lumenmc.backpacks.mixin.ItemEntityAccessor;
 import java.util.Comparator;
@@ -29,11 +28,6 @@ public final class MagnetPower implements BackpackPower {
     @Override
     public Identifier id() {
         return ID;
-    }
-
-    @Override
-    public boolean accepts(ItemStack item) {
-        return ModItems.isPower(item, ModItems.MAGNET);
     }
 
     @Override

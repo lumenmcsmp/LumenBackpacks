@@ -1,8 +1,6 @@
 package dev.lumenmc.backpacks;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -20,8 +18,9 @@ import net.minecraft.world.item.component.ItemLore;
  * normally and just sees a renamed chest / shard. The mod's resource pack gives them their own look for the players who have it
  * (through {@code minecraft:custom_model_data}). Fire proofing of the dropped backpack is {@code mixin.ItemStackMixin}.
  *
- * <p>An item is "ours" when its {@code minecraft:custom_data} holds {@code {lumenbackpacks:"<kind>"}}: kind {@code backpack}, or
- * {@code power_<name>} for a power item. The recipes in the data pack build the very same stacks (a unit test compares them).
+ * <p>An item is "ours" when its {@code minecraft:custom_data} holds {@code {lumenbackpacks:"<kind>"}}: kind {@code backpack}. (Kinds
+ * {@code power_<name>} were the power gems of 0.13 and older: gone, see {@link Gems}, which deletes any that turns up.) The recipe in the
+ * data pack builds the very same stack (a unit test compares them).
  */
 public final class ModItems {
     /** custom_data key holding the kind. */
@@ -33,41 +32,6 @@ public final class ModItems {
 
     public static final Item BACKPACK_BASE = Items.CHEST;
 
-    public static final String CORE = "core";
-    public static final String MAGNET = "magnet";
-    public static final String AUTOFEED = "autofeed";
-    public static final String ENDERCHEST = "enderchest";
-    public static final String TOTEM = "totem";
-    public static final String AUTOSWITCH = "autoswitch";
-
-    /** Power name to its vanilla base item. Chosen to have no use of their own (and no trim/repair use). */
-    public static final Map<String, Item> POWER_BASES = new LinkedHashMap<>();
-    /** English names for clients without the mod. Must match en_us.json. */
-    public static final Map<String, String> POWER_NAMES = new LinkedHashMap<>();
-    static {
-        POWER_BASES.put(MAGNET, Items.HEART_OF_THE_SEA);
-        POWER_BASES.put(AUTOFEED, Items.NAUTILUS_SHELL);
-        POWER_BASES.put(ENDERCHEST, Items.SHULKER_SHELL);
-        POWER_BASES.put(TOTEM, Items.DISC_FRAGMENT_5);
-        POWER_BASES.put(AUTOSWITCH, Items.POPPED_CHORUS_FRUIT);
-        POWER_BASES.put(CORE, Items.PRISMARINE_CRYSTALS);
-        POWER_NAMES.put(MAGNET, "Magnet Power");
-        POWER_NAMES.put(AUTOFEED, "Autofeed Power");
-        POWER_NAMES.put(ENDERCHEST, "Ender Chest Power");
-        POWER_NAMES.put(TOTEM, "Totem Power");
-        POWER_NAMES.put(AUTOSWITCH, "AutoSwitch Power");
-        POWER_NAMES.put(CORE, "Power Core");
-    }
-    public static final Map<String, String> POWER_TIPS = new LinkedHashMap<>();
-    static {
-        POWER_TIPS.put(MAGNET, "Pulls nearby dropped items to you");
-        POWER_TIPS.put(AUTOFEED, "Eats food from the backpack when you get hungry");
-        POWER_TIPS.put(ENDERCHEST, "Opens your ender chest from the backpack");
-        POWER_TIPS.put(TOTEM, "Puts the next totem in your offhand after one saves you");
-        POWER_TIPS.put(AUTOSWITCH, "Picks the best tool or weapon for you");
-        POWER_TIPS.put(CORE, "Does nothing: a template for developers");
-    }
-    public static final String POWER_HINT = "Put it in its upgrade slot of a worn backpack";
     public static final String BACKPACK_NAME = "Backpack";
 
     private ModItems() {}
@@ -100,23 +64,6 @@ public final class ModItems {
         return s;
     }
 
-    /** A power item: {@code kind} is one of {@link #CORE}, {@link #MAGNET}, {@link #AUTOFEED}, {@link #ENDERCHEST}, {@link #TOTEM}, {@link #AUTOSWITCH}. */
-    public static ItemStack power(String kind) {
-        Item base = POWER_BASES.get(kind);
-        if (base == null) throw new IllegalArgumentException("unknown power item " + kind);
-        ItemStack s = new ItemStack(base);
-        s.set(DataComponents.CUSTOM_DATA, CustomData.of(tag("power_" + kind)));
-        s.set(DataComponents.ITEM_NAME, Component.translatableWithFallback("item.lumenbackpacks.power_" + kind, POWER_NAMES.get(kind)));
-        s.set(DataComponents.LORE, new ItemLore(List.of(
-                grayLine("lumenbackpacks.power." + kind + ".tip", POWER_TIPS.get(kind)),
-                Component.translatableWithFallback("lumenbackpacks.power.hint", POWER_HINT)
-                        .withStyle(s2 -> s2.withItalic(false).withColor(ChatFormatting.DARK_AQUA)))));
-        s.set(DataComponents.MAX_STACK_SIZE, 1);
-        s.set(DataComponents.RARITY, Rarity.RARE);
-        s.set(DataComponents.CUSTOM_MODEL_DATA, model("lumenbackpacks:power_" + kind));
-        return s;
-    }
-
     // ---- identification ----
 
     private static boolean has(ItemStack stack, String kind) {
@@ -129,13 +76,7 @@ public final class ModItems {
         return stack.is(BACKPACK_BASE) && has(stack, BACKPACK_KIND);
     }
 
-    /** Whether the stack is the power item {@code kind}. */
-    public static boolean isPower(ItemStack stack, String kind) {
-        Item base = POWER_BASES.get(kind);
-        return base != null && stack.is(base) && has(stack, "power_" + kind);
-    }
-
-    /** Any item of this mod (backpack, power item, window filler): protected from vanilla recipes and placement. */
+    /** Any item of this mod (backpack, window filler, an old gem not yet deleted): protected from vanilla recipes and placement. */
     public static boolean isOurs(ItemStack stack) {
         if (stack.isEmpty()) return false;
         CustomData d = stack.get(DataComponents.CUSTOM_DATA);

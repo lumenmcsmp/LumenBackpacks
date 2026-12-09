@@ -30,6 +30,7 @@ public final class LumenBackpacks implements ModInitializer {
         Net.init();
         dev.lumenmc.backpacks.power.AutoSwitch.init();
         BackpackEvents.init();
+        GemSweep.init();
         MigrationClaim.init();
         StrawBeds.init();
     }

@@ -3,7 +3,8 @@ package dev.lumenmc.backpacks;
 import dev.lumenmc.backpacks.api.Upgrade;
 import dev.lumenmc.backpacks.power.AutoSwitch;
 import dev.lumenmc.backpacks.power.EnderChestPower;
-import dev.lumenmc.backpacks.power.PowerState;
+import dev.lumenmc.backpacks.ability.Ability;
+import dev.lumenmc.backpacks.power.PowerRegistry;
 import dev.lumenmc.backpacks.power.Powers;
 import dev.lumenmc.backpacks.skin.Skins;
 import dev.lumenmc.backpacks.net.OpenedPayload;
@@ -233,17 +234,24 @@ public final class BackpackAccess {
         return action == POWER_ENDER && EnderChestPower.openFromButton(player);
     }
 
-    /** The upgrades page's switch: turns one installed upgrade of the open backpack on or off. */
+    /** The powers page's switch of a power: turns it on or off for the open backpack (all start off). False when the server turned it off. */
     public static boolean toggleUpgrade(ServerPlayer player, Upgrade upgrade) {
+        return toggle(player, upgrade.id(), upgrade.nameKey(), PowerRegistry.isEnabled(upgrade.id()));
+    }
+
+    /** The same for an ability. */
+    public static boolean toggleAbility(ServerPlayer player, Ability ability) {
+        return toggle(player, ability.stateId(), ability.nameKey(), ability.enabled());
+    }
+
+    private static boolean toggle(ServerPlayer player, Identifier id, String nameKey, boolean serverAllows) {
         BackpackMenu menu = openMenu(player);
-        if (menu == null) return false;
-        ItemStack item = menu.upgradeItem(upgrade);
-        if (!upgrade.accepts(item)) return false;
-        PowerState st = new PowerState(menu.serverContainer().owner(), upgrade.id());
-        boolean on = !st.getBoolean(Powers.ENABLED, true);
-        if (on) st.remove(Powers.ENABLED);
-        else st.setBoolean(Powers.ENABLED, false);
-        msg(player, on ? "lumenbackpacks.msg.power_on" : "lumenbackpacks.msg.power_off", item.getHoverName().getString());
+        if (menu == null || !serverAllows) return false;
+        ItemStack bag = menu.serverContainer().owner();
+        boolean on = !Powers.isOn(bag, id);
+        Powers.setOn(bag, id, on);
+        BackpackData.refreshLore(bag); // the tooltip lists what is on
+        msg(player, on ? "lumenbackpacks.msg.power_on" : "lumenbackpacks.msg.power_off", Lang.tr(player.clientInformation().language(), nameKey));
         return true;
     }
 

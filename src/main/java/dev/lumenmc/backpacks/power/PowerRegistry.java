@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.ItemStack;
 
 /** All powers. Other mods call {@link #register} from their initializer. */
 public final class PowerRegistry {
@@ -38,17 +37,6 @@ public final class PowerRegistry {
         return new ArrayList<>(POWERS.values());
     }
 
-    /** The power an item activates, or null. The first registered power that accepts the item wins. */
-    public static synchronized BackpackPower forItem(ItemStack item) {
-        if (item.isEmpty()) return null;
-        for (BackpackPower p : POWERS.values()) if (p.accepts(item)) return p;
-        return null;
-    }
-
-    public static boolean isPowerItem(ItemStack item) {
-        return forItem(item) != null;
-    }
-
     /** The power's defaults with the common {@code enabled} switch first (the power may define its own). */
     static JsonObject defaultsOf(BackpackPower power) {
         JsonObject out = new JsonObject();
@@ -60,6 +48,12 @@ public final class PowerRegistry {
     /** Whether the server config lets the power run at all ({@code powers.<id>.enabled}). */
     public static boolean isEnabled(BackpackPower power) {
         return Opts.bool(configOf(power), "enabled", true);
+    }
+
+    /** Whether the server lets the power with this id run (a power that is not registered counts as on: nothing to switch off). */
+    public static boolean isEnabled(Identifier id) {
+        BackpackPower p = get(id);
+        return p == null || isEnabled(p);
     }
 
     /** The power's options as configured (defaults filled in). */
