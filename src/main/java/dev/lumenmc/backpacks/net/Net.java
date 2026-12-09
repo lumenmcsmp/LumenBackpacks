@@ -45,15 +45,33 @@ public final class Net {
                     var m = BackpackAccess.openMenu(ctx.player());
                     if (m != null) m.handleWheel(ctx.player(), p.containerId(), p.delta());
                 }));
-        ServerPlayNetworking.registerGlobalReceiver(ToolBeltRequest.TYPE, (p, ctx) -> ctx.server().execute(() -> sendToolBelt(ctx.player())));
+        ServerPlayNetworking.registerGlobalReceiver(ToolBeltRequest.TYPE, (p, ctx) -> ctx.server().execute(() -> {
+            if (belt(ctx.player())) sendToolBelt(ctx.player());
+        }));
         ServerPlayNetworking.registerGlobalReceiver(ToolBeltPick.TYPE, (p, ctx) ->
-                ctx.server().execute(() -> dev.lumenmc.backpacks.power.AutoSwitch.takeTool(ctx.player(), p.slot())));
+                ctx.server().execute(() -> {
+                    if (belt(ctx.player())) dev.lumenmc.backpacks.power.AutoSwitch.takeTool(ctx.player(), p.slot());
+                }));
         ServerPlayNetworking.registerGlobalReceiver(WidePref.TYPE, (p, ctx) -> ctx.server().execute(() -> dev.lumenmc.backpacks.WideUi.prefer(ctx.player(), p.wide())));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> dev.lumenmc.backpacks.WideUi.forget(handler.getPlayer()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            dev.lumenmc.backpacks.WideUi.forget(handler.getPlayer());
+            BELT_LAST.remove(handler.getPlayer().getUUID());
+        });
         ServerPlayNetworking.registerGlobalReceiver(WearRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> BackpackAccess.toggleWear(ctx.player())));
         ServerPlayNetworking.registerGlobalReceiver(AppearanceRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> BackpackAccess.setAppearance(ctx.player(), p.skin(), p.name())));
+    }
+
+    private static final java.util.Map<java.util.UUID, Integer> BELT_LAST = new java.util.HashMap<>();
+
+    /** At most one tool belt request per player every 4 ticks: a forged packet flood cannot make the server rewrite the backpack all the time. */
+    static boolean belt(ServerPlayer p) {
+        int now = p.level().getServer().getTickCount();
+        Integer last = BELT_LAST.get(p.getUUID());
+        if (last != null && now >= last && now - last < 4) return false;
+        BELT_LAST.put(p.getUUID(), now);
+        return true;
     }
 
     /** The tool slots of the worn backpack for the wheel; nothing when the client has no wheel, nothing is worn or tools are off. */
