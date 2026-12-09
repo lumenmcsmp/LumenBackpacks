@@ -22,6 +22,8 @@ public final class BackpackView implements Container {
     public static final int U_LABEL = 2, U_SLOT = 11, U_SWITCH = 20, U_ABILITY_LABEL = 8, U_ABILITY = 17, U_LEFTOVER = 26;
     /** Upgrades page, view slot of the straw bed button (top left, free). */
     public static final int U_BED = 0;
+    /** Upgrades page, view slot of the button that opens the filters page. */
+    public static final int U_FILTERS = 1;
     /** Upgrades page, view slots of tool slots 4 and 5 (left of the upgrade slots). */
     public static final int U_TOOL = 9;
 
@@ -69,7 +71,7 @@ public final class BackpackView implements Container {
         return BackpackLayout.maxScroll(total);
     }
 
-    /** 0 = storage, 1 = upgrades. */
+    /** 0 = storage, 1 = upgrades, 2 = filters. */
     public int page() {
         return page;
     }
@@ -77,7 +79,7 @@ public final class BackpackView implements Container {
     /** Shows a page (the upgrades one only when the server has upgrade slots). Returns whether it changed. The caller resyncs. */
     @SuppressWarnings("deprecation")
     boolean setPage(int p) {
-        if (p == page || (p != 0 && (p != 1 || !powerSlot))) return false;
+        if (p == page || (p != 0 && (p != 1 || !powerSlot) && p != 2)) return false;
         page = p;
         leftoverReal = !backing.getItem(BackpackLayout.POWER_SLOT).isEmpty();
         return true;
@@ -96,6 +98,7 @@ public final class BackpackView implements Container {
     public int backingIndex(int view) {
         if (view >= 0 && view < visible) {
             if (page == 0) return scrollRow * BackpackLayout.COLUMNS + view;
+            if (page == 2) return -1; // the filters page has no real slots
             if (view >= U_SLOT && view < U_SLOT + BackpackLayout.UPGRADE_SLOTS) return BackpackLayout.UPGRADE_SLOT + view - U_SLOT;
             if (toolSlot && view >= U_TOOL && view < U_TOOL + BackpackLayout.TOOL_SLOTS - BackpackLayout.BASE_TOOL_SLOTS)
                 return BackpackLayout.toolSlot(BackpackLayout.BASE_TOOL_SLOTS + view - U_TOOL);

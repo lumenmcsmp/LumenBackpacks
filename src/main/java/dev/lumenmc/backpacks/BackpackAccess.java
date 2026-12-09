@@ -241,6 +241,26 @@ public final class BackpackAccess {
         return true;
     }
 
+    /** The filters page's switch: Save in backpack / Void for the open backpack (the player's own switch, kept on the backpack). */
+    public static boolean toggleFilter(ServerPlayer player, BackpackFilters.Fn fn) {
+        BackpackMenu menu = openMenu(player);
+        if (menu == null) return false;
+        ItemStack bag = menu.serverContainer().owner();
+        boolean on = !BackpackFilters.on(bag, fn);
+        BackpackFilters.setOn(bag, fn, on);
+        msg(player, on ? "lumenbackpacks.msg.power_on" : "lumenbackpacks.msg.power_off", Lang.tr(player.clientInformation().language(), "lumenbackpacks.ui.fn." + fn.key));
+        return true;
+    }
+
+    /** White list <-> black list of one function. */
+    public static boolean toggleFilterMode(ServerPlayer player, BackpackFilters.Fn fn) {
+        BackpackMenu menu = openMenu(player);
+        if (menu == null) return false;
+        ItemStack bag = menu.serverContainer().owner();
+        BackpackFilters.setWhite(bag, fn, !BackpackFilters.white(bag, fn));
+        return true;
+    }
+
     // ---- messages ----
 
     public static void msg(ServerPlayer player, String key, Object... args) {

@@ -106,11 +106,58 @@ final class UiItems {
         return make(Items.BARRIER, text(lang, "lumenbackpacks.ui.disabled"));
     }
 
+    /** "ON" in bold green or "OFF" in bold red, the same words everywhere a switch shows. */
+    static Component state(String lang, boolean on) {
+        return text(lang, on ? "lumenbackpacks.ui.state_on" : "lumenbackpacks.ui.state_off").copy()
+                .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.RED, ChatFormatting.BOLD);
+    }
+
+    /** A switch: lime pane with a glint and a green ON, or red pane and a red OFF (the glint tells them apart without colors too). */
+    static ItemStack onOff(String lang, boolean on, Component label, Component... lore) {
+        Component name = Component.empty().append(state(lang, on)).append(Component.literal(" ")).append(label.copy().withStyle(ChatFormatting.WHITE));
+        Component[] all = new Component[lore.length + 1];
+        System.arraycopy(lore, 0, all, 0, lore.length);
+        all[lore.length] = text(lang, on ? "lumenbackpacks.ui.click_off" : "lumenbackpacks.ui.click_on");
+        ItemStack s = make(on ? Items.STAINED_GLASS_PANE.lime() : Items.STAINED_GLASS_PANE.red(), name, all);
+        if (on) s.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        return s;
+    }
+
     static ItemStack switchItem(String lang, ItemStack power, boolean on) {
         if (power.isEmpty()) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, "lumenbackpacks.ui.no_upgrade"));
-        return make(on ? Items.STAINED_GLASS_PANE.lime() : Items.STAINED_GLASS_PANE.red(),
-                text(lang, on ? "lumenbackpacks.button.power_on" : "lumenbackpacks.button.power_off"), power.getHoverName(),
-                text(lang, "lumenbackpacks.button.power.tip"));
+        return onOff(lang, on, power.getHoverName(), text(lang, "lumenbackpacks.button.power.tip"));
+    }
+
+    static ItemStack filters(String lang) {
+        return make(Items.HOPPER, text(lang, "lumenbackpacks.ui.filters"), text(lang, "lumenbackpacks.ui.filters.tip"));
+    }
+
+    private static Component fnName(String lang, BackpackFilters.Fn f) {
+        return text(lang, "lumenbackpacks.ui.fn." + f.key);
+    }
+
+    /** The on/off switch of Save or Void; {@code serverOff} = the server config turned the function off. */
+    static ItemStack fnSwitch(String lang, BackpackFilters.Fn f, boolean on, boolean serverOff, boolean emptyList) {
+        if (serverOff) return make(Items.BARRIER, fnName(lang, f), text(lang, "lumenbackpacks.ui.fn.server_off"));
+        if (f == BackpackFilters.Fn.VOID && on && emptyList) {
+            return onOff(lang, true, fnName(lang, f), text(lang, "lumenbackpacks.ui.fn.void.tip"), text(lang, "lumenbackpacks.ui.fn.void.empty"));
+        }
+        return onOff(lang, on, fnName(lang, f), text(lang, "lumenbackpacks.ui.fn." + f.key + ".tip"));
+    }
+
+    static ItemStack fnMode(String lang, BackpackFilters.Fn f, boolean white) {
+        return make(white ? Items.STAINED_GLASS_PANE.white() : Items.STAINED_GLASS_PANE.black(),
+                text(lang, white ? "lumenbackpacks.ui.mode.white" : "lumenbackpacks.ui.mode.black"),
+                text(lang, white ? "lumenbackpacks.ui.mode.white.tip" : "lumenbackpacks.ui.mode.black.tip"), text(lang, "lumenbackpacks.ui.mode.tip"));
+    }
+
+    /** A filter entry: the real item (vanilla, with custom_data so it cannot be taken out) and what a click does. */
+    static ItemStack ghost(String lang, Item item) {
+        return make(item, new ItemStack(item).getItemName(), text(lang, "lumenbackpacks.ui.ghost.tip"));
+    }
+
+    static ItemStack ghostEmpty(String lang) {
+        return make(Items.STAINED_GLASS_PANE.lightGray(), text(lang, "lumenbackpacks.ui.ghost.empty"), text(lang, "lumenbackpacks.ui.ghost.empty.tip"));
     }
 
     static ItemStack strawBed(String lang, boolean needsHay) {

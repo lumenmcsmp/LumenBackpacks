@@ -28,6 +28,12 @@ A player can only get **one** backpack: worn, or in the inventory, offhand or cu
 - `/give` with a backpack to someone who has one drops it at their feet, reserved for them (vanilla behaviour for anything that does not fit; it despawns after 5 minutes like any drop).
 - Creative is not fully restricted: the creative inventory screen and `/item replace` write slots directly and can create a second one. Pickup and clicks in chests are limited in creative too.
 
+## Save in backpack, Void and filters
+Both work with the **worn** backpack only, for survival players, and have a switch per player (kept on the backpack) and one in the server config.
+- **Save in backpack** (on by default): what does not fit your inventory goes into the backpack. Order: a shulker box inside it that already holds that item, then the backpack's own slots (merging first), then any other shulker box inside. It only inserts: shulker boxes are never emptied, no backpack ever goes inside, and the 1 MB size cap is respected. LumenAutoShulker (inventory shulkers) runs first. The magnet also pulls what the backpack can take.
+- **Void** (off by default): an item you pick up whose type is on your Void list is discarded. No trash can, nothing is kept. An empty list never discards anything, not even as a black list.
+- **Filters page**: open it with a right click on the book of the control row (or the hopper button on the upgrades page). Each function has its switch (green ON / red OFF), a white/black list button and ghost item slots: click with an item on the cursor to add its type, click with an empty cursor to remove it. Ghosts are vanilla items marked in `custom_data` and can never be taken out. The lists live in the backpack's `custom_data`.
+
 ## Straw bed button
 On the **upgrades page**, top left, there is a straw bed button (a vanilla straw bed item, so it also shows for players without the mod; it needs `powerSlot`). Click it and a vanilla **straw bed** is laid on free ground next to you (facing first, two free blocks in a row on solid floor; it never replaces or breaks a block) and you go to sleep with the game's own bed code: night or thunderstorm only, no monsters near, not too far, Overworld only (elsewhere it vanishes). It does **not** move your respawn point, does not count for villagers, gives no advancement and is never an item. The bed disappears when you get up, the night passes or you leave it. Safety net: every bed is written to `<world>/lumenbackpacks/strawbeds.json` before it is placed and removed from there when its blocks are gone; on death, disconnect, being moved away, server stop or start, and when its chunk loads, anything left is removed (only blocks that are still a straw bed; anything else on those spots is left alone). Refused in adventure and spectator mode, near the spawn protection and outside the world border. Config: `strawBed` (see Server config).
 
@@ -113,6 +119,8 @@ Things the server does so the chest does not behave like a chest: placing it is 
 | `defaultSkin` | `lumenbackpacks:forest` | Skin for backpacks that never picked one |
 | `tooltipLines` | `5` | Item lines in the tooltip |
 | `strawBed` | see below | Straw bed button: `enabled` (`true`), `cooldownSeconds` (`10`, per player), `requireHayBale` (`false`; when `true` a use takes 1 hay bale from the open backpack or the inventory, only if the player really goes to sleep) |
+| `overflow` | `{enabled: true}` | Global switch of Save in backpack: when `false` nobody's pickups go to the backpack |
+| `voidItems` | `{enabled: true, notify: false}` | Global switch of Void; `notify` shows an action bar notice of what was discarded |
 | `powers` | `{}` | One section per power with its own options (filled in by each power) |
 
 Client: `config/lumenbackpacks-client.json` (`showInventoryButton`, `showWornBackpacks`).

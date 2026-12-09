@@ -3,6 +3,7 @@ package dev.lumenmc.backpacks.gametest;
 import dev.lumenmc.backpacks.BackpackAccess;
 import dev.lumenmc.backpacks.BackpackData;
 import dev.lumenmc.backpacks.BackpackFilters;
+import dev.lumenmc.backpacks.FilterPage;
 import dev.lumenmc.backpacks.BackpackLayout;
 import dev.lumenmc.backpacks.BackpackMenu;
 import dev.lumenmc.backpacks.BackpackRef;
@@ -286,6 +287,7 @@ public class ServerTest implements ModInitializer {
             strawBed();
             pickups();
             voidPickups();
+            filtersPage();
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.5.0 tests threw " + ex);
@@ -522,6 +524,106 @@ public class ServerTest implements ModInitializer {
         // a backpack is never voided, even when listed (kept for the one-backpack rule)
         BackpackFilters.put(bag, BackpackFilters.Fn.VOID, 1, Items.CHEST, 7);
         check(!dev.lumenmc.backpacks.Pickups.wouldVoid(q, ModItems.backpack()), t + "a backpack is never voided");
+    }
+
+    private void filtersPage() {
+        String t = "filters: ";
+        for (int size : new int[]{27, 108}) {
+            int saved = Config.INSTANCE.storageSlots;
+            Config.INSTANCE.storageSlots = size;
+            ServerPlayer q = pickupPlayer("Filt" + size);
+            BackpackMenu m = openBag(q, ModItems.backpack());
+            ItemStack bag = m.serverContainer().owner();
+            int rows = m.visibleStorageSlots() / 9;
+            String s = t + size + " ";
+            // reach the page: book (right click) from the storage page, back from it
+            m.clicked(m.storageSlots() + BackpackView.C_UPGRADES, 1, ContainerInput.PICKUP, q);
+            check(m.page() == 2, s + "right click on the book opens the filters page");
+            m.clicked(m.storageSlots() + BackpackView.C_UPGRADES, 0, ContainerInput.PICKUP, q);
+            check(m.page() == 0, s + "the button goes back to the storage page");
+            m.clicked(m.storageSlots() + BackpackView.C_UPGRADES, 0, ContainerInput.PICKUP, q);
+            check(m.page() == 1 && ModItems.isUiFiller(m.getSlot(BackpackView.U_FILTERS).getItem()), s + "the upgrades page has the filters button");
+            m.clicked(BackpackView.U_FILTERS, 0, ContainerInput.PICKUP, q);
+            check(m.page() == 2, s + "and it opens the filters page");
+            // every slot of the page is a filler: nothing can be taken
+            boolean allFiller = true;
+            for (int i = 0; i < m.visibleStorageSlots(); i++) allFiller &= ModItems.isUiFiller(m.getSlot(i).getItem());
+            check(allFiller, s + "the whole page is vanilla fillers");
+            // switches
+            int saveToggle = FilterPage.toggleSlot(BackpackFilters.Fn.SAVE, rows), voidToggle = FilterPage.toggleSlot(BackpackFilters.Fn.VOID, rows);
+            check(m.getSlot(saveToggle).getItem().is(Items.STAINED_GLASS_PANE.lime()) && m.getSlot(voidToggle).getItem().is(Items.STAINED_GLASS_PANE.red()),
+                    s + "Save shows ON (green) and Void OFF (red) by default");
+            m.clicked(voidToggle, 0, ContainerInput.PICKUP, q);
+            m.clicked(saveToggle, 0, ContainerInput.PICKUP, q);
+            check(BackpackFilters.on(bag, BackpackFilters.Fn.VOID) && !BackpackFilters.on(bag, BackpackFilters.Fn.SAVE)
+                    && m.getSlot(voidToggle).getItem().is(Items.STAINED_GLASS_PANE.lime()) && m.getSlot(saveToggle).getItem().is(Items.STAINED_GLASS_PANE.red()),
+                    s + "clicking flips the player's switches and the colors");
+            m.clicked(saveToggle, 0, ContainerInput.PICKUP, q);
+            // modes
+            int voidMode = FilterPage.modeSlot(BackpackFilters.Fn.VOID, rows);
+            check(m.getSlot(voidMode).getItem().is(Items.STAINED_GLASS_PANE.white()), s + "Void starts as a white list");
+            m.clicked(voidMode, 0, ContainerInput.PICKUP, q);
+            check(!BackpackFilters.white(bag, BackpackFilters.Fn.VOID) && m.getSlot(voidMode).getItem().is(Items.STAINED_GLASS_PANE.black()), s + "the mode button flips it");
+            m.clicked(voidMode, 0, ContainerInput.PICKUP, q);
+            // ghost slots: click with an item on the cursor; the cursor keeps its item
+            var before = census(q);
+            q.getInventory().setItem(30, new ItemStack(Items.GRAVEL, 12));
+            m.setCarried(q.getInventory().getItem(30).copy());
+            q.getInventory().setItem(30, ItemStack.EMPTY);
+            int g0 = FilterPage.ghostSlot(BackpackFilters.Fn.VOID, rows, 0), g1 = FilterPage.ghostSlot(BackpackFilters.Fn.VOID, rows, 1);
+            m.clicked(g0, 0, ContainerInput.PICKUP, q);
+            check(BackpackFilters.listed(bag, BackpackFilters.Fn.VOID, new ItemStack(Items.GRAVEL)) && m.getCarried().is(Items.GRAVEL) && m.getCarried().getCount() == 12,
+                    s + "an item on the cursor is added as a ghost and stays on the cursor");
+            check(m.getSlot(g0).getItem().is(Items.GRAVEL) && ModItems.isUiFiller(m.getSlot(g0).getItem()), s + "the ghost is a vanilla item marked as UI");
+            m.clicked(g1, 0, ContainerInput.PICKUP, q);
+            check(BackpackFilters.items(bag, BackpackFilters.Fn.VOID).size() == 1, s + "the same type is not added twice");
+            m.clicked(g1 + 1, 0, ContainerInput.PICKUP, q); // an empty slot further on: appended in order
+            check(BackpackFilters.items(bag, BackpackFilters.Fn.VOID).size() == 1, s + "same item again in another slot: refused");
+            m.setCarried(new ItemStack(Items.DIRT));
+            m.clicked(g1, 0, ContainerInput.PICKUP, q);
+            check(BackpackFilters.items(bag, BackpackFilters.Fn.VOID).size() == 2 && m.getSlot(g1).getItem().is(Items.DIRT), s + "a second type goes in the next slot");
+            m.setCarried(ItemStack.EMPTY);
+            // ghost can never be taken: shift-click, swap, pickup with empty cursor all only edit the list
+            m.clicked(g1, 0, ContainerInput.PICKUP, q);
+            check(m.getCarried().isEmpty() && BackpackFilters.items(bag, BackpackFilters.Fn.VOID).size() == 1, s + "clicking a ghost with an empty cursor removes it, never picks it up");
+            m.clicked(g0, 0, ContainerInput.QUICK_MOVE, q);
+            check(q.getInventory().getItem(30).isEmpty() && invCount(q, Items.GRAVEL) == 0, s + "shift-click on a ghost gives no item");
+            m.clicked(g0, 3, ContainerInput.SWAP, q);
+            check(invCount(q, Items.GRAVEL) == 0 && m.getCarried().isEmpty(), s + "a hotbar swap on a ghost gives no item");
+            // a backpack on the cursor is refused
+            m.setCarried(ModItems.backpack());
+            m.clicked(FilterPage.ghostSlot(BackpackFilters.Fn.SAVE, rows, 0), 0, ContainerInput.PICKUP, q);
+            check(BackpackFilters.items(bag, BackpackFilters.Fn.SAVE).isEmpty(), s + "a backpack cannot be a filter entry");
+            m.setCarried(ItemStack.EMPTY);
+            // conservation: nothing is created or lost by any of this, and no filler leaves the window
+            BackpackFilters.setItems(bag, BackpackFilters.Fn.VOID, List.of());
+            Map<String, Integer> now = census(q);
+            now.merge("minecraft:gravel", 0, Integer::sum);
+            check(now.getOrDefault("minecraft:gravel", 0) == 0 && ModItems.isUiFiller(m.getCarried()) == false, s + "no items appeared");
+            // the filters survive closing and are on the stack
+            BackpackFilters.put(bag, BackpackFilters.Fn.SAVE, 0, Items.DIAMOND, 7);
+            q.closeContainer();
+            check(BackpackFilters.listed(bag, BackpackFilters.Fn.SAVE, new ItemStack(Items.DIAMOND)), s + "the filters stay on the backpack after closing");
+            Config.INSTANCE.storageSlots = saved;
+        }
+
+        // Save with a filter: black list keeps diamonds out, white list only takes them
+        ServerPlayer q = pickupPlayer("FiltSave");
+        ItemStack bag = WornBackpack.get(q);
+        fillInventory(q, Items.COBBLESTONE);
+        BackpackFilters.put(bag, BackpackFilters.Fn.SAVE, 0, Items.DIAMOND, 7);
+        ItemStack d = new ItemStack(Items.DIAMOND, 3), e = new ItemStack(Items.EMERALD, 3);
+        q.getInventory().add(d);
+        q.getInventory().add(e);
+        check(d.getCount() == 3 && e.isEmpty() && bagView(q).count(s -> s.is(Items.EMERALD)) == 3, t + "black list: a listed item stays out, the rest is saved");
+        BackpackFilters.setWhite(bag, BackpackFilters.Fn.SAVE, true);
+        d = new ItemStack(Items.DIAMOND, 3);
+        e = new ItemStack(Items.EMERALD, 3);
+        q.getInventory().add(d);
+        q.getInventory().add(e);
+        check(d.isEmpty() && e.getCount() == 3, t + "white list: only the listed item is saved");
+        // a single player, two functions: the lists are independent
+        check(BackpackFilters.items(bag, BackpackFilters.Fn.VOID).isEmpty(), t + "the Void list is untouched by the Save list");
     }
 
     // ---- 0.7.0 abilities ----
@@ -2208,7 +2310,7 @@ public class ServerTest implements ModInitializer {
         ServerPlayer q = freshPlayer("NoUp");
         BackpackMenu m = openBag(q, ModItems.backpack());
         m.clicked(m.controlStart() + BackpackView.C_UPGRADES, 0, ContainerInput.PICKUP, q);
-        check(m.page() == 0, "powerSlot off: the upgrades page does not open");
+        check(m.page() == 2 && !m.showPage(1), "powerSlot off: the book opens the filters page, never the upgrades page");
         q.closeContainer();
         cfg.powerSlot = true;
 

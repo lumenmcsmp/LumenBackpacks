@@ -27,6 +27,8 @@ import org.jspecify.annotations.Nullable;
  * <pre>
  * control row: [look] [wear] [up] [TOOL] [TOOL] [TOOL] [upgrades] [down] [ender chest]
  * </pre>
+ * Page 2 is the filters page ({@link FilterPage}): the Save and Void switches, their white/black list mode and their ghost item slots. The
+ * book opens the upgrades page (right click: the filters page, or left click when the server has no upgrades page).
  * The upgrades page also has the straw bed button (top left, {@link StrawBeds}). The upgrades button swaps the storage rows for the upgrades page ({@link BackpackView}) in the same window, and back.
  * [TOOL] are real slots; the rest are vanilla filler items whose clicks the server turns into actions ({@link #clicked}).
  * Scroll position and page live only in this menu (never saved).
@@ -203,6 +205,7 @@ public class BackpackMenu extends ChestMenu {
                 .append('|').append(Config.INSTANCE.strawBed.enabled).append(Config.INSTANCE.strawBed.requireHayBale);
         for (Upgrade u : Upgrade.values()) sig.append('|').append(ItemStack.hashItemAndComponents(upgradeItem(u))).append(upgradeOn(u));
         sig.append('|').append(ItemStack.hashItemAndComponents(container.getItem(BackpackLayout.ABILITY_SLOT)));
+        sig.append('|').append(BackpackData.tag(bag, BackpackFilters.KEY).hashCode()).append(Config.INSTANCE.overflow.enabled).append(Config.INSTANCE.voidItems.enabled);
         if (sig.toString().equals(uiSignature)) return;
         uiSignature = sig.toString();
 
@@ -213,17 +216,51 @@ public class BackpackMenu extends ChestMenu {
         view.setFiller(storage + BackpackView.C_UP, UiItems.scroll(lang, true, paging && view.scrollRow() > 0, first, first + shown - 1, rows));
         view.setFiller(storage + BackpackView.C_DOWN, UiItems.scroll(lang, false, paging && view.scrollRow() < view.maxScroll(), first, first + shown - 1, rows));
         for (int i = 0; i < BackpackLayout.BASE_TOOL_SLOTS; i++) view.setFiller(storage + BackpackView.C_TOOL + i, UiItems.disabled(lang));
-        view.setFiller(storage + BackpackView.C_UPGRADES, !data.powerSlot() ? UiItems.disabled(lang) : paging ? UiItems.upgrades(lang) : UiItems.back(lang));
+        view.setFiller(storage + BackpackView.C_UPGRADES, paging ? (data.powerSlot() ? UiItems.upgrades(lang) : UiItems.filters(lang)) : UiItems.back(lang));
         view.setFiller(storage + BackpackView.C_ENDER, UiItems.ender(lang, ender));
         if (paging) return;
 
         for (int i = 0; i < storage; i++) view.setFiller(i, UiItems.pad(Items.STAINED_GLASS_PANE.gray()));
+        if (view.page() == 2) {
+            fillFilters(lang, bag);
+            return;
+        }
+        view.setFiller(BackpackView.U_FILTERS, UiItems.filters(lang));
         for (Upgrade u : Upgrade.values()) {
             view.setFiller(BackpackView.U_LABEL + u.ordinal(), UiItems.upgradeLabel(lang, u.kind()));
             view.setFiller(BackpackView.U_SWITCH + u.ordinal(), UiItems.switchItem(lang, upgradeItem(u), upgradeOn(u)));
         }
         if (Config.INSTANCE.strawBed.enabled) view.setFiller(BackpackView.U_BED, UiItems.strawBed(lang, Config.INSTANCE.strawBed.requireHayBale));
         view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang, container.getItem(BackpackLayout.ABILITY_SLOT)));
+    }
+
+    private void fillFilters(String lang, ItemStack bag) {
+        int rows = storage / BackpackLayout.COLUMNS;
+        for (BackpackFilters.Fn f : BackpackFilters.Fn.values()) {
+            boolean serverOff = f == BackpackFilters.Fn.SAVE ? !Config.INSTANCE.overflow.enabled : !Config.INSTANCE.voidItems.enabled;
+            var ids = BackpackFilters.items(bag, f);
+            view.setFiller(FilterPage.toggleSlot(f, rows), UiItems.fnSwitch(lang, f, BackpackFilters.on(bag, f), serverOff, ids.isEmpty()));
+            view.setFiller(FilterPage.modeSlot(f, rows), UiItems.fnMode(lang, f, BackpackFilters.white(bag, f)));
+            for (int i = 0; i < FilterPage.capacity(rows); i++) {
+                var item = i < ids.size() ? net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(ids.get(i)) : java.util.Optional.<net.minecraft.world.item.Item>empty();
+                view.setFiller(FilterPage.ghostSlot(f, rows, i), item.isPresent() ? UiItems.ghost(lang, item.get()) : UiItems.ghostEmpty(lang));
+            }
+        }
+    }
+
+    /** A click on the filters page: the switches, the list modes and the ghost slots (the item on the cursor is never taken). */
+    private void filterAction(int slot, int button, ContainerInput input) {
+        FilterPage.Cell c = FilterPage.at(slot, storage / BackpackLayout.COLUMNS);
+        if (c == null) return;
+        switch (c.kind()) {
+            case TOGGLE -> BackpackAccess.toggleFilter(owner, c.fn());
+            case MODE -> BackpackAccess.toggleFilterMode(owner, c.fn());
+            case GHOST -> {
+                ItemStack held = getCarried();
+                if (held.isEmpty() || ModItems.isUiFiller(held)) BackpackFilters.remove(container.owner(), c.fn(), c.index());
+                else if (!BackpackData.isBackpack(held)) BackpackFilters.put(container.owner(), c.fn(), c.index(), held.getItem(), FilterPage.capacity(storage / BackpackLayout.COLUMNS));
+            }
+        }
     }
 
     @Override
@@ -266,6 +303,14 @@ public class BackpackMenu extends ChestMenu {
 
     private void action(int slot, int button, ContainerInput input) {
         if (slot < storage) {
+            if (view.page() == 2) {
+                filterAction(slot, button, input);
+                return;
+            }
+            if (view.page() == 1 && slot == BackpackView.U_FILTERS) {
+                showPage(2);
+                return;
+            }
             int u = slot - BackpackView.U_SWITCH;
             if (view.page() == 1 && u >= 0 && u < Upgrade.values().length) BackpackAccess.toggleUpgrade(owner, Upgrade.values()[u]);
             else if (view.page() == 1 && slot == BackpackView.U_BED && Config.INSTANCE.strawBed.enabled) {
@@ -278,7 +323,10 @@ public class BackpackMenu extends ChestMenu {
             case BackpackView.C_WEAR -> BackpackAccess.toggleWear(owner);
             case BackpackView.C_UP -> scrollBy(-step(button, input));
             case BackpackView.C_DOWN -> scrollBy(step(button, input));
-            case BackpackView.C_UPGRADES -> showPage(1 - view.page());
+            case BackpackView.C_UPGRADES -> {
+                if (view.page() != 0) showPage(0);
+                else showPage(data.powerSlot() && button != 1 ? 1 : 2); // right click: filters
+            }
             case BackpackView.C_ENDER -> BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
             default -> {}
         }
