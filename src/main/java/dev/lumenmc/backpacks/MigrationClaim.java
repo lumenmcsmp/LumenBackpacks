@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -24,6 +25,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -51,6 +53,7 @@ public final class MigrationClaim {
     /** Storage slots of the backpack a claim delivers. */
     public static final int CLAIM_SLOTS = BackpackLayout.DEFAULT_STORAGE;
     private static final int BOX_SLOTS = 27;
+    private static final String OLD_MOD = "travelersbackpack";
 
     /** Gives the finished backpacks (and any item that cannot go in one) to the player. Replaceable so tests can make it fail. */
     @FunctionalInterface
@@ -66,9 +69,31 @@ public final class MigrationClaim {
     private MigrationClaim() {}
 
     public static void init() {
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> tryClaim(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            if (!FabricLoader.getInstance().isModLoaded(OLD_MOD)) dropOldModifiers(handler.getPlayer());
+            tryClaim(handler.getPlayer());
+        });
         // a player who joined on the death screen is served once they respawn
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> tryClaim(newPlayer));
+    }
+
+    /**
+     * Traveler's Backpack saves its ability bonuses (reach, armor, speed) as permanent attribute modifiers in the player data, so they
+     * would stay forever once that mod is removed. Removes every modifier of its namespace.
+     */
+    public static int dropOldModifiers(ServerPlayer player) {
+        int removed = 0;
+        for (var attribute : BuiltInRegistries.ATTRIBUTE.asHolderIdMap()) {
+            var instance = player.getAttribute(attribute);
+            if (instance == null) continue;
+            for (var modifier : List.copyOf(instance.getModifiers())) {
+                if (!modifier.id().getNamespace().equals(OLD_MOD)) continue;
+                instance.removeModifier(modifier.id());
+                removed++;
+            }
+        }
+        if (removed > 0) LumenBackpacks.LOGGER.info("Removed {} leftover attribute modifier(s) of {} from {}", removed, OLD_MOD, player.getGameProfile().name());
+        return removed;
     }
 
     private static void tryClaim(ServerPlayer player) {

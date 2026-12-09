@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.2 - leftover Traveler's bonuses
+- Traveler's Backpack saved its ability bonuses (reach, armor, speed) in the player data, where they stayed after removing it. They are now removed when the player joins (only while that mod is not installed).
+
 ## 0.7.1 - migration converter: places it did not look at
 - The converter now migrates a Traveler's backpack held in the offhand or an armor slot.
 - It fails the run (instead of ignoring it) when a backpack with contents sits in a carried shulker, a container block or an entity. `--region-scan` also reads the `entities` folders.

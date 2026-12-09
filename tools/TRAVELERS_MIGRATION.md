@@ -96,6 +96,11 @@ python3 -I -m unittest discover -s tools -p 'test_*.py'     # converter, synthet
 `src/test/resources/migration/example-claim.nbt` is a synthetic claim made by the tool (regenerate with
 `python3 -I tools/test_travelers_migrate.py --write-example src/test/resources/migration/example-claim.nbt`).
 
+## Player data left behind
+
+- The first time a player is saved without Traveler's installed, its attachment is gone from their `.dat`: the backup of step 1 is the only copy.
+- Its ability bonuses are ordinary attribute modifiers and would survive; LumenBackpacks removes them on join.
+
 ## Limits
 
 - Reads Anvil chunks stored with gzip/zlib/uncompressed (and external `.mcc`); lz4-compressed regions are counted and skipped

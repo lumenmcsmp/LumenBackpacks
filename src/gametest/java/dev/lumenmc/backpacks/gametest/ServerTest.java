@@ -1297,6 +1297,18 @@ public class ServerTest implements ModInitializer {
         out = dev.lumenmc.backpacks.MigrationClaim.claim(j);
         check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && fileClaimed(real), "claim by uuid from the world folder works");
 
+        // leftover Traveler's ability bonuses saved in player data are removed; other modifiers stay
+        ServerPlayer m = freshPlayer("OldMods");
+        var reach = m.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.BLOCK_INTERACTION_RANGE);
+        double base = reach.getValue();
+        reach.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(Identifier.parse("travelersbackpack:test_reach"), 1.0,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+        reach.addPermanentModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(Identifier.parse("example:keep"), 0.5,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+        int stripped = dev.lumenmc.backpacks.MigrationClaim.dropOldModifiers(m);
+        check(stripped == 1 && reach.getValue() == base + 0.5 && dev.lumenmc.backpacks.MigrationClaim.dropOldModifiers(m) == 0,
+                "old Traveler's attribute modifiers are removed, others stay (" + stripped + ")");
+
         // 7. a claim written by tools/travelers_migrate.py (synthetic example in src/test/resources/migration) is accepted and fully delivered
         ServerPlayer k = freshPlayer("ClaimK");
         java.nio.file.Path example = java.nio.file.Files.createTempDirectory("lbclaim").resolve("example.nbt");
