@@ -132,6 +132,9 @@ public final class Gems {
 
     /** Same for a live container (every change goes through {@code setItem}, so it is saved and synced like any other). */
     public static boolean cleanContainer(Container c) {
+        // an unopened loot chest rolls its loot on the first getItem(): that marks the chunk dirty and forces a chunk load, which
+        // deadlocks the server thread when this runs while neighbouring chunks are still being generated (watchdog crash)
+        if (c instanceof net.minecraft.world.RandomizableContainer r && r.getLootTable() != null) return false;
         boolean changed = false;
         for (int i = 0; i < c.getContainerSize(); i++) {
             ItemStack s = c.getItem(i);
