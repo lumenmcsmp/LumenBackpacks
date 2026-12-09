@@ -9,7 +9,7 @@
 Source of truth is the **live player data** (`<world>/players/data/<uuid>.dat`), not the `backpacks/` death backups:
 
 - the equipped backpack (Fabric attachment `travelersbackpack:travelers_backpack`),
-- any Traveler's backpack carried in `Inventory` or `EnderItems`,
+- any Traveler's backpack carried in `Inventory`, `equipment` (offhand, armor slots) or `EnderItems`,
 - optionally (`--region-scan`) backpacks **placed as blocks** in the world, read from the `.mca` files (read only, never edited).
 
 Per player everything goes into **one** claim, delivered as **one backpack of 54 slots**:
@@ -36,6 +36,8 @@ the mod picks the skin with that name and any other type (`standard`, `spider`..
 Every run computes, per player and per item id, `input + gifted shulker boxes = claim + dropped` and **exits with 1 when any id does not close**
 (then no claim is written; the report is). Fluids are tracked as `fluid:<id>` (81000 units = 1 bucket).
 A Traveler's backpack with contents nested inside a shulker is refused rather than silently emptied.
+The run also fails when a backpack with contents sits somewhere nothing migrates: inside a carried shulker, or (with `--region-scan`)
+in a chest or other container block, as a dropped item, in an item frame, minecart or boat. Take it out by hand and run again.
 
 ## Commands
 
@@ -47,7 +49,7 @@ python3 -I tools/travelers_migrate.py convert <playerdata_dir> --out <dir> [--us
 
 - `scan` lists who has what and writes nothing.
 - `convert` is a **dry run** (report on stdout) until you add `--apply`.
-- `--region-scan` reads `.mca` files (default: `dimensions/minecraft/*/region` next to `players/data`; or pass `--region-dir`).
+- `--region-scan` reads `.mca` files (default: `dimensions/minecraft/*/{region,entities}` next to `players/data`; or pass `--region-dir`).
   Placed blocks have no known owner. Without `--orphan-owner` each one with items is written to `<out>/orphans/orphan-<id>.nbt`
   (no recipient: rename it to `<uuid>.nbt` yourself when you pick one). With `--orphan-owner UUID` the contents are merged into
   that player's claim. Empty blocks are only reported.
@@ -64,7 +66,7 @@ The rehearsal on an old copy proves nothing about today's items: the claims must
 
 1. Back up the world, `mods/` and `config/`.
 2. **Stop the server** and check the process is gone (a running server rewrites the `.dat` files every few minutes and on logout).
-3. **Now** copy `<world>/players/data`, the region folders (`<world>/dimensions/minecraft/*/region`) and `usercache.json` into a fresh,
+3. **Now** copy `<world>/players/data`, the region and entity folders (`<world>/dimensions/minecraft/*/region` and `*/entities`) and `usercache.json` into a fresh,
    private work directory, keeping the same relative layout. Never reuse the copy or the output of a rehearsal.
 4. Dry run on that copy and read the report:
    `python3 -I tools/travelers_migrate.py convert <copy>/players/data --out <out> --usercache <copy>/usercache.json --region-scan [--orphan-owner <uuid>]`

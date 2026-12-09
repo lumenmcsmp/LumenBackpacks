@@ -221,6 +221,41 @@ class ConversionTest(unittest.TestCase):
             tm.claim_bytes([item('minecraft:stone', 1, **{P + 'x': nbt.Int(1)})], 'standard')
 
 
+class MissedPlacesTest(unittest.TestCase):
+    def test_backpack_in_offhand_or_armor_slot_is_migrated(self):
+        data = player()
+        data['equipment'] = {'offhand': backpack('bee', contents=[(0, item('minecraft:diamond', 3))]), 'chest': item(P + 'hose', 1)}
+        p = plan(data)
+        self.assertEqual([s.kind for s in p.sources], ['equipment'])
+        self.assertEqual([i['id'] for i in p.items], ['minecraft:diamond'])
+        self.assertEqual(p.dropped[P + 'hose'], 1)
+        self.assertTrue(balance_ok(p))
+        cleaned, _ = tm.clean_player_data(data)
+        self.assertEqual(cleaned['equipment'], {})
+
+    def test_backpack_with_contents_in_a_carried_shulker_fails_the_run(self):
+        full = backpack('bee', contents=[(0, item('minecraft:diamond', 3))])
+        with tempfile.TemporaryDirectory() as d:
+            pd = os.path.join(d, 'pd')
+            os.makedirs(pd)
+            write_dat(pd, U1, player(att=backpack(), inventory=[(0, shulker(full))]))
+            out = os.path.join(d, 'out')
+            code, text = run_cli('convert', pd, '--out', out, '--apply')[:2]
+            self.assertEqual(code, 1)
+            self.assertIn('nothing migrates', text)
+            self.assertFalse(os.path.exists(os.path.join(out, 'lumenbackpacks')))
+
+    def test_region_scan_reports_backpacks_in_containers_and_entities(self):
+        full = backpack('bee', contents=[(0, item('minecraft:diamond', 3))])
+        chest = {'id': 'minecraft:chest', 'x': nbt.Int(1), 'y': nbt.Int(2), 'z': nbt.Int(3), 'Items': tlist([dict(full, Slot=nbt.Byte(0))])}
+        drop = {'id': 'minecraft:item', 'Item': full}
+        empty = {'id': 'minecraft:item', 'Item': backpack('bee')}
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'r.0.0.mca')
+            make_mca(path, {0: {'block_entities': tlist([chest])}, 1: {'Entities': tlist([drop, empty])}})
+            self.assertEqual(len(tm.scan_region_file(path)['hidden']), 2)
+
+
 def run_cli(*argv):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

@@ -66,6 +66,25 @@ def is_backpack(stack):
     return any(k in comps for k in (PREFIX + 'storage_slots', PREFIX + 'tier', PREFIX + 'backpack_container', PREFIX + 'tools_container'))
 
 
+def has_contents(stack):
+    comps = stack.get('components') or {}
+    return bool(entries(comps.get(PREFIX + 'backpack_container')) or entries(comps.get(PREFIX + 'tools_container')))
+
+
+def hidden_backpacks(value, known=(), path=''):
+    """Paths of Traveler's backpacks WITH contents anywhere in an NBT tree, except the `known` ones (by identity).
+    Those would be lost without a trace: nothing migrates them."""
+    if isinstance(value, dict):
+        if any(value is k for k in known):
+            return []
+        if isinstance(value.get('id'), str) and is_backpack(value) and has_contents(value):
+            return ['%s (%s)' % (path, value['id'])]
+        return [h for k, v in value.items() for h in hidden_backpacks(v, known, path + '/' + str(k))]
+    if isinstance(value, list):
+        return [h for i, v in enumerate(value) for h in hidden_backpacks(v, known, path + '[%d]' % i)]
+    return []
+
+
 def entries(lst):
     """Entries of a `{slot,item}` list sorted by slot -> item stacks."""
     out = [e for e in (lst or []) if isinstance(e, dict) and isinstance(e.get('item'), dict)]
@@ -236,7 +255,7 @@ class Layout:
 # ------------------------------------------------------------------ sources
 class Source:
     def __init__(self, kind, stack, where=''):
-        self.kind = kind          # attachment | inventory | enderchest | block
+        self.kind = kind          # attachment | inventory | enderchest | equipment | block
         self.stack = stack
         self.where = where
         comps = stack.get('components') or {}
@@ -272,7 +291,8 @@ class Source:
 
 
 def sources_of_player(data):
-    """Live sources of one player: equipped attachment, carried backpacks (Inventory, EnderItems), plus loose Traveler's items."""
+    """Live sources of one player: equipped attachment, carried backpacks (Inventory, equipment = offhand / armor slots,
+    EnderItems), plus loose Traveler's items."""
     srcs, loose = [], []
     att = (data.get('fabric:attachments') or {}).get(ATTACHMENT)
     if isinstance(att, dict) and is_backpack(att):
@@ -285,6 +305,13 @@ def sources_of_player(data):
                 srcs.append(Source(kind, st, '%s slot %d' % (key, int(st.get('Slot', 0)))))
             else:
                 loose.append((key, int(st.get('Slot', 0)), st))
+    for slot, st in sorted((data.get('equipment') or {}).items()):
+        if not is_travelers(st):
+            continue
+        if is_backpack(st):
+            srcs.append(Source('equipment', st, 'equipment ' + slot))
+        else:
+            loose.append(('equipment', slot, st))
     return srcs, loose
 
 
@@ -293,6 +320,7 @@ class PlayerPlan:
         self.uuid, self.name = uuid, name
         self.data_version = int(data.get('DataVersion', 0))
         self.sources, self.loose = sources_of_player(data)
+        self.hidden = hidden_backpacks(data, [s.stack for s in self.sources])
         self.items = []
         self.type = ''
         self.dropped = collections.Counter()
@@ -378,7 +406,7 @@ def claim_bytes(items, type_):
 # ------------------------------------------------------------------ region scan (read only)
 def scan_region_file(path):
     """-> dict(hits=[(x,y,z,Backpack stack)], chunks=int, lz4=int, errors=int, other=Counter(id), dim=str). Read only."""
-    res = {'hits': [], 'chunks': 0, 'lz4': 0, 'errors': 0, 'other': collections.Counter(), 'path': path}
+    res = {'hits': [], 'chunks': 0, 'lz4': 0, 'errors': 0, 'other': collections.Counter(), 'hidden': [], 'path': path}
     needle = PREFIX.encode()
     try:
         f = open(path, 'rb')
@@ -423,6 +451,10 @@ def scan_region_file(path):
             for be in root.get('block_entities') or []:
                 if be.get('id') == BLOCK_ENTITY and isinstance(be.get('Backpack'), dict):
                     res['hits'].append((int(be['x']), int(be['y']), int(be['z']), be['Backpack']))
+                else:   # a chest, shulker box... holding a backpack item with contents
+                    res['hidden'] += ['%s at %s,%s,%s: %s' % (be.get('id'), be.get('x'), be.get('y'), be.get('z'), h) for h in hidden_backpacks(be)]
+            for ent in root.get('Entities') or []:   # entities/*.mca: dropped items, item frames, chest minecarts and boats...
+                res['hidden'] += ['%s at %s: %s' % (ent.get('id'), [int(c) for c in ent.get('Pos') or []], h) for h in hidden_backpacks(ent)]
             for sid in _all_ids(root):
                 res['other'][sid] += 1
     return res
@@ -443,7 +475,8 @@ def _all_ids(value):
 def find_region_dirs(playerdata_dir):
     world = os.path.dirname(os.path.dirname(os.path.abspath(playerdata_dir.rstrip('/'))))
     cands = [(os.path.join(world, 'dimensions', 'minecraft', d, 'region'), 'minecraft:' + d) for d in ('overworld', 'the_nether', 'the_end')]
-    cands += [(os.path.join(world, 'region'), 'minecraft:overworld')]
+    cands += [(os.path.join(world, 'dimensions', 'minecraft', d, 'entities'), 'minecraft:' + d) for d in ('overworld', 'the_nether', 'the_end')]
+    cands += [(os.path.join(world, 'region'), 'minecraft:overworld'), (os.path.join(world, 'entities'), 'minecraft:overworld')]
     return [(p, d) for p, d in cands if os.path.isdir(p)]
 
 
@@ -453,7 +486,7 @@ def region_scan(dirs, workers=None):
     jobs = []
     for d, dim in dirs:
         jobs += [(os.path.join(d, n), dim) for n in sorted(os.listdir(d)) if n.endswith('.mca')]
-    stats = {'files': len(jobs), 'chunks': 0, 'lz4': 0, 'errors': 0, 'other': collections.Counter()}
+    stats = {'files': len(jobs), 'chunks': 0, 'lz4': 0, 'errors': 0, 'other': collections.Counter(), 'hidden': []}
     orphans = []
     with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as ex:
         for (path, dim), res in zip(jobs, ex.map(scan_region_file, [j[0] for j in jobs], chunksize=4)):
@@ -461,6 +494,7 @@ def region_scan(dirs, workers=None):
             stats['lz4'] += res['lz4']
             stats['errors'] += res['errors']
             stats['other'].update(res['other'])
+            stats['hidden'] += res['hidden']
             for x, y, z, stack in res['hits']:
                 if is_backpack(stack):
                     orphans.append(OrphanPlan(dim, x, y, z, stack))
@@ -509,6 +543,14 @@ def clean_player_data(data):
             _scrub_in_place(st, removed)
             keep.append(st)
         data[key] = keep
+    equipment = data.get('equipment')
+    if isinstance(equipment, dict):
+        for slot, st in list(equipment.items()):
+            if is_travelers(st):
+                removed.update(dropped_totals(st, allow_backpack=True))
+                del equipment[slot]
+            else:
+                _scrub_in_place(st, removed)
     return data, removed
 
 
@@ -572,7 +614,7 @@ def build_report(plans, orphans, rstats, args, errors):
         L.append('Sources: ' + '; '.join('%s = %s tier %d, %d storage stacks, %d tool stacks, %d upgrades' % (s.where, s.type, s.tier, len(s.contents), len(s.tools), len(s.upgrades)) for s in p.sources))
         if p.loose:
             L.append('')
-            L.append('Loose Traveler\'s items in player data (not migrated, removed only by --clean-playerdata): ' + ', '.join('%s[%d] %s x%d' % (k, sl, st['id'], count_of(st)) for k, sl, st in p.loose))
+            L.append('Loose Traveler\'s items in player data (not migrated, removed only by --clean-playerdata): ' + ', '.join('%s[%s] %s x%d' % (k, sl, st['id'], count_of(st)) for k, sl, st in p.loose))
         foreign = sorted({i['id'].split(':')[0] for it in p.items for i in [it] if not i['id'].startswith('minecraft:')})
         L.append('')
         L.append('Items from other mods in the claim: %s' % (', '.join(foreign) if foreign else 'none'))
@@ -680,6 +722,10 @@ def cmd_convert(args):
             raise SystemExit('--region-scan: no region dirs found; pass --region-dir DIR')
         orphans, rstats = region_scan(dirs)
     errors = []
+    for p in plans:
+        errors += ['%s: backpack with contents that nothing migrates, move it out by hand: %s' % (p.name or p.uuid, h) for h in p.hidden]
+    if rstats:
+        errors += ['world: backpack with contents that nothing migrates, move it out by hand: ' + h for h in rstats['hidden']]
     by_uuid = {p.uuid: p for p in plans}
     standalone = []
     full = orphans
@@ -731,7 +777,7 @@ def cmd_convert(args):
                 if not (p.sources or p.loose):
                     continue
                 cleaned, _removed = clean_player_data(datas[p.uuid])
-                left = [x for x in leftover_refs({k: cleaned[k] for k in ('fabric:attachments', 'Inventory', 'EnderItems') if k in cleaned})]
+                left = [x for x in leftover_refs({k: cleaned[k] for k in ('fabric:attachments', 'Inventory', 'EnderItems', 'equipment') if k in cleaned})]
                 if left:
                     print('FAILED: cleaned data of %s still references Traveler\'s ids: %s' % (p.uuid, left[:3]), file=sys.stderr)
                     return 1

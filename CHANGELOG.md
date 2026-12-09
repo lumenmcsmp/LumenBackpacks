@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 - migration converter: places it did not look at
+- The converter now migrates a Traveler's backpack held in the offhand or an armor slot.
+- It fails the run (instead of ignoring it) when a backpack with contents sits in a carried shulker, a container block or an entity. `--region-scan` also reads the `entities` folders.
+- No change in the mod itself.
+
 ## 0.7.0 - abilities, creature skins, one-backpack migration
 - **Migration:** each player gets ONE 54-slot backpack; the rest goes into new shulker boxes inside it (own shulkers are never nested). Only what not even that holds waits in the claim. The mod refuses to deliver if the item totals do not match; the converter lays out the claim, verifies it stack by stack and reports slots, gift shulkers and what is left waiting.
 - **9 new skins** (only cosmetic, own pixel art): dragon, enderman, fox, netherite, creeper, bee, wolf, warden, bat. 17 in total.
