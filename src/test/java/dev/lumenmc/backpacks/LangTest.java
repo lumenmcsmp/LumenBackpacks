@@ -54,4 +54,22 @@ class LangTest {
             }
         }
     }
+
+    @Test
+    void wrapCutsAtSpacesAndKeepsLongWords() {
+        var lines = UiItems.wrap("one two three four five six seven eight nine ten", 12);
+        assertTrue(lines.stream().allMatch(l -> l.length() <= 12), lines.toString());
+        assertEquals("one two three four five six seven eight nine ten", String.join(" ", lines));
+        assertEquals(java.util.List.of("supercalifragilistic"), UiItems.wrap("supercalifragilistic", 5));
+    }
+
+    @Test
+    void everyTooltipKeyWrapsToShortLines() {
+        for (String file : new String[]{"en_us", "es_ar"}) {
+            for (var e : Lang.load(file).entrySet()) {
+                if (!e.getKey().startsWith("lumenbackpacks.ui.")) continue;
+                for (String l : UiItems.wrap(e.getValue(), UiItems.WRAP)) assertTrue(l.length() <= UiItems.WRAP + 14, file + " " + e.getKey() + ": " + l);
+            }
+        }
+    }
 }

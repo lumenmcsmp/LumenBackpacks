@@ -44,6 +44,8 @@ public class BackpackMenu extends ChestMenu {
     private String uiSignature = "";
     private long scrollWindowStart = -1000;
     private int scrollsInWindow;
+    private UiItems.Fill fill = new UiItems.Fill(0, 0, 0);
+    private long fillAt = Long.MIN_VALUE;
 
     public BackpackMenu(int id, Inventory inventory, OpenData data, StackContainer container, BackpackRef ref) {
         super(data.wide() ? MenuType.GENERIC_9x6 : typeFor(data.visibleRows() + 1), id, inventory, new BackpackView(container, data), data.visibleRows() + 1);
@@ -96,6 +98,7 @@ public class BackpackMenu extends ChestMenu {
     /** Switches page. Same rules as scrolling: a drag is cancelled, the cursor is untouched, the window is resent. */
     public boolean showPage(int page) {
         if (!view.setPage(page)) return false;
+        sound(net.minecraft.sounds.SoundEvents.BOOK_PAGE_TURN, 1.0f);
         remapped();
         if (owner != null && data.wide()) WideUi.page(owner, containerId, page);
         return true;
@@ -146,6 +149,18 @@ public class BackpackMenu extends ChestMenu {
         if (view.page() != 0 || !view.setScrollRow(row)) return false;
         remapped();
         return true;
+    }
+
+    /** A quiet sound only for the player of this window: what a button click did is heard, not just seen (both window kinds). */
+    private void sound(net.minecraft.sounds.SoundEvent event, float pitch) {
+        if (owner == null) return;
+        owner.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(event), net.minecraft.sounds.SoundSource.PLAYERS,
+                owner.getX(), owner.getY(), owner.getZ(), 0.5f, pitch, owner.getRandom().nextLong()));
+    }
+
+    private void click(boolean high) {
+        sound(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(), high ? 1.3f : 0.8f);
     }
 
     private void remapped() {
@@ -201,6 +216,7 @@ public class BackpackMenu extends ChestMenu {
         if (skin == null) skin = LumenBackpacks.id("forest");
         boolean worn = ref instanceof BackpackRef.Worn;
         boolean ender = worn && owner != null && EnderChestPower.available(owner);
+        fill = fill(bag);
         StringBuilder sig = new StringBuilder(lang).append('|').append(view.page()).append('|').append(view.scrollRow()).append('|')
                 .append(skin).append('|').append(worn).append('|').append(ender)
                 .append('|').append(Config.INSTANCE.strawBed.enabled).append(Config.INSTANCE.strawBed.requireHayBale);
@@ -214,11 +230,15 @@ public class BackpackMenu extends ChestMenu {
         boolean paging = view.page() == 0;
         view.setFiller(storage + BackpackView.C_SKIN, UiItems.skin(lang, skin));
         view.setFiller(storage + BackpackView.C_WEAR, UiItems.wear(lang, worn));
-        view.setFiller(storage + BackpackView.C_UP, UiItems.scroll(lang, true, paging && view.scrollRow() > 0, first, first + shown - 1, rows));
-        view.setFiller(storage + BackpackView.C_DOWN, UiItems.scroll(lang, false, paging && view.scrollRow() < view.maxScroll(), first, first + shown - 1, rows));
+        view.setFiller(storage + BackpackView.C_UP, UiItems.scroll(lang, true, paging && view.scrollRow() > 0, first, first + shown - 1, rows, fill));
+        // with nothing to scroll the down button is the capacity read-out instead of a dead gray pane
+        view.setFiller(storage + BackpackView.C_DOWN, view.maxScroll() == 0 ? UiItems.info(lang, fill)
+                : UiItems.scroll(lang, false, paging && view.scrollRow() < view.maxScroll(), first, first + shown - 1, rows, fill));
         for (int i = 0; i < BackpackLayout.BASE_TOOL_SLOTS; i++) view.setFiller(storage + BackpackView.C_TOOL + i, UiItems.disabled(lang));
-        view.setFiller(storage + BackpackView.C_UPGRADES, paging ? (data.powerSlot() ? UiItems.upgrades(lang) : UiItems.filters(lang)) : UiItems.back(lang));
-        view.setFiller(storage + BackpackView.C_ENDER, UiItems.ender(lang, ender));
+        view.setFiller(storage + BackpackView.C_UPGRADES, paging ? (data.powerSlot() ? UiItems.upgrades(lang) : UiItems.filters(lang)) : UiItems.back(lang, view.page()));
+        // the ender slot: the ender chest when it can be opened, else a shortcut to the filters / the other page
+        int hop = hopTarget();
+        view.setFiller(storage + BackpackView.C_ENDER, ender || hop < 0 ? UiItems.ender(lang, ender) : UiItems.otherPage(lang, hop));
         if (paging) return;
 
         for (int i = 0; i < storage; i++) view.setFiller(i, UiItems.pad(Items.STAINED_GLASS_PANE.gray()));
@@ -233,6 +253,25 @@ public class BackpackMenu extends ChestMenu {
         }
         if (Config.INSTANCE.strawBed.enabled) view.setFiller(BackpackView.U_BED, UiItems.strawBed(lang, Config.INSTANCE.strawBed.requireHayBale));
         view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang, container.getItem(BackpackLayout.ABILITY_SLOT)));
+    }
+
+    /** Page the otherwise unused ender slot jumps to: filters from storage and upgrades, upgrades from filters (-1: none). */
+    private int hopTarget() {
+        return view.page() == 2 ? (data.powerSlot() ? 1 : -1) : 2;
+    }
+
+    /** Free storage slots and the share of the network cap in use. The byte count is re-measured at most twice a second. */
+    private UiItems.Fill fill(ItemStack bag) {
+        int free = 0;
+        var items = container.getItems();
+        for (int i = 0; i < total && i < items.size(); i++) if (items.get(i).isEmpty()) free++;
+        int pct = fill.percent();
+        long now = owner == null ? 0 : owner.level().getGameTime();
+        if (owner != null && (now - fillAt >= 10 || now < fillAt)) {
+            fillAt = now;
+            pct = (int) Math.min(100, BackpackSize.total(items) * 100 / BackpackSize.MAX_BYTES);
+        }
+        return new UiItems.Fill(free, total, pct);
     }
 
     private void fillFilters(String lang, ItemStack bag) {
@@ -254,12 +293,21 @@ public class BackpackMenu extends ChestMenu {
         FilterPage.Cell c = FilterPage.at(slot, storage / BackpackLayout.COLUMNS);
         if (c == null) return;
         switch (c.kind()) {
-            case TOGGLE -> BackpackAccess.toggleFilter(owner, c.fn());
-            case MODE -> BackpackAccess.toggleFilterMode(owner, c.fn());
+            case TOGGLE -> {
+                if (BackpackAccess.toggleFilter(owner, c.fn())) click(BackpackFilters.on(container.owner(), c.fn()));
+            }
+            case MODE -> {
+                if (BackpackAccess.toggleFilterMode(owner, c.fn())) click(BackpackFilters.white(container.owner(), c.fn()));
+            }
             case GHOST -> {
                 ItemStack held = getCarried();
-                if (held.isEmpty() || ModItems.isUiFiller(held)) BackpackFilters.remove(container.owner(), c.fn(), c.index());
-                else if (!BackpackData.isBackpack(held)) BackpackFilters.put(container.owner(), c.fn(), c.index(), held.getItem(), FilterPage.capacity(storage / BackpackLayout.COLUMNS));
+                if (held.isEmpty() || ModItems.isUiFiller(held)) {
+                    BackpackFilters.remove(container.owner(), c.fn(), c.index());
+                    click(false);
+                } else if (!BackpackData.isBackpack(held)) {
+                    BackpackFilters.put(container.owner(), c.fn(), c.index(), held.getItem(), FilterPage.capacity(storage / BackpackLayout.COLUMNS));
+                    click(true);
+                }
             }
         }
     }
@@ -313,22 +361,38 @@ public class BackpackMenu extends ChestMenu {
                 return;
             }
             int u = slot - BackpackView.U_SWITCH;
-            if (view.page() == 1 && u >= 0 && u < Upgrade.values().length) BackpackAccess.toggleUpgrade(owner, Upgrade.values()[u]);
+            if (view.page() == 1 && u >= 0 && u < Upgrade.values().length) {
+                if (BackpackAccess.toggleUpgrade(owner, Upgrade.values()[u])) click(upgradeOn(Upgrade.values()[u]));
+                else sound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value(), 0.8f); // nothing installed there
+            }
             else if (view.page() == 1 && slot == BackpackView.U_BED && Config.INSTANCE.strawBed.enabled) {
                 if (StrawBeds.deploy(owner, container) == StrawBeds.Result.OK) owner.closeContainer();
             }
             return;
         }
         switch (slot - storage) {
-            case BackpackView.C_SKIN -> BackpackAccess.look(owner, button == 1 ? -1 : 1);
-            case BackpackView.C_WEAR -> BackpackAccess.toggleWear(owner);
-            case BackpackView.C_UP -> scrollBy(-step(button, input));
-            case BackpackView.C_DOWN -> scrollBy(step(button, input));
+            case BackpackView.C_SKIN -> {
+                BackpackAccess.look(owner, button == 1 ? -1 : 1);
+                click(button != 1);
+            }
+            case BackpackView.C_WEAR -> {
+                if (BackpackAccess.toggleWear(owner)) sound(net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.0f);
+            }
+            case BackpackView.C_UP -> {
+                if (scrollBy(-step(button, input))) click(true);
+            }
+            case BackpackView.C_DOWN -> {
+                if (scrollBy(step(button, input))) click(false);
+            }
             case BackpackView.C_UPGRADES -> {
                 if (view.page() != 0) showPage(0);
                 else showPage(data.powerSlot() && button != 1 ? 1 : 2); // right click: filters
             }
-            case BackpackView.C_ENDER -> BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
+            case BackpackView.C_ENDER -> {
+                boolean ender = owner != null && ref instanceof BackpackRef.Worn && EnderChestPower.available(owner);
+                if (ender || hopTarget() < 0) BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
+                else showPage(hopTarget());
+            }
             default -> {}
         }
     }

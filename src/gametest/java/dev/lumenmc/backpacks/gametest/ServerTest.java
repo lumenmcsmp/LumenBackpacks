@@ -555,6 +555,33 @@ public class ServerTest implements ModInitializer {
             check(m.page() == 1 && ModItems.isUiFiller(m.getSlot(BackpackView.U_FILTERS).getItem()), s + "the upgrades page has the filters button");
             m.clicked(BackpackView.U_FILTERS, 0, ContainerInput.PICKUP, q);
             check(m.page() == 2, s + "and it opens the filters page");
+            // UI/UX 0.12: page names, hop button, short tooltips, capacity lines, sounds
+            int c9 = m.storageSlots();
+            check(m.getSlot(c9 + BackpackView.C_UPGRADES).getItem().is(Items.BARRIER)
+                    && m.getSlot(c9 + BackpackView.C_UPGRADES).getItem().get(DataComponents.LORE).lines().get(0).getString().contains("Filters"), s + "the back button names the page you are on");
+            check(m.getSlot(c9 + BackpackView.C_ENDER).getItem().is(Items.BOOK) && ModItems.isUiFiller(m.getSlot(c9 + BackpackView.C_ENDER).getItem()), s + "on the filters page the free ender slot hops to the upgrades");
+            m.clicked(c9 + BackpackView.C_ENDER, 0, ContainerInput.PICKUP, q);
+            check(m.page() == 1 && m.getSlot(c9 + BackpackView.C_ENDER).getItem().is(Items.HOPPER), s + "the hop button goes to the upgrades and then offers the filters");
+            m.clicked(c9 + BackpackView.C_ENDER, 0, ContainerInput.PICKUP, q);
+            check(m.page() == 2, s + "and back");
+            boolean shortLore = true;
+            for (int pg : new int[]{2, 1, 0}) {
+                m.showPage(pg);
+                for (int i = 0; i < m.slots.size() - 36; i++) {
+                    var lore = m.getSlot(i).getItem().get(DataComponents.LORE);
+                    if (lore == null || !ModItems.isUiFiller(m.getSlot(i).getItem())) continue;
+                    for (var line : lore.lines()) {
+                        if (line.getString().length() > 44) {
+                            shortLore = false;
+                            System.out.println("[ServerTest] long tooltip line (" + pg + "/" + i + "): " + line.getString());
+                        }
+                    }
+                }
+            }
+            check(shortLore, s + "no tooltip line is longer than 44 characters on any page");
+            var infoStack = m.getSlot(m.storageSlots() + (size == 27 ? BackpackView.C_DOWN : BackpackView.C_UP)).getItem();
+            check(infoStack.get(DataComponents.LORE).lines().stream().anyMatch(l -> l.getString().startsWith("Free slots: ")), s + "the capacity lines show free slots");
+            m.showPage(2);
             // every slot of the page is a filler: nothing can be taken
             boolean allFiller = true;
             for (int i = 0; i < m.visibleStorageSlots(); i++) allFiller &= ModItems.isUiFiller(m.getSlot(i).getItem());
@@ -1398,7 +1425,7 @@ public class ServerTest implements ModInitializer {
             check(mapOk, tag + "at the top the window shows real slots 0.." + (m.visibleStorageSlots() - 1));
             check(m.getSlot(c0 + BackpackView.C_UP).getItem().is(Items.STAINED_GLASS_PANE.gray()), tag + "up is disabled at the top");
             if (size == 27) {
-                check(!m.scrollBy(1) && m.getSlot(c0 + BackpackView.C_DOWN).getItem().is(Items.STAINED_GLASS_PANE.gray()), tag + "nothing to scroll");
+                check(!m.scrollBy(1) && m.getSlot(c0 + BackpackView.C_DOWN).getItem().is(Items.BARREL), tag + "nothing to scroll: the capacity read-out sits where the down button would be");
                 continue;
             }
             // scroll with the filler (no mod needed): click = 1 row

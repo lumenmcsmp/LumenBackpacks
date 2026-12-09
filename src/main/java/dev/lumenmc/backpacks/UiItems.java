@@ -35,10 +35,54 @@ final class UiItems {
         s.set(DataComponents.ITEM_NAME, name);
         s.set(DataComponents.MAX_STACK_SIZE, 1);
         if (lore.length > 0) {
-            s.set(DataComponents.LORE, new ItemLore(List.of(lore).stream()
-                    .map(c -> (Component) c.copy().withStyle(st -> st.withItalic(false).withColor(ChatFormatting.GRAY))).toList()));
+            List<Component> lines = new java.util.ArrayList<>();
+            for (Component c : lore) wrapInto(c, lines);
+            s.set(DataComponents.LORE, new ItemLore(lines.stream()
+                    .map(c -> (Component) c.copy().withStyle(st -> st.withItalic(false).withColor(st.getColor() != null ? st.getColor() : net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.GRAY)))).toList()));
         }
         return s;
+    }
+
+    /** Longest lore line before it is wrapped (a tooltip line never wraps by itself, a long one runs off the screen). */
+    static final int WRAP = 38;
+
+    /**
+     * Adds a lore line; a translatable one longer than {@link #WRAP} characters is cut at spaces into several. Its fallback text (already
+     * in the viewer's language) is the source, so the cut lines are plain text; short lines stay translatable.
+     */
+    static void wrapInto(Component c, List<Component> out) {
+        if (c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t && t.getFallback() != null && t.getFallback().length() > WRAP) {
+            String text = t.getFallback();
+            if (t.getArgs().length > 0) {
+                Object[] args = new Object[t.getArgs().length];
+                for (int i = 0; i < args.length; i++) args[i] = t.getArgs()[i] instanceof Component a ? a.getString() : t.getArgs()[i];
+                try {
+                    text = String.format(java.util.Locale.ROOT, text, args);
+                } catch (java.util.IllegalFormatException e) {
+                    out.add(c);
+                    return;
+                }
+            }
+            for (String line : wrap(text, WRAP)) out.add(Component.literal(line));
+        } else {
+            out.add(c);
+        }
+    }
+
+    /** Greedy word wrap at {@code width} characters (a word longer than that stays whole). */
+    static List<String> wrap(String text, int width) {
+        List<String> lines = new java.util.ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (String word : text.split(" ")) {
+            if (cur.length() > 0 && cur.length() + 1 + word.length() > width) {
+                lines.add(cur.toString());
+                cur.setLength(0);
+            }
+            if (cur.length() > 0) cur.append(' ');
+            cur.append(word);
+        }
+        if (cur.length() > 0) lines.add(cur.toString());
+        return lines;
     }
 
     static ItemStack pad(Item pane) {
@@ -64,20 +108,57 @@ final class UiItems {
                 : make(Items.ARMOR_STAND, text(lang, "lumenbackpacks.button.wear"), text(lang, "lumenbackpacks.button.wear.tip"));
     }
 
+    /** How full a backpack is, for the capacity lines: free storage slots and the share of the 1 MB network cap. */
+    record Fill(int free, int total, int percent) {
+        ChatFormatting color() {
+            return percent >= 90 ? ChatFormatting.RED : percent >= 70 ? ChatFormatting.YELLOW : ChatFormatting.GREEN;
+        }
+    }
+
+    /** Two lines: free slots, and the data used out of the 1 MB cap (yellow from 70 %, red from 90 %, when heavy items start to be refused). */
+    static Component[] fillLines(String lang, Fill f) {
+        return new Component[]{
+                text(lang, "lumenbackpacks.ui.info.free", f.free(), f.total()),
+                text(lang, "lumenbackpacks.ui.info.data", f.percent() + "%").copy().withStyle(f.color())};
+    }
+
+    /** The capacity button that takes the place of the scroll-down button when there is nothing to scroll (and in the wide window). */
+    static ItemStack info(String lang, Fill f) {
+        Component[] lines = fillLines(lang, f);
+        Component[] lore = new Component[lines.length + (f.percent() >= 90 ? 1 : 0)];
+        System.arraycopy(lines, 0, lore, 0, lines.length);
+        if (f.percent() >= 90) lore[lines.length] = text(lang, "lumenbackpacks.ui.info.full");
+        return make(Items.BARREL, text(lang, "lumenbackpacks.ui.info"), lore);
+    }
+
     /** Scroll button of the control row: an arrow-like item when it can move, a gray pane when it cannot. Both name the rows shown. */
-    static ItemStack scroll(String lang, boolean up, boolean enabled, int first, int last, int total) {
+    static ItemStack scroll(String lang, boolean up, boolean enabled, int first, int last, int total, Fill fill) {
         Component rows = text(lang, "lumenbackpacks.ui.rows", first, last, total);
-        if (!enabled) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, up ? "lumenbackpacks.ui.up_off" : "lumenbackpacks.ui.down_off"), rows);
-        return make(up ? Items.SPECTRAL_ARROW : Items.ARROW, text(lang, up ? "lumenbackpacks.ui.up" : "lumenbackpacks.ui.down"), rows,
+        Component[] f = fillLines(lang, fill);
+        if (!enabled) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, up ? "lumenbackpacks.ui.up_off" : "lumenbackpacks.ui.down_off"), rows, f[0], f[1]);
+        return make(up ? Items.SPECTRAL_ARROW : Items.ARROW, text(lang, up ? "lumenbackpacks.ui.up" : "lumenbackpacks.ui.down"), rows, f[0], f[1],
                 text(lang, "lumenbackpacks.ui.scroll.tip"));
     }
 
     static ItemStack upgrades(String lang) {
-        return make(Items.BOOK, text(lang, "lumenbackpacks.ui.upgrades"), text(lang, "lumenbackpacks.ui.upgrades.tip"));
+        return make(Items.BOOK, text(lang, "lumenbackpacks.ui.upgrades"), text(lang, "lumenbackpacks.ui.upgrades.tip"),
+                text(lang, "lumenbackpacks.ui.upgrades.tip2"));
     }
 
-    static ItemStack back(String lang) {
-        return make(Items.BARRIER, text(lang, "lumenbackpacks.ui.back"));
+    /** Page names, the same words in the buttons and in the lore ({@code page}: 0 storage, 1 upgrades, 2 filters). */
+    static String pageName(String lang, int page) {
+        return Lang.tr(lang, page == 0 ? "lumenbackpacks.ui.page.storage" : page == 1 ? "lumenbackpacks.ui.upgrades" : "lumenbackpacks.ui.filters");
+    }
+
+    /** The way back from the upgrades or filters page; it names where you are. */
+    static ItemStack back(String lang, int page) {
+        return make(Items.BARRIER, text(lang, "lumenbackpacks.ui.back"), text(lang, "lumenbackpacks.ui.back.tip", pageName(lang, page)));
+    }
+
+    /** The button next to the back button that jumps to the other page (filters from the upgrades page and the other way round). */
+    static ItemStack otherPage(String lang, int target) {
+        return target == 1 ? make(Items.BOOK, text(lang, "lumenbackpacks.ui.upgrades"), text(lang, "lumenbackpacks.ui.upgrades.short"))
+                : make(Items.HOPPER, text(lang, "lumenbackpacks.ui.filters"), text(lang, "lumenbackpacks.ui.filters.tip"));
     }
 
     static ItemStack upgradeLabel(String lang, String kind) {
