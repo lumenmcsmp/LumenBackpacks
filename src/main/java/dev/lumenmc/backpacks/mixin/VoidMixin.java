@@ -28,6 +28,8 @@ public abstract class VoidMixin {
         ItemEntity self = (ItemEntity) (Object) this;
         if (!(player instanceof ServerPlayer sp) || self.level().isClientSide() || pickupDelay != 0) return;
         if (target != null && !target.equals(player.getUUID())) return;
+        // what ANOTHER player threw (a gift, a trade, their death drops) is never destroyed on their behalf: it is picked up as usual
+        if (self.getOwner() instanceof Player thrower && !thrower.getUUID().equals(player.getUUID())) return;
         ItemStack stack = self.getItem();
         if (!Pickups.wouldVoid(sp, stack)) return;
         Pickups.voided(sp, stack);

@@ -10,6 +10,8 @@ import dev.lumenmc.backpacks.BackpackRef;
 import dev.lumenmc.backpacks.Config;
 import dev.lumenmc.backpacks.ModItems;
 import dev.lumenmc.backpacks.BackpackRules;
+import dev.lumenmc.backpacks.BackpackSize;
+import dev.lumenmc.backpacks.Pickups;
 import dev.lumenmc.backpacks.BackpackView;
 import dev.lumenmc.backpacks.WornBackpack;
 import dev.lumenmc.backpacks.StrawBeds;
@@ -292,6 +294,13 @@ public class ServerTest implements ModInitializer {
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.5.0 tests threw " + ex);
+        }
+
+        try {
+            adversary();
+        } catch (Throwable ex) {
+            ex.printStackTrace();
+            check(false, "0.11.1 adversarial tests threw " + ex);
         }
 
         // ---- 10b. the real powers ----
@@ -3207,5 +3216,345 @@ public class ServerTest implements ModInitializer {
         cfg.requireHayBale = savedHay;
         cfg.cooldownSeconds = savedCooldown;
         cmd("time set day");
+    }
+    // ---- 0.11.1: adversarial hunt (conservation of items WITH components) ----
+
+    /** Item + components (container contents, lore and our own bookkeeping left out), so two different enchanted tools never look alike. */
+    private static String key(ItemStack s) {
+        if (BackpackData.isBackpack(s)) return "lumenbackpacks:backpack";
+        ItemStack c = s.copyWithCount(1);
+        c.remove(DataComponents.CONTAINER);
+        c.remove(DataComponents.BUNDLE_CONTENTS);
+        c.remove(DataComponents.LORE);
+        return c.getItem() + "#" + c.getComponentsPatch();
+    }
+
+    private static void deep(ItemStack s, Map<String, Integer> into) {
+        if (s.isEmpty()) return;
+        into.merge(key(s), s.getCount(), Integer::sum);
+        ItemContainerContents inner = s.get(DataComponents.CONTAINER);
+        if (inner != null) inner.nonEmptyItemCopyStream().forEach(c -> deep(c, into));
+        var bundle = s.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null) bundle.itemCopies().forEach(c -> deep(c, into));
+    }
+
+    private static Map<String, Integer> deepOf(ItemStack s) {
+        Map<String, Integer> m = new TreeMap<>();
+        deep(s, m);
+        return m;
+    }
+
+    private static void plus(Map<String, Integer> into, Map<String, Integer> add, int sign) {
+        add.forEach((k, v) -> into.merge(k, sign * v, Integer::sum));
+        into.values().removeIf(v -> v == 0);
+    }
+
+    /** Everything a player has or that lies near them: inventory, cursor, worn backpack (all slots), item entities. */
+    private Map<String, Integer> world(ServerPlayer q) {
+        Map<String, Integer> m = new TreeMap<>();
+        for (int i = 0; i < q.getInventory().getContainerSize(); i++) deep(q.getInventory().getItem(i), m);
+        deep(q.containerMenu.getCarried(), m);
+        deep(WornBackpack.get(q), m);
+        for (ItemEntity e : q.level().getEntitiesOfClass(ItemEntity.class, new AABB(q.blockPosition()).inflate(12))) deep(e.getItem(), m);
+        m.values().removeIf(v -> v == 0);
+        return m;
+    }
+
+    private ItemStack fullShulker() {
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 7), enchanted(Items.DIAMOND_SWORD,
+                net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, 3))));
+        return box;
+    }
+
+    private void adversary() throws Exception {
+        String t = "adv: ";
+        Config cfg = Config.INSTANCE;
+
+        // -- Void must never destroy a container that holds something --
+        ServerPlayer v = pickupPlayer("AdvVoid");
+        ItemStack vbag = WornBackpack.get(v);
+        BackpackFilters.setOn(vbag, BackpackFilters.Fn.VOID, true);
+        BackpackFilters.put(vbag, BackpackFilters.Fn.VOID, 0, Items.SHULKER_BOX, 7);
+        BackpackFilters.put(vbag, BackpackFilters.Fn.VOID, 1, Items.DIAMOND_SWORD, 7);
+        ItemEntity loaded = spawnLoose(v, fullShulker(), 0.3, 0, 0);
+        loaded.playerTouch(v);
+        check(!Pickups.wouldVoid(v, fullShulker()) && v.getInventory().countItem(Items.SHULKER_BOX) == 1, t + "Void never destroys a shulker box that holds items (it is picked up)");
+        ItemEntity emptyBox = spawnLoose(v, new ItemStack(Items.SHULKER_BOX), 0.3, 0, 0);
+        emptyBox.playerTouch(v);
+        check(!emptyBox.isAlive() && v.getInventory().countItem(Items.SHULKER_BOX) == 1, t + "an EMPTY listed shulker is still voided");
+        ItemEntity sword = spawnLoose(v, enchanted(Items.DIAMOND_SWORD, net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, 3), 0.3, 0, 0);
+        sword.playerTouch(v);
+        check(!sword.isAlive() && v.getInventory().countItem(Items.DIAMOND_SWORD) == 0, t + "a listed enchanted tool is voided by type (listed on purpose)");
+        ItemStack bundle = new ItemStack(Items.BUNDLE);
+        bundle.set(DataComponents.BUNDLE_CONTENTS, new net.minecraft.world.item.component.BundleContents(List.of(new net.minecraft.world.item.ItemStackTemplate(Items.EMERALD, 3))));
+        BackpackFilters.put(vbag, BackpackFilters.Fn.VOID, 2, Items.BUNDLE, 7);
+        check(!Pickups.wouldVoid(v, bundle), t + "Void never destroys a bundle that holds items");
+
+        // -- Void leaves what ANOTHER player threw alone --
+        ServerPlayer thrower = newPlayer("AdvThrower");
+        thrower.setPos(8.5, 100, 8.5);
+        BackpackFilters.put(vbag, BackpackFilters.Fn.VOID, 3, Items.GRAVEL, 7);
+        ItemEntity gift = spawnLoose(v, new ItemStack(Items.GRAVEL, 9), 0.3, 0, 0);
+        gift.setThrower(thrower);
+        gift.playerTouch(v);
+        check(!gift.isAlive() && v.getInventory().countItem(Items.GRAVEL) == 9, t + "Void does not destroy an item another player threw: it is picked up normally");
+        ItemEntity own = spawnLoose(v, new ItemStack(Items.GRAVEL, 9), 0.3, 0, 0);
+        own.setThrower(v);
+        own.playerTouch(v);
+        check(!own.isAlive() && v.getInventory().countItem(Items.GRAVEL) == 9, t + "your own thrown listed item is still voided");
+
+        // -- Save: a partial store reports progress like vanilla (true), and the stack is exactly reduced --
+        ServerPlayer sv = pickupPlayer("AdvSave");
+        fillInventory(sv, Items.COBBLESTONE);
+        ItemStack part = new ItemStack(Items.DIAMOND, 10);
+        boolean ok = sv.getInventory().add(part);
+        check(ok && part.isEmpty(), t + "a full store returns true");
+        ItemStack bigBag = WornBackpack.get(sv);
+        var cont = BackpackData.read(bigBag);
+        for (int i = 0; i < BackpackLayout.STORAGE_MAX; i++) cont.set(i, i < 107 ? new ItemStack(Items.DIRT, 64) : ItemStack.EMPTY);
+        BackpackData.write(bigBag, cont);
+        ItemStack halfFit = new ItemStack(Items.GOLD_INGOT, 100);
+        ok = sv.getInventory().add(halfFit);
+        check(ok && halfFit.getCount() == 36, t + "a partial store (one slot left) reports progress (true) and leaves the rest, got " + halfFit.getCount() + " " + ok);
+
+        // -- Save while the backpack is open with an item on the cursor: closing must not lose it --
+        ServerPlayer cq = pickupPlayer("AdvClose");
+        fillInventory(cq, Items.COBBLESTONE);
+        BackpackAccess.openWorn(cq);
+        BackpackMenu cm = menu(cq);
+        ItemStack onCursor = enchanted(Items.DIAMOND_PICKAXE, net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY, 4);
+        cm.setCarried(onCursor);
+        var cBefore = world(cq);
+        cq.closeContainer();
+        check(world(cq).equals(cBefore), t + "closing the worn backpack with an item on the cursor and a full inventory loses nothing (it lands at your feet)");
+
+        // -- takeTool: a tool slot holds ONE --
+        ServerPlayer bq = pickupPlayer("AdvBelt");
+        ItemStack stackTool = new ItemStack(Items.STICK, 5);
+        stackTool.set(DataComponents.TOOL, new net.minecraft.world.item.component.Tool(List.of(), 1.0F, 1, true));
+        bq.getInventory().setSelectedSlot(0);
+        bq.getInventory().setItem(0, stackTool);
+        var bBefore = world(bq);
+        boolean moved = AutoSwitch.takeTool(bq, 0);
+        ItemStack inSlot = BackpackData.read(WornBackpack.get(bq)).get(BackpackLayout.toolSlot(0));
+        check(world(bq).equals(bBefore) && inSlot.getCount() <= 1, t + "a stack of 5 tool-like items never goes into a one-item tool slot (moved=" + moved + ", slot holds " + inSlot.getCount() + ")");
+
+        // -- a player replaced mid-session (End exit): the old object must not undo anything --
+        ServerPlayer old = switcher("AdvOld");
+        ItemStack obag = WornBackpack.get(old);
+        mine(old, net.minecraft.world.level.block.Blocks.STONE, true);
+        check(old.getMainHandItem().is(Items.IRON_PICKAXE), t + "session started");
+        ServerPlayer fresh = new ServerPlayer(server, server.overworld(), old.getGameProfile(), net.minecraft.server.level.ClientInformation.createDefault());
+        new net.minecraft.server.network.ServerGamePacketListenerImpl(server, new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND), fresh,
+                net.minecraft.server.network.CommonListenerCookie.createInitial(fresh.getGameProfile(), false));
+        fresh.getInventory().replaceWith(old.getInventory());
+        var oBefore = world(old);
+        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.COPY_FROM.invoker().copyFromPlayer(old, fresh, true);
+        AutoSwitch.tick(old, later() + 500);
+        var oAfter = world(fresh);
+        check(oAfter.equals(oBefore), t + "a replaced player (End exit): the old object does not dupe or lose the swapped tool " + diff(oBefore, oAfter));
+        check(fresh.getMainHandItem().is(Items.DIRT) && BackpackData.swap(obag).isEmpty(), t + "and the exchange is undone on the new player");
+
+        // -- death: items in the far tool slots (118..119), in the filters and a pending AutoSwitch exchange all come out, exactly once --
+        ServerPlayer dq = switcher("AdvDeath");
+        ItemStack dbag = WornBackpack.get(dq);
+        put(dbag, BackpackLayout.toolSlot(3), enchanted(Items.DIAMOND_PICKAXE, net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY, 5));
+        put(dbag, BackpackLayout.toolSlot(4), enchanted(Items.DIAMOND_AXE, net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY, 3));
+        BackpackFilters.put(dbag, BackpackFilters.Fn.VOID, 0, Items.GRAVEL, 7);
+        BackpackFilters.setOn(dbag, BackpackFilters.Fn.VOID, true);
+        dq.level().getEntitiesOfClass(ItemEntity.class, new AABB(dq.blockPosition()).inflate(12)).forEach(ItemEntity::discard);
+        mine(dq, net.minecraft.world.level.block.Blocks.STONE, true);
+        check(!BackpackData.swap(dbag).isEmpty(), t + "an exchange is pending at death");
+        var dBefore = world(dq);
+        dq.die(dq.damageSources().generic());
+        var dAfter = new TreeMap<String, Integer>();
+        for (ItemEntity e : dq.level().getEntitiesOfClass(ItemEntity.class, new AABB(dq.blockPosition()).inflate(12))) deep(e.getItem(), dAfter);
+        check(dBefore.equals(dAfter) && dBefore.containsKey(key(enchanted(Items.DIAMOND_AXE, net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY, 3))),
+                t + "death with a pending exchange, items in tool slots 4 and 5 and filters: everything drops exactly once " + diff(dBefore, dAfter));
+        ItemStack dropped = dq.level().getEntitiesOfClass(ItemEntity.class, new AABB(dq.blockPosition()).inflate(12), e -> BackpackData.isBackpack(e.getItem())).get(0).getItem();
+        check(BackpackFilters.on(dropped, BackpackFilters.Fn.VOID) && BackpackFilters.listed(dropped, BackpackFilters.Fn.VOID, new ItemStack(Items.GRAVEL))
+                && BackpackData.swap(dropped).isEmpty(), t + "the dropped backpack keeps its filters and carries no stale exchange note");
+        dq.level().getEntitiesOfClass(ItemEntity.class, new AABB(dq.blockPosition()).inflate(12)).forEach(ItemEntity::discard);
+
+        fuzzMix();
+    }
+
+    private static String diff(Map<String, Integer> a, Map<String, Integer> b) {
+        StringBuilder sb = new StringBuilder();
+        for (var e : a.entrySet()) if (!e.getValue().equals(b.getOrDefault(e.getKey(), 0))) sb.append(' ').append(e.getKey()).append(' ').append(e.getValue()).append("->").append(b.getOrDefault(e.getKey(), 0));
+        for (var e : b.entrySet()) if (!a.containsKey(e.getKey())) sb.append(' ').append(e.getKey()).append(" 0->").append(e.getValue());
+        return sb.toString();
+    }
+
+    private ItemStack randomStack(Random r) {
+        ItemStack s = switch (r.nextInt(16)) {
+            case 0 -> new ItemStack(Items.DIAMOND, 1 + r.nextInt(64));
+            case 1 -> new ItemStack(Items.COBBLESTONE, 1 + r.nextInt(64));
+            case 2 -> new ItemStack(Items.GRAVEL, 1 + r.nextInt(64));
+            case 3 -> enchanted(Items.DIAMOND_PICKAXE, net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY, 1 + r.nextInt(5));
+            case 4 -> {
+                ItemStack a = new ItemStack(Items.IRON_AXE);
+                a.setDamageValue(1 + r.nextInt(100));
+                yield a;
+            }
+            case 5 -> fullShulker();
+            case 6 -> new ItemStack(Items.SHULKER_BOX);
+            case 7 -> {
+                ItemStack b = new ItemStack(Items.BUNDLE);
+                b.set(DataComponents.BUNDLE_CONTENTS, new net.minecraft.world.item.component.BundleContents(List.of(new net.minecraft.world.item.ItemStackTemplate(Items.EMERALD, 1 + r.nextInt(8)))));
+                yield b;
+            }
+            case 8 -> new ItemStack(Items.TOTEM_OF_UNDYING);
+            case 9 -> ModItems.backpack();
+            case 10 -> ModItems.power(ModItems.MAGNET);
+            case 11 -> {
+                ItemStack n = new ItemStack(Items.IRON_SWORD);
+                n.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("n" + r.nextInt(3)));
+                yield n;
+            }
+            case 12 -> new ItemStack(Items.APPLE, 1 + r.nextInt(64));
+            case 13 -> new ItemStack(Items.IRON_SHOVEL);
+            case 14 -> new ItemStack(Items.EMERALD, 1 + r.nextInt(64));
+            default -> new ItemStack(Items.DIRT, 1 + r.nextInt(64));
+        };
+        return s;
+    }
+
+    /** Fixed seeds, mixed operations: pickups (Save/Void), the tool belt, window clicks on every page, closing with a cursor item. */
+    private void fuzzMix() throws Exception {
+        Item[] listable = {Items.GRAVEL, Items.COBBLESTONE, Items.DIAMOND, Items.SHULKER_BOX, Items.DIAMOND_PICKAXE, Items.IRON_AXE, Items.BUNDLE, Items.DIRT, Items.EMERALD};
+        ContainerInput[] inputs = ContainerInput.values();
+        for (int seed = 1; seed <= Integer.getInteger("lb.seeds", 6); seed++) {
+            Random r = new Random(seed * 7919L);
+            int savedSlots = Config.INSTANCE.storageSlots;
+            Config.INSTANCE.storageSlots = new int[]{27, 54, 81, 108}[seed % 4];
+            final boolean wide = seed % 2 == 0;
+            dev.lumenmc.backpacks.WideUi.wants = pl -> wide;
+            ServerPlayer q = pickupPlayer("Mix" + seed);
+            ItemStack bag = WornBackpack.get(q);
+            put(bag, BackpackLayout.toolSlot(4), new ItemStack(Items.DIAMOND_AXE));
+            put(bag, BackpackLayout.toolSlot(1), new ItemStack(Items.IRON_SWORD));
+            var inv = q.getInventory();
+            var expected = world(q);
+            String bad = null;
+            String last = "";
+            for (int step = 0; step < Integer.getInteger("lb.steps", 1500) && bad == null; step++) {
+                int op = r.nextInt(12);
+                switch (op) {
+                    case 0, 1 -> { // Inventory.add (any case: full, partial, backpack open or closed)
+                        ItemStack s = randomStack(r);
+                        var orig = deepOf(s);
+                        last = "add " + key(s);
+                        inv.add(s);
+                        if (!s.isEmpty()) spawnLoose(q, s, 4, 0, 100);
+                        plus(expected, orig, 1);
+                    }
+                    case 2, 3 -> { // a real pickup of an entity
+                        ItemStack s = randomStack(r);
+                        var orig = deepOf(s);
+                        boolean gone = Pickups.wouldVoid(q, s);
+                        ItemEntity e = spawnLoose(q, s, 0.3, 0, 0);
+                        if (r.nextInt(5) == 0) e.setThrower(newPlayer("Other" + step));
+                        gone = Pickups.wouldVoid(q, s) && !(e.getOwner() instanceof net.minecraft.world.entity.player.Player o && o != q);
+                        last = "touch " + key(s) + " void=" + gone;
+                        plus(expected, orig, 1);
+                        int cBefore = ((ItemEntity) e).getItem().getCount();
+                        e.playerTouch(q);
+                        last += " menu=" + (q.containerMenu instanceof BackpackMenu) + " alive=" + e.isAlive() + " entCount=" + e.getItem().getCount() + "/" + cBefore
+                                + " inv=" + q.getInventory().countItem(s.getItem()) + " free=" + q.getInventory().getFreeSlot();
+                        if (gone) {
+                            if (e.isAlive()) bad = "step " + step + " a voided item is still alive";
+                            plus(expected, orig, -1);
+                        }
+                    }
+                    case 4 -> { // tool belt, including forged slot numbers
+                        int n = r.nextInt(10) - 2;
+                        last = "takeTool " + n;
+                        AutoSwitch.takeTool(q, n);
+                    }
+                    case 5 -> { // open / close with something on the cursor
+                        if (q.containerMenu instanceof BackpackMenu bm) {
+                            q.closeContainer();
+                        } else {
+                            BackpackAccess.openWorn(q);
+                            if (q.containerMenu instanceof BackpackMenu bm && r.nextBoolean()) {
+                                ItemStack s = randomStack(r);
+                                if (!BackpackData.isBackpack(s) && !(BackpackRules.holdsBackpack(s, 0))) {
+                                    plus(expected, deepOf(s), 1);
+                                    bm.setCarried(s);
+                                }
+                            }
+                        }
+                        last = "open/close";
+                    }
+                    case 6, 7, 8 -> { // clicks, every input type, any slot index (also out of range)
+                        if (q.containerMenu instanceof BackpackMenu bm) {
+                            int slot = r.nextInt(12) == 0 ? r.nextInt(bm.slots.size() + 6) - 3 : r.nextInt(bm.slots.size());
+                            int c = slot - bm.controlStart();
+                            if (c == BackpackView.C_WEAR || c == BackpackView.C_ENDER) slot = 0;
+                            ContainerInput in = inputs[r.nextInt(inputs.length)];
+                            int button = in == ContainerInput.SWAP ? (r.nextInt(10) == 0 ? 40 : r.nextInt(9)) : r.nextInt(2);
+                            last = "click " + slot + " " + in + " " + button + " page " + bm.page();
+                            if (in == ContainerInput.QUICK_CRAFT) {
+                                int type = r.nextInt(2);
+                                bm.clicked(-999, AbstractContainerMenu.getQuickcraftMask(0, type), in, q);
+                                for (int k = 0; k < 3; k++) bm.clicked(r.nextInt(bm.slots.size()), AbstractContainerMenu.getQuickcraftMask(1, type), in, q);
+                                bm.clicked(-999, AbstractContainerMenu.getQuickcraftMask(2, type), in, q);
+                            } else if (in != ContainerInput.CLONE || q.hasInfiniteMaterials()) {
+                                // vanilla's packet handler (isValidSlotIndex) rejects an out-of-range slot before a menu ever sees it
+                                if (slot < 0) bm.clicked(-999, button, r.nextBoolean() ? ContainerInput.PICKUP : ContainerInput.THROW, q); // outside the window
+                                else if (slot < bm.slots.size()) bm.clicked(slot, button, in, q);
+                            }
+                            if (r.nextInt(20) == 0) bm.showPage(r.nextInt(3));
+                            if (r.nextInt(8) == 0) bm.scrollBy(r.nextInt(3) - 1);
+                        }
+                    }
+                    case 9 -> { // filters and switches, directly
+                        var fn = r.nextBoolean() ? BackpackFilters.Fn.SAVE : BackpackFilters.Fn.VOID;
+                        switch (r.nextInt(4)) {
+                            case 0 -> BackpackFilters.setOn(bag, fn, r.nextBoolean());
+                            case 1 -> BackpackFilters.setWhite(bag, fn, r.nextBoolean());
+                            case 2 -> BackpackFilters.put(bag, fn, r.nextInt(16), listable[r.nextInt(listable.length)], 16);
+                            default -> BackpackFilters.remove(bag, fn, r.nextInt(4));
+                        }
+                        last = "filter";
+                    }
+                    case 10 -> { // fill the inventory so Save is forced
+                        for (int i = 0; i < 36; i++) if (inv.getItem(i).isEmpty()) {
+                            ItemStack f = new ItemStack(Items.COBBLESTONE, 64);
+                            plus(expected, deepOf(f), 1);
+                            inv.setItem(i, f);
+                        }
+                        last = "fill";
+                    }
+                    default -> { // a pending AutoSwitch exchange in the middle
+                        if (q.containerMenu == q.inventoryMenu) {
+                            mine(q, net.minecraft.world.level.block.Blocks.STONE, true);
+                            if (r.nextBoolean()) AutoSwitch.finish(q);
+                        }
+                        last = "mine";
+                    }
+                }
+                if (bad == null) {
+                    var now = world(q);
+                    if (!now.equals(expected)) bad = "step " + step + " (" + last + ") " + diff(expected, now);
+                    var saved = BackpackData.read(bag);
+                    for (int i = 0; i < BackpackLayout.TOTAL && bad == null; i++) {
+                        if (BackpackRules.holdsBackpack(saved.get(i), 0)) bad = "step " + step + " backpack inside the backpack at " + i;
+                        else if (BackpackLayout.isToolSlot(i) && saved.get(i).getCount() > 1) bad = "step " + step + " tool slot " + i + " holds " + saved.get(i).getCount();
+                        else if (ModItems.isUiFiller(saved.get(i))) bad = "step " + step + " filler stored at " + i;
+                    }
+                    for (int i = 0; i < inv.getContainerSize() && bad == null; i++) if (ModItems.isUiFiller(inv.getItem(i))) bad = "step " + step + " filler in the inventory";
+                    if (bad == null && ModItems.isUiFiller(q.containerMenu.getCarried())) bad = "step " + step + " filler on the cursor";
+                    if (bad == null && BackpackSize.total(saved) > BackpackSize.MAX_BYTES * 2L) bad = "step " + step + " backpack far over the byte cap";
+                }
+            }
+            check(bad == null, "fuzz mix seed " + seed + " (" + Config.INSTANCE.storageSlots + " slots" + (wide ? ", wide" : "") + "): 1500 mixed operations, exact conservation with components" + (bad == null ? "" : " :: " + bad));
+            q.closeContainer();
+            Config.INSTANCE.storageSlots = savedSlots;
+            q.level().getEntitiesOfClass(ItemEntity.class, new AABB(q.blockPosition()).inflate(16)).forEach(ItemEntity::discard);
+        }
+        dev.lumenmc.backpacks.WideUi.wants = pl -> false;
     }
 }

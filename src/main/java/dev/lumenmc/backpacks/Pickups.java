@@ -42,9 +42,20 @@ public final class Pickups {
         return !bag.isEmpty() && BackpackFilters.on(bag, Fn.SAVE) && BackpackFilters.matches(bag, Fn.SAVE, stack);
     }
 
-    /** Whether Void is on for this player and lists this stack. */
+    /** A shulker box, bundle or the like that holds something: destroying it would destroy what is inside, which was never listed. */
+    private static boolean carriesItems(ItemStack stack) {
+        var inner = stack.get(DataComponents.CONTAINER);
+        if (inner != null && inner.nonEmptyItems().iterator().hasNext()) return true;
+        var bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        return bundle != null && !bundle.isEmpty();
+    }
+
+    /**
+     * Whether Void is on for this player and lists this stack. A container that holds items is never voided (only its type is listed,
+     * not what is inside), so it is picked up like anything else.
+     */
     public static boolean wouldVoid(ServerPlayer p, ItemStack stack) {
-        if (!Config.INSTANCE.voidItems.enabled || !plain(stack)) return false;
+        if (!Config.INSTANCE.voidItems.enabled || !plain(stack) || carriesItems(stack)) return false;
         ItemStack bag = worn(p);
         return !bag.isEmpty() && BackpackFilters.on(bag, Fn.VOID) && BackpackFilters.matches(bag, Fn.VOID, stack);
     }
