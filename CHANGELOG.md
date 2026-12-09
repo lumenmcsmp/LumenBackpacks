@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.0 - window UI/UX pass (vanilla chest window and wide window)
+Without the mod (chest window):
+- Tooltip lines longer than 38 characters are cut at spaces (the straw bed tip ran off the screen); short lines stay translatable.
+- Click feedback: buttons play a soft click (higher pitch = switched on, lower = off), the book a page turn, wearing the backpack an armor sound, an empty upgrade switch a low note.
+- Capacity: free slots and the share of the 1 MB data cap show in the scroll buttons; when there is nothing to scroll the down button becomes a Capacity button (yellow from 70 %, red from 90 % with a warning).
+- Navigation: the back button reads "Back to storage" and names the page you are on; the ender slot, when it has no ender chest to open, hops to Filters (from storage and upgrades) or Upgrades (from filters). The book's tooltip lists both clicks.
+Wide window (with the mod):
+- Buttons grouped (look and wear / tools / capacity, pages, ender) with dividers; the useless scroll-up button is gone. Two short columns on small screens.
+- Quiet pads, a border on the button under the mouse, the page name next to the title, a free-slots bar on the storage page.
+- Short screens: only the rows that fit show (never under five), the wheel scrolls them client-side with a scroll bar. Hidden slots are inactive; the menu, slot indexes and packets are unchanged.
+- No new protocol, no saved-index changes, no registrations. New lang keys in es_ar and en_us.
+- Tests: wrap and tooltip length (JUnit), layout for short and tall screens (JUnit), page names, hop button, capacity lines and 44-character tooltip limit on every page (runServerTest, existing click fuzz unchanged and green).
+
 ## 0.11.1 - adversarial pass on the 0.11.0 features (no item lost or duplicated)
 - Void never destroys a shulker box or bundle that holds items: only its TYPE is listed, so it is picked up like anything else (an empty one is still voided).
 - Void no longer destroys what ANOTHER player threw (gifts, trades, their drops): it is picked up normally. Your own thrown items and anything else on the ground still follow your list.
