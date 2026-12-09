@@ -12,6 +12,10 @@ Source of truth is the **live player data** (`<world>/players/data/<uuid>.dat`),
 - any Traveler's backpack carried in `Inventory`, `equipment` (offhand, armor slots) or `EnderItems`,
 - optionally (`--region-scan`) backpacks **placed as blocks** in the world, read from the `.mca` files (read only, never edited).
 
+No item is ever dropped except Traveler's own (backpacks, upgrades, hose) and fluids: the balance fails otherwise.
+Items held by a **loose** upgrade (inventory, ender chest, a carried shulker) go into that player's claim, even if they own no backpack.
+Loose upgrades holding items in world containers or entities (`--region-scan`) are treated like placed backpacks (orphans).
+
 Per player everything goes into **one** claim, delivered as **one backpack of 54 slots**:
 
 - stacks that do not fit in the slots go into **new shulker boxes** (a gift) inside that backpack;
@@ -24,12 +28,13 @@ The converter checks that every stack, component for component, is exactly once 
 | Kept (as normal items, every component intact) | Dropped (and counted) |
 |---|---|
 | storage contents (sparse slots are compacted to a flat list) | the backpack item itself and every `travelersbackpack:*` item |
-| items in the tool slots | upgrades and whatever sat inside them (filters, crafting grid, discs...) |
+| items in the tool slots | the upgrades themselves |
+| **items stored in upgrades**: crafting grid, stonecutter, anvil, furnace / smoker / blast furnace, jukebox disc | filter entries of magnet, pickup, void, refill and feeding (copies, not items) |
 | shulker boxes / bundles with their full contents | fluids of the tank upgrade |
-| enchanted, named, `custom_data` items, untouched | `travelersbackpack:*` items nested inside shulkers/bundles (the container is cleaned, the rest stays) |
+| enchanted, named, `custom_data` items, untouched | `travelersbackpack:*` items nested inside shulkers/bundles (the container is cleaned; items they held are kept) |
 
 The claim `type` is the skin of the equipped backpack (`dragon`, `enderman`, `fox`, `netherite`, `creeper`, `bee`, `wolf`, `warden`, `bat`...);
-the mod picks the skin with that name and any other type (`standard`, `spider`...) gets the default skin. Loose upgrades in chests or ender chests are ignored.
+the mod picks the skin with that name and any other type (`standard`, `spider`...) gets the default skin. Loose upgrades that hold no items are ignored.
 
 ## Safety net: the balance
 

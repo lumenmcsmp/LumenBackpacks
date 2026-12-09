@@ -39,6 +39,9 @@ BOX_SLOTS = 27
 MAX_BACKPACK_BYTES = 1_000_000     # BackpackSize.MAX_BYTES (measured here on the NBT, an upper estimate)
 ITEM_LIST_COMPONENTS = ('minecraft:container', 'minecraft:bundle_contents', 'minecraft:charged_projectiles')
 NOT_BACKPACKS = {'hose', 'hose_nozzle', 'sleeping_bag'}
+# Upgrades whose `backpack_container` holds FILTER COPIES (Traveler's FilterSlotItemHandler is "fake": it stores a copy and keeps the
+# real item where it was). Anything else with contents (crafting grid, stonecutter, anvil, furnaces, jukebox) holds real items.
+FILTER_UPGRADES = {PREFIX + n + '_upgrade' for n in ('magnet', 'pickup', 'void', 'refill', 'feeding')}
 UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 
@@ -63,21 +66,45 @@ def is_backpack(stack):
     if name.endswith('_upgrade') or name in NOT_BACKPACKS:
         return False
     comps = stack.get('components', {})
-    return any(k in comps for k in (PREFIX + 'storage_slots', PREFIX + 'tier', PREFIX + 'backpack_container', PREFIX + 'tools_container'))
+    return any(k in comps for k in (PREFIX + 'storage_slots', PREFIX + 'tier', PREFIX + 'backpack_container', PREFIX + 'tools_container', PREFIX + 'upgrades'))
 
 
-def has_contents(stack):
-    comps = stack.get('components') or {}
-    return bool(entries(comps.get(PREFIX + 'backpack_container')) or entries(comps.get(PREFIX + 'tools_container')))
+def inner_stacks(item):
+    """The REAL item stacks stored in a Traveler's item: storage, tools, installed upgrades, or what an upgrade holds."""
+    comps = item.get('components') or {}
+    out = [] if item.get('id') in FILTER_UPGRADES else entries(comps.get(PREFIX + 'backpack_container'))
+    for key in ('tools_container', 'upgrades', 'starter_upgrades'):
+        out = out + entries(comps.get(PREFIX + key))
+    return out
+
+
+def has_real_items(stack):
+    """True when something that is not Traveler's own is stored in this item, at any depth."""
+    if is_travelers(stack):
+        return any(not is_travelers(s) or has_real_items(s) for s in inner_stacks(stack))
+    return any(is_travelers(s) and has_real_items(s) or has_real_items(s) for _l, _i, s, _e in nested_stacks(stack))
+
+
+def travelers_in(value, path=''):
+    """(path, compound) of the outermost Traveler's items anywhere in an NBT tree."""
+    if isinstance(value, dict):
+        if isinstance(value.get('id'), str) and is_travelers(value):
+            yield path, value
+            return
+        for k, v in value.items():
+            yield from travelers_in(v, path + '/' + str(k))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from travelers_in(v, path + '[%d]' % i)
 
 
 def hidden_backpacks(value, known=(), path=''):
-    """Paths of Traveler's backpacks WITH contents anywhere in an NBT tree, except the `known` ones (by identity).
-    Those would be lost without a trace: nothing migrates them."""
+    """Paths of Traveler's backpacks WITH items anywhere in an NBT tree, except the `known` ones (by identity).
+    Those are not migrated automatically: the run fails."""
     if isinstance(value, dict):
         if any(value is k for k in known):
             return []
-        if isinstance(value.get('id'), str) and is_backpack(value) and has_contents(value):
+        if isinstance(value.get('id'), str) and is_backpack(value) and has_real_items(value):
             return ['%s (%s)' % (path, value['id'])]
         return [h for k, v in value.items() for h in hidden_backpacks(v, known, path + '/' + str(k))]
     if isinstance(value, list):
@@ -120,43 +147,51 @@ def fluids_in(value, acc):
             fluids_in(v, acc)
 
 
-def count_nested(item):
-    """Counter id -> total for a stack and everything inside its containers (Traveler's items counted by dropped_totals)."""
-    if is_travelers(item):
-        return dropped_totals(item)
+def own_fluids(item, acc):
+    """Fluids of this item itself, not of the items stored in it (those are counted when they are visited)."""
+    stored = tuple(PREFIX + k for k in ('backpack_container', 'tools_container', 'upgrades', 'starter_upgrades'))
+    fluids_in({k: v for k, v in (item.get('components') or {}).items() if k not in stored}, acc)
+
+
+def count_all(item):
+    """Counter id -> total for a stack and every real item inside it (filter copies are not items); fluids as `fluid:<id>`.
+    This is the INPUT side of the balance and deliberately does not share code with the conversion below."""
     c = collections.Counter()
     c[item['id']] += count_of(item)
-    for _lst, _i, stack, _e in nested_stacks(item):
-        c.update(count_nested(stack))
+    if is_travelers(item):
+        for s in inner_stacks(item):
+            c.update(count_all(s))
+        own_fluids(item, c)
+    else:
+        for _lst, _i, stack, _e in nested_stacks(item):
+            c.update(count_all(stack))
     return c
 
 
-def dropped_totals(item, allow_backpack=False):
-    """What is lost when a Traveler's item is dropped: itself, the real items inside it (upgrade slots, filters...), fluids."""
-    c = collections.Counter()
-    c[item['id']] += count_of(item)
-    comps = item.get('components') or {}
-    inner = entries(comps.get(PREFIX + 'backpack_container'))
-    if is_backpack(item) and not allow_backpack and (inner or entries(comps.get(PREFIX + 'tools_container'))):
+def strip(item, dropped, rescued, allow_backpack=False):
+    """Takes a Traveler's item apart: it (and its fluids) goes to `dropped`, every other item stored in it to `rescued`."""
+    if is_backpack(item) and not allow_backpack and has_real_items(item):
         raise MigrationError('a Traveler\'s backpack with contents sits inside another container (%s); extract it by hand' % item['id'])
-    for s in inner:
-        c.update(count_nested(s))
-    fluids_in(comps, c)
-    return c
+    dropped[item['id']] += count_of(item)
+    own_fluids(item, dropped)
+    for s in inner_stacks(item):
+        kept = scrub(s, dropped, rescued)
+        if kept is not None:
+            rescued.append(kept)
 
 
-def scrub(item, dropped):
+def scrub(item, dropped, rescued):
     """Deep-copied item without any Traveler's item inside its containers; None when the item itself is a Traveler's one.
-    Everything removed is added to `dropped` (Counter)."""
+    Traveler's items go to `dropped` (Counter); whatever else they held is appended to `rescued`."""
     if is_travelers(item):
-        dropped.update(dropped_totals(item))
+        strip(item, dropped, rescued)
         return None
     item = copy.deepcopy(item)
-    _scrub_in_place(item, dropped)
+    _scrub_in_place(item, dropped, rescued)
     return item
 
 
-def _scrub_in_place(item, dropped):
+def _scrub_in_place(item, dropped, rescued):
     comps = item.get('components') or {}
     for key in ITEM_LIST_COMPONENTS:
         lst = comps.get(key)
@@ -166,11 +201,23 @@ def _scrub_in_place(item, dropped):
         for e in lst:
             stack = e['item'] if (isinstance(e, dict) and isinstance(e.get('item'), dict) and 'id' not in e) else e
             if is_travelers(stack):
-                dropped.update(dropped_totals(stack))
+                strip(stack, dropped, rescued)
                 continue
-            _scrub_in_place(stack, dropped)
+            _scrub_in_place(stack, dropped, rescued)
             keep.append(e)
         comps[key] = keep
+
+
+def filter_copies(item):
+    """Filter entries stored in filter upgrades anywhere inside `item` (informational: they are not items)."""
+    if is_travelers(item):
+        if item['id'] in FILTER_UPGRADES:
+            yield from entries((item.get('components') or {}).get(PREFIX + 'backpack_container'))
+        for s in inner_stacks(item):
+            yield from filter_copies(s)
+    else:
+        for _lst, _i, stack, _e in nested_stacks(item):
+            yield from filter_copies(stack)
 
 
 def leftover_refs(value, path=''):
@@ -264,30 +311,27 @@ class Source:
         self.storage_slots = int(comps.get(PREFIX + 'storage_slots', 0))
         self.contents = entries(comps.get(PREFIX + 'backpack_container'))
         self.tools = entries(comps.get(PREFIX + 'tools_container'))
-        self.upgrades = entries(comps.get(PREFIX + 'upgrades'))
-        self.input = self._input()
-
-    def _input(self):
-        c = collections.Counter()
-        c[self.stack['id']] += count_of(self.stack)
-        for u in self.upgrades:
-            c.update(count_nested(u))
-        for s in self.contents + self.tools:
-            c.update(count_nested(s))
-        return c
+        self.upgrades = entries(comps.get(PREFIX + 'upgrades')) + entries(comps.get(PREFIX + 'starter_upgrades'))
+        self.input = count_all(stack)
 
     def convert(self):
         """-> (items for the claim, Counter of what was dropped)."""
         dropped = collections.Counter()
         dropped[self.stack['id']] += count_of(self.stack)
-        for u in self.upgrades:
-            dropped.update(dropped_totals(u))
-        items = []
+        own_fluids(self.stack, dropped)
+        items, rescued = [], []
         for s in self.tools + self.contents:   # tools first: they stay loose in the backpack, not in a gift shulker
-            cleaned = scrub(s, dropped)
+            cleaned = scrub(s, dropped, rescued)
             if cleaned is not None:
                 items.append(cleaned)
-        return items, dropped
+        for u in self.upgrades:   # what sat in the upgrades (crafting grid, furnace, disc...) comes along
+            strip(u, dropped, rescued)
+        return items + rescued, dropped
+
+
+def _carried(data):
+    """Every stack the player carries: Inventory, EnderItems and equipment."""
+    return list(data.get('Inventory') or []) + list(data.get('EnderItems') or []) + list((data.get('equipment') or {}).values())
 
 
 def sources_of_player(data):
@@ -320,21 +364,39 @@ class PlayerPlan:
         self.uuid, self.name = uuid, name
         self.data_version = int(data.get('DataVersion', 0))
         self.sources, self.loose = sources_of_player(data)
-        self.hidden = hidden_backpacks(data, [s.stack for s in self.sources])
+        known = [s.stack for s in self.sources]
+        self.hidden = hidden_backpacks(data, known)
         self.items = []
         self.type = ''
         self.dropped = collections.Counter()
         self.input = collections.Counter()
         self.orphans = []   # OrphanPlan merged into this claim
+        self.filters = collections.Counter()
         for s in self.sources:
             its, drp = s.convert()
             self.items += its
             self.dropped.update(drp)
             self.input.update(s.input)
-        for key, slot, st in self.loose:   # loose Traveler's items stay in playerdata unless --clean-playerdata removes them
-            t = dropped_totals(st)
-            self.input.update(t)
-            self.dropped.update(t)
+        handled = list(known)
+        for key, slot, st in self.loose:   # loose Traveler's items: they go away with the mod, what they hold is migrated
+            handled.append(st)
+            if is_backpack(st):
+                continue
+            self.input.update(count_all(st))
+            strip(st, self.dropped, self.items)
+        # Traveler's items tucked inside the shulkers / bundles the player carries: the game deletes them, so rescue their items
+        for st in _carried(data):
+            if is_travelers(st) or hidden_backpacks(st):
+                continue
+            for _path, inside in travelers_in(st):
+                handled.append(inside)
+                self.input.update(count_all(inside))
+            _scrub_in_place(copy.deepcopy(st), self.dropped, self.items)
+        for st in handled:
+            self.filters.update(f['id'] for f in filter_copies(st))
+        # anything else holding items (a ridden chest boat, another mod's storage) is not understood: fail, do not lose it
+        self.hidden += ['%s (%s)' % (path, st['id']) for path, st in travelers_in(data)
+                        if not any(st is h for h in handled) and not is_backpack(st) and has_real_items(st)]
         if self.sources:
             self.type = self.sources[0].type
 
@@ -348,7 +410,7 @@ class PlayerPlan:
 
     @property
     def has_claim(self):
-        return bool(self.sources) or bool(self.orphans)
+        return bool(self.sources) or bool(self.orphans) or bool(self.items)
 
     def layout(self):
         return Layout(self.items)
@@ -356,7 +418,7 @@ class PlayerPlan:
     def output(self):
         c = collections.Counter()
         for it in self.layout().items:
-            c.update(count_nested(it))
+            c.update(count_all(it))
         return c
 
     def gifted(self):
@@ -364,14 +426,19 @@ class PlayerPlan:
 
 
 class OrphanPlan:
-    """A backpack placed as a block in the world (owner unknown)."""
-    def __init__(self, dim, x, y, z, stack):
+    """Items with no known owner: a backpack placed as a block, or a loose upgrade holding items in a container or entity."""
+    def __init__(self, dim, x, y, z, stack, where=''):
         self.dim, self.pos = dim, (x, y, z)
-        self.uid = hashlib.sha1(('%s:%d,%d,%d' % (dim, x, y, z)).encode()).hexdigest()[:8]
-        self.source = Source('block', stack, 'block entity')
-        self.items, self.dropped = self.source.convert()
-        self.input = self.source.input
-        self.type = self.source.type
+        key = '%s:%d,%d,%d' % (dim, x, y, z) + (':' + where if where else '')
+        self.uid = hashlib.sha1(key.encode()).hexdigest()[:8]
+        if is_backpack(stack):
+            source = Source('block', stack, 'block entity')
+            self.items, self.dropped = source.convert()
+            self.type = source.type
+        else:
+            self.items, self.dropped, self.type = [], collections.Counter(), ''
+            strip(stack, self.dropped, self.items)
+        self.input = count_all(stack)
 
     layout = PlayerPlan.layout
     output = PlayerPlan.output
@@ -406,7 +473,7 @@ def claim_bytes(items, type_):
 # ------------------------------------------------------------------ region scan (read only)
 def scan_region_file(path):
     """-> dict(hits=[(x,y,z,Backpack stack)], chunks=int, lz4=int, errors=int, other=Counter(id), dim=str). Read only."""
-    res = {'hits': [], 'chunks': 0, 'lz4': 0, 'errors': 0, 'other': collections.Counter(), 'hidden': [], 'path': path}
+    res = {'hits': [], 'chunks': 0, 'lz4': 0, 'errors': 0, 'other': collections.Counter(), 'hidden': [], 'upgrades': [], 'path': path}
     needle = PREFIX.encode()
     try:
         f = open(path, 'rb')
@@ -448,13 +515,20 @@ def scan_region_file(path):
             except Exception:
                 res['errors'] += 1
                 continue
+            others = []   # (type id, position, compound) of everything that is not a placed backpack
             for be in root.get('block_entities') or []:
                 if be.get('id') == BLOCK_ENTITY and isinstance(be.get('Backpack'), dict):
                     res['hits'].append((int(be['x']), int(be['y']), int(be['z']), be['Backpack']))
-                else:   # a chest, shulker box... holding a backpack item with contents
-                    res['hidden'] += ['%s at %s,%s,%s: %s' % (be.get('id'), be.get('x'), be.get('y'), be.get('z'), h) for h in hidden_backpacks(be)]
+                else:
+                    others.append((be.get('id'), [be.get('x', 0), be.get('y', 0), be.get('z', 0)], be))
             for ent in root.get('Entities') or []:   # entities/*.mca: dropped items, item frames, chest minecarts and boats...
-                res['hidden'] += ['%s at %s: %s' % (ent.get('id'), [int(c) for c in ent.get('Pos') or []], h) for h in hidden_backpacks(ent)]
+                others.append((ent.get('id'), ent.get('Pos') or [0, 0, 0], ent))
+            for kind, pos, tag in others:
+                x, y, z = (int(c) for c in pos)
+                res['hidden'] += ['%s at %d,%d,%d: %s' % (kind, x, y, z, h) for h in hidden_backpacks(tag)]
+                for where, st in travelers_in(tag):
+                    if not is_backpack(st) and has_real_items(st):   # a loose upgrade still holding items
+                        res['upgrades'].append((x, y, z, st, '%s %s' % (kind, where)))
             for sid in _all_ids(root):
                 res['other'][sid] += 1
     return res
@@ -498,6 +572,8 @@ def region_scan(dirs, workers=None):
             for x, y, z, stack in res['hits']:
                 if is_backpack(stack):
                     orphans.append(OrphanPlan(dim, x, y, z, stack))
+            for x, y, z, stack, where in res['upgrades']:
+                orphans.append(OrphanPlan(dim, x, y, z, stack, where))
     orphans.sort(key=lambda o: (o.dim, o.pos))
     return orphans, stats
 
@@ -538,19 +614,19 @@ def clean_player_data(data):
         keep = nbt.TList([], lst.et)
         for st in lst:
             if is_travelers(st):
-                removed.update(dropped_totals(st, allow_backpack=True))
+                strip(st, removed, [], allow_backpack=True)
                 continue
-            _scrub_in_place(st, removed)
+            _scrub_in_place(st, removed, [])
             keep.append(st)
         data[key] = keep
     equipment = data.get('equipment')
     if isinstance(equipment, dict):
         for slot, st in list(equipment.items()):
             if is_travelers(st):
-                removed.update(dropped_totals(st, allow_backpack=True))
+                strip(st, removed, [], allow_backpack=True)
                 del equipment[slot]
             else:
-                _scrub_in_place(st, removed)
+                _scrub_in_place(st, removed, [])
     return data, removed
 
 
@@ -576,7 +652,8 @@ def balance_rows(inp, out, drp, gifted=None):
     """(id, input, claim, dropped, ok): input + gifted shulker boxes == claim + dropped."""
     gifted = gifted or collections.Counter()
     ids = sorted(set(inp) | set(out) | set(drp))
-    return [(i, inp[i], out[i], drp[i], inp[i] + gifted[i] == out[i] + drp[i]) for i in ids if inp[i] or out[i] or drp[i]]
+    return [(i, inp[i], out[i], drp[i], inp[i] + gifted[i] == out[i] + drp[i] and (not drp[i] or i.startswith((PREFIX, 'fluid:'))))
+            for i in ids if inp[i] or out[i] or drp[i]]
 
 
 def build_report(plans, orphans, rstats, args, errors):
@@ -619,12 +696,11 @@ def build_report(plans, orphans, rstats, args, errors):
         L.append('')
         L.append('Items from other mods in the claim: %s' % (', '.join(foreign) if foreign else 'none'))
         L.append('')
-        dr = sorted((k, v) for k, v in p.dropped.items() if k.startswith(PREFIX) or k.startswith('fluid:'))
+        dr = sorted(p.dropped.items())
         L.append('Dropped Traveler\'s items and fluids: ' + (', '.join('%s x%s' % (k, fmt_amount(k, v)) for k, v in dr) if dr else 'none'))
-        inner = sorted((k, v) for k, v in p.dropped.items() if not (k.startswith(PREFIX) or k.startswith('fluid:')))
-        if inner:
+        if p.filters:
             L.append('')
-            L.append('Vanilla items dropped because they sat inside upgrades (filters, crafting grid, furnace, jukebox disc...): ' + ', '.join('%s x%d' % kv for kv in inner))
+            L.append('Filter entries of filter upgrades (copies, not items): ' + ', '.join('%s x%d' % kv for kv in sorted(p.filters.items())))
         L.append('')
         lay = p.layout()
         if lay.waiting:
@@ -640,7 +716,7 @@ def build_report(plans, orphans, rstats, args, errors):
             L.append('| %s | %s | %s | %s | %s |' % (i, fmt_amount(i, a), fmt_amount(i, b), fmt_amount(i, c), 'ok' if ok else '**MISMATCH**'))
         L.append('')
     if orphans:
-        L.append('## Placed backpack blocks (orphans)')
+        L.append('## Orphans (placed backpack blocks, loose upgrades holding items)')
         L.append('')
         L.append('Region data was only read. Blocks stay in the world; remove them by hand. Coordinates are private.')
         L.append('')
@@ -673,7 +749,7 @@ def build_report(plans, orphans, rstats, args, errors):
         L.append('')
         L.append('%d region files, %d chunks read; lz4/unsupported chunks skipped: %d; unreadable chunks: %d.' % (rstats['files'], rstats['chunks'], rstats['lz4'], rstats['errors']))
         L.append('')
-        L.append('Traveler\'s ids found anywhere in the chunks that mention them (chunk-level mentions, informational; chests with loose upgrades are ignored by decision): ' +
+        L.append('Traveler\'s ids found anywhere in the chunks that mention them (chunk-level mentions, informational; loose upgrades without items are ignored): ' +
                  (', '.join('%s x%d' % kv for kv in sorted(rstats['other'].items())) or 'none'))
         L.append('')
     if errors:

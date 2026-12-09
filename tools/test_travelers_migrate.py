@@ -141,7 +141,8 @@ class ConversionTest(unittest.TestCase):
         self.assertEqual(1, p.dropped[P + 'fox'])
         self.assertEqual(1, p.dropped[P + 'hose'])
         self.assertEqual(1, p.dropped[P + 'magnet_upgrade'])
-        self.assertEqual(1, p.dropped['minecraft:poppy'])            # real item that sat inside an upgrade slot
+        self.assertNotIn('minecraft:poppy', p.dropped)               # a filter copy, not an item: neither migrated nor "lost"
+        self.assertEqual(1, p.filters['minecraft:poppy'])
         self.assertEqual(162000, p.dropped['fluid:minecraft:water'])
         self.assertNotIn('fluid:minecraft:empty', p.dropped)
         self.assertTrue(balance_ok(p))
@@ -219,6 +220,95 @@ class ConversionTest(unittest.TestCase):
     def test_claim_refuses_leftover_ids(self):
         with self.assertRaises(tm.MigrationError):
             tm.claim_bytes([item('minecraft:stone', 1, **{P + 'x': nbt.Int(1)})], 'standard')
+
+
+def upgrade(name, *stacks):
+    return item(P + name + '_upgrade', 1, **{P + 'backpack_container': tlist([entry(i * 2, st) for i, st in enumerate(stacks)])})
+
+
+class UpgradeContentsTest(unittest.TestCase):
+    """No item is ever lost: only Traveler's own items and fluids are dropped."""
+    def check(self, p, **expected):
+        got = collections.Counter()
+        for i in p.items:
+            got[i['id'].split(':')[1]] += tm.count_of(i)
+        self.assertEqual(expected, dict(got))
+        self.assertTrue(balance_ok(p))
+        self.assertEqual([], [k for k in p.dropped if not k.startswith((P, 'fluid:'))])
+        self.assertEqual([], p.hidden)
+        self.assertEqual([], tm.leftover_refs(p.items))
+
+    def installed(self, u):
+        return plan(player(backpack(upgrades=[u])))
+
+    def test_jukebox_disc(self):
+        self.check(self.installed(upgrade('jukebox', item('minecraft:music_disc_pigstep', 1))), music_disc_pigstep=1)
+
+    def test_crafting_grid(self):
+        self.check(self.installed(upgrade('crafting', item('minecraft:stick', 3), item('minecraft:coal', 2))), stick=3, coal=2)
+
+    def test_furnace_smoker_and_blast_furnace(self):
+        for name in ('furnace', 'smoker', 'blast_furnace'):
+            u = upgrade(name, item('minecraft:raw_iron', 8), item('minecraft:coal', 4), item('minecraft:iron_ingot', 5))
+            self.check(self.installed(u), raw_iron=8, coal=4, iron_ingot=5)
+
+    def test_stonecutter_and_anvil(self):
+        self.check(self.installed(upgrade('stonecutter', item('minecraft:stone', 7))), stone=7)
+        p = self.installed(upgrade('anvil', SWORD, item('minecraft:diamond', 1)))
+        self.check(p, diamond_sword=1, diamond=1)
+        self.assertEqual(nbt.dumps(SWORD), nbt.dumps(p.items[0]))
+
+    def test_filter_upgrades_are_not_duplicated(self):
+        ups = [upgrade(n, item('minecraft:apple', 1)) for n in ('magnet', 'pickup', 'void', 'refill', 'feeding')]
+        p = plan(player(backpack(upgrades=ups)))
+        self.check(p)
+        self.assertEqual(5, p.filters['minecraft:apple'])
+
+    def test_loose_upgrade_without_any_backpack_still_makes_a_claim(self):
+        p = plan(player(inventory=[(3, upgrade('furnace', item('minecraft:coal', 9)))], ender=[(0, upgrade('magnet', item('minecraft:coal', 1)))]))
+        self.assertTrue(p.has_claim)
+        self.check(p, coal=9)
+
+    def test_loose_upgrades_without_items_make_no_claim(self):
+        p = plan(player(ender=[(0, item(P + 'blank_upgrade', 3)), (1, upgrade('magnet', item('minecraft:coal', 1)))]))
+        self.assertFalse(p.has_claim)
+
+    def test_upgrade_inside_a_shulker_in_the_backpack(self):
+        box = shulker(item('minecraft:stone', 5), upgrade('jukebox', item('minecraft:music_disc_cat', 1)))
+        p = plan(player(backpack(contents=[(0, box)])))
+        self.check(p, shulker_box=1, music_disc_cat=1)
+        self.assertEqual(1, len(p.items[0]['components']['minecraft:container']))
+
+    def test_upgrade_inside_a_carried_shulker_leaves_the_shulker_alone(self):
+        box = shulker(item('minecraft:stone', 5), upgrade('furnace', item('minecraft:coal', 2)))
+        p = plan(player(inventory=[(0, box)]))
+        self.check(p, coal=2)                                          # the shulker and the stone stay in the inventory
+        self.assertEqual(2, len(box['components']['minecraft:container']))
+
+    def test_upgrade_in_a_ridden_vehicle_fails_loudly(self):
+        data = player()
+        data['RootVehicle'] = {'Entity': {'id': 'minecraft:oak_chest_boat', 'Items': tlist([upgrade('furnace', item('minecraft:coal', 2))])}}
+        self.assertEqual(1, len(plan(data).hidden))
+
+    def test_upgrades_in_world_containers_and_entities_become_orphans(self):
+        chest = {'id': 'minecraft:chest', 'x': nbt.Int(1), 'y': nbt.Int(2), 'z': nbt.Int(3),
+                 'Items': tlist([upgrade('furnace', item('minecraft:coal', 2)), upgrade('furnace', item('minecraft:coal', 3)), item(P + 'blank_upgrade', 1)])}
+        drop = {'id': 'minecraft:item', 'Pos': nbt.TList([nbt.Double(5), nbt.Double(6), nbt.Double(7)]), 'Item': upgrade('jukebox', item('minecraft:music_disc_cat', 1))}
+        with tempfile.TemporaryDirectory() as d:
+            make_mca(os.path.join(d, 'r.0.0.mca'), {0: {'block_entities': tlist([chest])}, 1: {'Entities': tlist([drop])}})
+            orphans, _ = tm.region_scan([(d, 'minecraft:overworld')], workers=1)
+        self.assertEqual(3, len(orphans))
+        self.assertEqual(3, len({o.uid for o in orphans}))
+        got = collections.Counter()
+        for o in orphans:
+            self.assertTrue(balance_ok(o))
+            for i in o.items:
+                got[i['id']] += tm.count_of(i)
+        self.assertEqual({'minecraft:coal': 5, 'minecraft:music_disc_cat': 1}, dict(got))
+
+    def test_balance_refuses_a_dropped_vanilla_item(self):
+        c = collections.Counter({'minecraft:coal': 1})
+        self.assertFalse(tm.balance_rows(c, collections.Counter(), c)[0][4])
 
 
 class MissedPlacesTest(unittest.TestCase):
