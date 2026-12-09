@@ -63,8 +63,8 @@ public final class ModItems {
         POWER_TIPS.put(MAGNET, "Pulls nearby dropped items to you");
         POWER_TIPS.put(AUTOFEED, "Eats food from the backpack when you get hungry");
         POWER_TIPS.put(ENDERCHEST, "Opens your ender chest from the backpack");
-        POWER_TIPS.put(TOTEM, "Offers the totems in the backpack to LumenTotemRefill");
-        POWER_TIPS.put(AUTOSWITCH, "Picks the best tool for you (coming soon)");
+        POWER_TIPS.put(TOTEM, "Puts the next totem in your offhand after one saves you");
+        POWER_TIPS.put(AUTOSWITCH, "Picks the best tool or weapon for you");
         POWER_TIPS.put(CORE, "Does nothing: a template for developers");
     }
     public static final String POWER_HINT = "Put it in its upgrade slot of a worn backpack";

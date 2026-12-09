@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - totem and AutoSwitch upgrades
+- **Totem upgrade** does the whole refill by itself: after a totem is used, the next one goes to the empty offhand from the inventory, its shulker boxes, the backpack or the backpack's shulker boxes. New options `looseFirst`, `notify`. No more link to LumenTotemRefill (the code is ours, brought over); installed together they never refill twice.
+- **AutoSwitch** works, server side: best tool when mining, best sword/axe when attacking, from the hotbar and the 3 tool slots; borrowed tools go back when you stop and before anything touches the inventory (slot change, any window, taking the backpack off, death, leaving, saving, server stop; crash safe). Options and limits in the README. Block tags `lumenbackpacks:autoswitch_silk` / `autoswitch_fortune`.
+- For other mods: `AutoSwitch.restore(player)` / `finish(player)` before moving a player's items without a window click; `BackpackData.swap(bag)` says whether an exchange is pending.
+
 ## 0.5.0 - one backpack per player, 3 tools, 5 upgrades
 - **One backpack per player** (worn, inventory, offhand, cursor). A second one stays where it was, with a message: pickup, clicks, shift-click, number keys, offhand swap, crafting result (no ingredients used), armor stands, allays, shelves, magnet, `Inventory.add`, migration claims. Nothing is deleted; players with several keep them. Creative inventory and `/item` can still create a second one.
 - **Layout 3:** storage `0..107`, tools `109..111`, upgrades `112..116` (magnet, autofeed, totem, ender chest, autoswitch), ability `117` (reserved, locked). Old backpacks convert on first read, the power moves from 108 to its upgrade slot. **Do not downgrade** after that.

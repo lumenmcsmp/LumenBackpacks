@@ -1,4 +1,4 @@
-# LumenBackpacks API for other mods (0.5.0)
+# LumenBackpacks API for other mods (0.6.0)
 
 Server side only. Guard every reference with `FabricLoader.getInstance().isModLoaded("lumenbackpacks")` and keep it in one class.
 Packages: `dev.lumenmc.backpacks` (data, layout, worn slot) and `dev.lumenmc.backpacks.api` (stable helpers).
@@ -30,6 +30,12 @@ Upgrade.slot(), kind(), id(), accepts(stack), Upgrade.of(stack), Upgrade.atSlot(
 Set<Identifier>  PowerTicker.activePowers(ServerPlayer p);       // what is running right now
 ```
 Items are vanilla items with `custom_data` `{lumenbackpacks:"power_<kind>"}`; autoswitch is a popped chorus fruit.
+
+## AutoSwitch exchanges
+While AutoSwitch has a backpack tool in a player's hand, that tool slot holds what they had in the hand. Window clicks, saves,
+deaths and `ItemContainers` storage views are already safe. A mod that moves a player's **hotbar** items on its own (sorting or
+restocking from a payload or tick) should first call `dev.lumenmc.backpacks.power.AutoSwitch.restore(player)`; if it reads or writes a
+backpack's tool slots, `BackpackData.swap(bag)` is non-empty while an exchange is pending.
 
 ## One backpack per player
 ```java

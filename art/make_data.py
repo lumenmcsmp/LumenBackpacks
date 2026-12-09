@@ -23,8 +23,8 @@ TIPS = {
     "magnet": "Pulls nearby dropped items to you",
     "autofeed": "Eats food from the backpack when you get hungry",
     "enderchest": "Opens your ender chest from the backpack",
-    "totem": "Offers the totems in the backpack to LumenTotemRefill",
-    "autoswitch": "Picks the best tool for you (coming soon)",
+    "totem": "Puts the next totem in your offhand after one saves you",
+    "autoswitch": "Picks the best tool or weapon for you",
     "core": "Does nothing: a template for developers",
 }
 HINT = "Put it in its upgrade slot of a worn backpack"

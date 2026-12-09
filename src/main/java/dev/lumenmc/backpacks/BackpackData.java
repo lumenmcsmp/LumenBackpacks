@@ -133,6 +133,20 @@ public final class BackpackData {
         return read(backpack).get(upgrade.slot());
     }
 
+    private static final String SWAP_KEY = "lumenbackpacks_swap";
+
+    /** The pending AutoSwitch exchange noted on this backpack (empty when none), a copy. */
+    public static CompoundTag swap(ItemStack backpack) {
+        return backpack.isEmpty() ? new CompoundTag() : data(backpack).getCompoundOrEmpty(SWAP_KEY).copy();
+    }
+
+    public static void setSwap(ItemStack backpack, CompoundTag note) {
+        edit(backpack, t -> {
+            if (note.isEmpty()) t.remove(SWAP_KEY);
+            else t.put(SWAP_KEY, note);
+        });
+    }
+
     /** All persistent power state (one sub-tag per power id), a copy. */
     public static CompoundTag powerState(ItemStack backpack) {
         return data(backpack).getCompoundOrEmpty(STATE_KEY).copy();

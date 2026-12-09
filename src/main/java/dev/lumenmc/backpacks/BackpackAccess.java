@@ -1,6 +1,7 @@
 package dev.lumenmc.backpacks;
 
 import dev.lumenmc.backpacks.api.Upgrade;
+import dev.lumenmc.backpacks.power.AutoSwitch;
 import dev.lumenmc.backpacks.power.EnderChestPower;
 import dev.lumenmc.backpacks.power.PowerState;
 import dev.lumenmc.backpacks.power.Powers;
@@ -63,6 +64,8 @@ public final class BackpackAccess {
 
     private static boolean open(ServerPlayer player, BackpackRef ref) {
         if (!player.isAlive() || player.isSpectator()) return false;
+        // BEFORE the contents are read: a window loaded with an AutoSwitch exchange pending would save the stale copy over the tool
+        AutoSwitch.restore(player);
         ItemStack stack = ref.get(player);
         if (!BackpackData.isBackpack(stack)) return false;
         StackContainer container = new StackContainer(stack, BackpackLayout.TOTAL, BackpackData::read, BackpackData::write, () -> {});
@@ -112,6 +115,7 @@ public final class BackpackAccess {
 
     /** Takes the worn backpack off into a free inventory slot. Refuses (and keeps it worn) when the inventory is full. */
     public static boolean unequip(ServerPlayer player) {
+        AutoSwitch.finish(player); // a borrowed tool goes back into the backpack before it comes off
         ItemStack stack = WornBackpack.get(player);
         if (stack.isEmpty()) return false;
         Inventory inv = player.getInventory();

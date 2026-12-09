@@ -1,0 +1,12 @@
+{
+  "values": [
+    "#minecraft:ice",
+    {"id": "#c:glass_blocks", "required": false},
+    {"id": "#c:glass_panes", "required": false},
+    "minecraft:glowstone",
+    "minecraft:sea_lantern",
+    "minecraft:bookshelf",
+    "minecraft:ender_chest",
+    "minecraft:turtle_egg"
+  ]
+}

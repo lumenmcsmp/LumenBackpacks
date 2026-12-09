@@ -36,16 +36,29 @@ Open the backpack and press **Upgrades**: five slots, each one takes only its ow
 | Magnet Power | Pulls dropped items within 6 blocks to you; they go to your inventory with the normal pickup (respects pickup delay and who an item is reserved for, ignores what you threw yourself, never pulls what does not fit) | redstone, iron ingots |
 | Autofeed Power | When food is 14/20 or lower, eats one food item from the backpack and its shulker boxes with the vanilla eating code (effects, remainders like bowls). Never eats pufferfish, spider eyes, rotten flesh, chorus fruit or anything with bad effects; golden apples only if enabled; can reserve the last of chosen foods | gold, bread, golden carrot |
 | Ender Chest Power | Button **Ender chest** in the backpack window (a vanilla ender chest item) and **Shift + the open key** open your own ender chest (follows LumenEnderChest's rules when that mod is installed) | obsidian, ender pearls, ender chest |
-| Totem Power | The totems in the backpack (and its shulker boxes) are offered to [LumenTotemRefill](https://github.com/lumenmcsmp/LumenTotemRefill) as spare totems | gold, emeralds, totem |
-| AutoSwitch Power | **Coming soon**: the item and its slot exist, it does nothing yet | redstone, comparator, iron pickaxe, axe, shovel and ingot |
+| Totem Power | After a totem saves you, the next one goes to your **offhand** (only if it is empty): from your inventory, the shulker boxes in it, the backpack and the shulker boxes in the backpack. Stacks of boxes are left alone | gold, emeralds, totem |
+| AutoSwitch Power | Puts the best tool (mining) or sword/axe (attacking) of your hotbar and the **3 tool slots** in your hand, and puts things back when you stop (see AutoSwitch) | redstone, comparator, iron pickaxe, axe, shovel and ingot |
 
-Recipes are data pack files (`data/lumenbackpacks/recipe/power_*.json`), replace them freely. Optional: LumenEnderChest and LumenTotemRefill (the powers still work without them, except the totem source needs LumenTotemRefill).
+Recipes are data pack files (`data/lumenbackpacks/recipe/power_*.json`), replace them freely. Optional: LumenEnderChest. The totem upgrade needs no other mod; with the standalone LumenTotemRefill also installed nothing is refilled twice (both only fill an empty offhand).
 
 Options (all in `config/lumenbackpacks.json`, under `powers`):
 - `lumenbackpacks:magnet`: `radius` (6), `maxItems` per pass (24), `pullSpeed` (0.5), `ignoreOwnDrops` (true), `pauseWhenSneaking` (false).
 - `lumenbackpacks:autofeed`: `hungerThreshold` (14), `cooldownSeconds` (3), `order` (`saturation` | `cheapest` | `slot`), `prefer` (item ids eaten first), `blacklist`, `reserve` (never eat the last one), `allowGoldenApples` (false), `useShulkers` (true), `message` (true).
 - `lumenbackpacks:enderchest`: `button` (true), `shiftKey` (true), `useEnderChestMod` (true).
-- `lumenbackpacks:totem`: `useShulkers` (true).
+- `lumenbackpacks:totem`: `useShulkers` (true), `looseFirst` (true; false = shulker boxes first), `notify` (true).
+- `lumenbackpacks:autoswitch`: `blocks` (true), `weapons` (true), `returnToPrevious` (true), `returnDelayTicks` (30), `minDurability` (5), `preferSilkTouchAndFortune` (true), `pauseWhenSneaking` (false).
+
+## AutoSwitch
+- **Mining:** it switches only to something better than what you hold: first what gets the drops, then Silk Touch / Fortune on the blocks of the tags `lumenbackpacks:autoswitch_silk` / `autoswitch_fortune` (data packs can edit them), then speed (Efficiency included). **Attacking:** the sword or axe with the most damage per second against that mob. A mace, trident or spear in hand is never swapped away; nor is a totem.
+- A **hotbar** tool is selected; a **backpack** tool is exchanged with the held item, which waits in that tool slot until you stop. The exchange is undone before you change slot, open or click any window, take the backpack off, die, leave, or the player is saved, so nothing can be lost or duplicated, crash included.
+- Not in creative or spectator. A full inventory with the borrowed tool gone leaves the held item in the tool slot (take it from the window).
+
+**Limits (the server decides, the client only sees the result):**
+- The switch reaches your game one round trip later; a vanilla client restarts the dig with the new item, so with high ping the first block feels slower, and a block may flicker back once.
+- Opening your own inventory is invisible to the server: you may see the borrowed tool there for a moment; the first click puts things back (and acts on what is really there).
+- Dropping (Q) or offhand swap (F) act on the borrowed tool you see; what you held comes back by itself.
+- The hit that triggers a weapon switch uses the new weapon's damage; the attack cooldown restarts from the next tick, like a manual switch.
+- Instantly breaking blocks never switch.
 
 ## Needs
 Fabric, Minecraft 26.3, Fabric API on the **server**. The client needs nothing: see below. [LumenUI](https://github.com/lumenmcsmp/LumenUI) is optional on the client: with it the skin picker is a nice screen and the inventory buttons can be moved or hidden.
@@ -99,6 +112,6 @@ A data pack file `data/<ns>/lumenbackpacks/skin/<name>.json` (loaded by a reload
 Server-side API in `dev.lumenmc.backpacks.api`: slot layout, installed upgrades, how many backpacks a player has, and safe access to the items and shulker boxes inside a backpack. See [docs/API.md](docs/API.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Build
-`./gradlew build` (JUnit tests included). Headless server test with a real tick loop: `./gradlew runServerTest`. To compile, copy the release jars of LumenUI, LumenEnderChest and LumenTotemRefill into `libs/` (not committed; versions in `gradle.properties`). Art is generated: `python3 art/make_textures.py` (needs Pillow); item definitions and recipe results: `python3 art/make_data.py`.
+`./gradlew build` (JUnit tests included). Headless server test with a real tick loop: `./gradlew runServerTest`. To compile, copy the release jars of LumenUI and LumenEnderChest into `libs/` (not committed; versions in `gradle.properties`). Art is generated: `python3 art/make_textures.py` (needs Pillow); item definitions and recipe results: `python3 art/make_data.py`.
 
 License: MIT.

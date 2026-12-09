@@ -17,8 +17,6 @@ dependencies {
     // Optional integrations (isolated classes, guarded by FabricLoader.isModLoaded). Release jars in libs/, not committed.
     compileOnly(files("libs/lumenenderchest-${property("deps.lumenenderchest")}+${property("deps.minecraft")}.jar"))
     localRuntime(files("libs/lumenenderchest-${property("deps.lumenenderchest")}+${property("deps.minecraft")}.jar"))
-    compileOnly(files("libs/lumentotemrefill-${property("deps.lumentotemrefill")}+${property("deps.minecraft")}.jar"))
-    localRuntime(files("libs/lumentotemrefill-${property("deps.lumentotemrefill")}+${property("deps.minecraft")}.jar"))
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

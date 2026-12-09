@@ -15,7 +15,15 @@
     "AbstractContainerMenuMixin",
     "ArmorStandMixin",
     "AllayMixin",
-    "ShelfBlockMixin"
+    "ShelfBlockMixin",
+    "LivingEntityInvoker",
+    "TotemUsedMixin",
+    "ServerPlayerGameModeAccessor",
+    "ServerPlayerGameModeMixin",
+    "PlayerAttackMixin",
+    "ServerPlayerMixin",
+    "PacketListenerMixin",
+    "PlayerListMixin"
   ],
   "client": [
     "AbstractContainerScreenAccessor",

@@ -25,7 +25,7 @@
       "minecraft:lore": [
         {
           "translate": "lumenbackpacks.power.totem.tip",
-          "fallback": "Offers the totems in the backpack to LumenTotemRefill",
+          "fallback": "Puts the next totem in your offhand after one saves you",
           "color": "gray",
           "italic": false
         },

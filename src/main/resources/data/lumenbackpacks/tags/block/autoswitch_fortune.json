@@ -1,0 +1,9 @@
+{
+  "values": [
+    {"id": "#c:ores", "required": false},
+    "#minecraft:coal_ores",
+    "#minecraft:iron_ores",
+    "#minecraft:diamond_ores",
+    "minecraft:amethyst_cluster"
+  ]
+}

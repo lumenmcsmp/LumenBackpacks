@@ -14,6 +14,7 @@ import dev.lumenmc.backpacks.api.ItemContainerView;
 import dev.lumenmc.backpacks.api.ItemContainers;
 import dev.lumenmc.backpacks.api.Backpacks;
 import dev.lumenmc.backpacks.api.Upgrade;
+import dev.lumenmc.backpacks.power.AutoSwitch;
 import dev.lumenmc.backpacks.power.PowerState;
 import dev.lumenmc.backpacks.power.PowerTicker;
 import dev.lumenmc.backpacks.skin.Skins;
@@ -273,6 +274,7 @@ public class ServerTest implements ModInitializer {
         try {
             upgradesPage();
             onePerPlayer();
+            autoSwitch();
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.5.0 tests threw " + ex);
@@ -1353,21 +1355,7 @@ public class ServerTest implements ModInitializer {
         setPower(qbag, null);
         check(dev.lumenmc.backpacks.power.TotemPower.count(q) == 0, "totem: no power item, no source");
         setPower(qbag, ModItems.TOTEM);
-        // through LumenTotemRefill itself (a real server: the mod is on the test classpath)
-        try {
-            Class<?> refill = Class.forName("dev.lumenmc.totemrefill.LumenTotemRefill");
-            var f = refill.getDeclaredField("EXTRA");
-            f.setAccessible(true);
-            boolean registered = ((java.util.Collection<?>) f.get(null)).stream().anyMatch(x -> x.getClass().getName().contains("TotemBridge"));
-            check(registered, "totem: the backpack source is registered in LumenTotemRefill");
-            q.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
-            boolean refilled = (boolean) refill.getMethod("refill", ServerPlayer.class).invoke(null, q);
-            check(refilled && q.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && countAll(qbag, "minecraft:totem_of_undying") == 0,
-                    "totem: LumenTotemRefill moves a backpack totem to the offhand");
-        } catch (Throwable t) {
-            t.printStackTrace();
-            check(false, "totem: LumenTotemRefill integration (" + t + ")");
-        }
+        totemUpgrade();
 
         // ---- ENDER CHEST ----
         q = powerPlayer("Ender", ModItems.ENDERCHEST);
@@ -1972,5 +1960,323 @@ public class ServerTest implements ModInitializer {
     private static int menuInv(ServerPlayer q) {
         for (int i = 0; i < 36; i++) if (BackpackData.isBackpack(q.getInventory().getItem(i))) return i;
         throw new IllegalStateException("no backpack");
+    }
+
+    // ---- 0.6.0: the totem upgrade refills on its own ----
+
+    private ItemStack boxOf(ItemStack... items) {
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(items)));
+        return box;
+    }
+
+    /** Vanilla's own death protection: uses a totem from the hands, then our hook refills. */
+    private boolean useTotem(ServerPlayer who) {
+        try {
+            who.setHealth(1);
+            return (boolean) call(who, net.minecraft.world.entity.LivingEntity.class, "checkTotemDeathProtection", who.damageSources().generic());
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private void totemUpgrade() {
+        ServerPlayer q = powerPlayer("Refill", ModItems.TOTEM);
+        ItemStack bag = WornBackpack.get(q);
+        var inv = q.getInventory();
+        inv.setItem(5, new ItemStack(Items.TOTEM_OF_UNDYING));
+        inv.setItem(6, boxOf(new ItemStack(Items.TOTEM_OF_UNDYING), new ItemStack(Items.DIAMOND, 3)));
+        put(bag, 0, new ItemStack(Items.TOTEM_OF_UNDYING));
+        put(bag, 1, boxOf(new ItemStack(Items.TOTEM_OF_UNDYING)));
+        q.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        check(dev.lumenmc.backpacks.power.TotemPower.count(q) == 4, "totem: counts loose, inventory shulker, backpack and backpack shulker");
+        check(!dev.lumenmc.backpacks.power.TotemPower.refill(q) && invCount(q, Items.TOTEM_OF_UNDYING) == 2, "totem: an occupied offhand is left alone (no double refill)");
+        String[] where = {"loose inventory", "inventory shulker", "backpack", "backpack shulker"};
+        for (int i = 0; i < 4; i++) {
+            boolean used = useTotem(q);
+            boolean right = switch (i) {
+                case 0 -> inv.getItem(5).isEmpty() && countAll(inv.getItem(6), "minecraft:totem_of_undying") == 1;
+                case 1 -> countAll(inv.getItem(6), "minecraft:totem_of_undying") == 0 && countAll(bag, "minecraft:totem_of_undying") == 2;
+                case 2 -> BackpackData.read(bag).get(0).isEmpty() && countAll(bag, "minecraft:totem_of_undying") == 1;
+                default -> countAll(bag, "minecraft:totem_of_undying") == 0;
+            };
+            check(used && right && q.getOffhandItem().is(Items.TOTEM_OF_UNDYING) && q.getOffhandItem().getCount() == 1,
+                    "totem: after a real use the next one comes from the " + where[i]);
+        }
+        check(countAll(inv.getItem(6), "minecraft:diamond") == 3 && BackpackData.read(bag).get(1).is(Items.SHULKER_BOX), "totem: boxes keep everything else");
+        check(useTotem(q) && q.getOffhandItem().isEmpty(), "totem: nothing left, the offhand stays empty");
+
+        // a stack of boxes is never written (LumenStackableShulkers)
+        ItemStack stacked = boxOf(new ItemStack(Items.TOTEM_OF_UNDYING));
+        stacked.set(DataComponents.MAX_STACK_SIZE, 64);
+        stacked.setCount(3);
+        inv.setItem(7, stacked);
+        check(!dev.lumenmc.backpacks.power.TotemPower.refill(q) && stacked.getCount() == 3 && countAll(stacked, "minecraft:totem_of_undying") > 0,
+                "totem: a stack of shulker boxes is left alone");
+        inv.setItem(7, ItemStack.EMPTY);
+
+        // without the upgrade (or switched off) nothing is refilled
+        inv.setItem(5, new ItemStack(Items.TOTEM_OF_UNDYING));
+        feedOff(bag, Upgrade.TOTEM.id(), true);
+        check(!dev.lumenmc.backpacks.power.TotemPower.refill(q) && inv.getItem(5).getCount() == 1, "totem: switched off, no refill");
+        feedOff(bag, Upgrade.TOTEM.id(), false);
+        setPower(bag, null);
+        check(!dev.lumenmc.backpacks.power.TotemPower.refill(q) && inv.getItem(5).getCount() == 1, "totem: no upgrade, no refill");
+    }
+
+    // ---- 0.6.0: AutoSwitch ----
+
+    private static final net.minecraft.core.BlockPos MINE = new net.minecraft.core.BlockPos(9, 101, 8);
+
+    private void mine(ServerPlayer who, net.minecraft.world.level.block.Block block, boolean abort) {
+        server.overworld().setBlock(MINE, block.defaultBlockState(), 2);
+        var mode = who.gameMode;
+        mode.handleBlockBreakAction(MINE, net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
+                net.minecraft.core.Direction.UP, 320, 1);
+        if (abort) {
+            mode.handleBlockBreakAction(MINE, net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
+                    net.minecraft.core.Direction.UP, 320, 2);
+        }
+    }
+
+    private int later() {
+        return server.getTickCount() + 1000;
+    }
+
+    private ItemStack enchanted(Item item, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key, int level) {
+        ItemStack s = new ItemStack(item);
+        s.enchant(server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(key), level);
+        return s;
+    }
+
+    private static Item toolAt(ItemStack bag, int i) {
+        return BackpackData.read(bag).get(BackpackLayout.TOOL_SLOT + i).getItem();
+    }
+
+    /** Wearing the upgrade, pickaxe/shovel/sword in the tool slots, 64 dirt in the selected hotbar slot 0. */
+    private ServerPlayer switcher(String name) {
+        ServerPlayer q = powerPlayer(name, ModItems.AUTOSWITCH);
+        ItemStack bag = WornBackpack.get(q);
+        put(bag, BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
+        put(bag, BackpackLayout.TOOL_SLOT + 1, new ItemStack(Items.IRON_SHOVEL));
+        put(bag, BackpackLayout.TOOL_SLOT + 2, new ItemStack(Items.DIAMOND_SWORD));
+        q.getInventory().setSelectedSlot(0);
+        q.getInventory().setItem(0, new ItemStack(Items.DIRT, 64));
+        return q;
+    }
+
+    /** Everything back where it started. */
+    private static boolean normal(ServerPlayer q, ItemStack bag) {
+        return q.getMainHandItem().is(Items.DIRT) && q.getMainHandItem().getCount() == 64 && toolAt(bag, 0) == Items.IRON_PICKAXE
+                && toolAt(bag, 1) == Items.IRON_SHOVEL && toolAt(bag, 2) == Items.DIAMOND_SWORD && BackpackData.swap(bag).isEmpty();
+    }
+
+    private void autoSwitch() throws Exception {
+        var stone = net.minecraft.world.level.block.Blocks.STONE;
+        var dirt = net.minecraft.world.level.block.Blocks.DIRT;
+        ServerPlayer q = switcher("Switch");
+        ItemStack bag = WornBackpack.get(q);
+        var inv = q.getInventory();
+        var all = census(q);
+
+        mine(q, stone, false);
+        check(q.getMainHandItem().is(Items.IRON_PICKAXE) && toolAt(bag, 0) == Items.DIRT && !BackpackData.swap(bag).isEmpty() && census(q).equals(all),
+                "switch: mining stone brings the backpack pickaxe to the hand, the dirt waits in its slot");
+        AutoSwitch.tick(q, later());
+        check(q.getMainHandItem().is(Items.IRON_PICKAXE), "switch: kept while still digging");
+        q.gameMode.handleBlockBreakAction(MINE, net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK,
+                net.minecraft.core.Direction.UP, 320, 2);
+        AutoSwitch.tick(q, later() + 1);
+        check(q.getMainHandItem().is(Items.IRON_PICKAXE), "switch: kept during the short delay");
+        AutoSwitch.tick(q, later() + 100);
+        check(normal(q, bag) && census(q).equals(all), "switch: returned after stopping");
+
+        mine(q, stone, true);
+        mine(q, dirt, true);
+        check(q.getMainHandItem().is(Items.IRON_SHOVEL) && toolAt(bag, 0) == Items.IRON_PICKAXE && toolAt(bag, 1) == Items.DIRT && census(q).equals(all),
+                "switch: from one tool to another, the first one is back in its slot");
+        AutoSwitch.finish(q);
+        check(normal(q, bag), "switch: and all back");
+
+        // every event that touches the inventory undoes it first
+        mine(q, stone, true);
+        q.connection.handleSetCarriedItem(new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(5));
+        check(inv.getSelectedSlot() == 5 && inv.getItem(0).is(Items.DIRT) && toolAt(bag, 0) == Items.IRON_PICKAXE, "switch: changing slot returns it");
+        inv.setSelectedSlot(0);
+        mine(q, stone, true);
+        BackpackAccess.openWorn(q);
+        check(inv.getItem(0).is(Items.DIRT) && menu(q).getSlot(menu(q).controlStart() + BackpackView.C_TOOL).getItem().is(Items.IRON_PICKAXE),
+                "switch: opening the backpack returns it first");
+        q.closeContainer();
+        check(normal(q, bag) && census(q).equals(all), "switch: closing the backpack saves nothing stale");
+        mine(q, stone, true);
+        q.openMenu(new net.minecraft.world.SimpleMenuProvider((id, i, pl) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, i, new net.minecraft.world.SimpleContainer(27)),
+                net.minecraft.network.chat.Component.literal("chest")));
+        check(inv.getItem(0).is(Items.DIRT) && toolAt(bag, 0) == Items.IRON_PICKAXE, "switch: any other window returns it too");
+        q.closeContainer();
+        BackpackAccess.openWorn(q);
+        mine(q, stone, true);
+        check(inv.getItem(0).is(Items.DIRT), "switch: no switching with a window open");
+        q.closeContainer();
+        mine(q, stone, true);
+        call(server.getPlayerList(), net.minecraft.server.players.PlayerList.class, "save", q);
+        check(normal(q, bag), "switch: returned before the player is saved");
+        mine(q, stone, true);
+        PowerTicker.update(q, 10);
+        feedOff(bag, Upgrade.AUTOSWITCH.id(), true);
+        mine(q, dirt, true);
+        check(normal(q, bag), "switch: switched off, returned and no more switching");
+        feedOff(bag, Upgrade.AUTOSWITCH.id(), false);
+        mine(q, stone, true);
+        check(BackpackAccess.unequip(q) && countAll(bag, "minecraft:iron_pickaxe") == 1 && countAll(bag, "minecraft:dirt") == 0,
+                "switch: taking the backpack off puts the tool back in it first");
+        BackpackAccess.equip(q, inv.findSlotMatchingItem(bag));
+        check(normal(q, bag) && census(q).equals(all), "switch: nothing created or lost so far " + census(q));
+
+        // crash: a player saved in the middle is put right when it loads
+        mine(q, stone, true);
+        var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, server.registryAccess());
+        q.saveWithoutId(out);
+        ServerPlayer twin = new ServerPlayer(server, server.overworld(), q.getGameProfile(), net.minecraft.server.level.ClientInformation.createDefault());
+        new net.minecraft.server.network.ServerGamePacketListenerImpl(server, new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND),
+                twin, net.minecraft.server.network.CommonListenerCookie.createInitial(q.getGameProfile(), false));
+        AutoSwitch.finish(q);
+        twin.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, server.registryAccess(), out.buildResult()));
+        check(twin.getMainHandItem().is(Items.IRON_PICKAXE), "crash: the saved copy has the exchange pending");
+        AutoSwitch.restore(twin);
+        check(normal(twin, WornBackpack.get(twin)) && census(twin).equals(all), "crash: undone on load, nothing duplicated " + census(twin));
+
+        // the borrowed tool moves, breaks or disappears
+        mine(q, stone, true);
+        inv.setItem(20, inv.getItem(0));
+        inv.setItem(0, ItemStack.EMPTY);
+        AutoSwitch.finish(q);
+        check(normal(q, bag) && inv.getItem(20).isEmpty(), "switch: a tool moved elsewhere is found and returned");
+        mine(q, stone, true);
+        inv.setItem(0, ItemStack.EMPTY); // broke
+        AutoSwitch.tick(q, server.getTickCount());
+        check(inv.getItem(0).is(Items.DIRT) && toolAt(bag, 0) == Items.AIR && BackpackData.swap(bag).isEmpty(), "switch: a broken tool gives the hand back at once");
+        put(bag, BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
+        mine(q, stone, true);
+        inv.setItem(0, new ItemStack(Items.APPLE, 2));
+        for (int i = 1; i < 36; i++) inv.setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+        AutoSwitch.finish(q);
+        check(toolAt(bag, 0) == Items.DIRT && inv.getItem(0).is(Items.APPLE), "switch: tool gone and inventory full: the held item stays safe in the tool slot");
+        inv.clearContent();
+        inv.setItem(0, new ItemStack(Items.DIRT, 64));
+        put(bag, BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
+
+        // hotbar tools are selected, not moved
+        inv.setItem(3, new ItemStack(Items.NETHERITE_PICKAXE));
+        mine(q, stone, true);
+        check(inv.getSelectedSlot() == 3 && toolAt(bag, 0) == Items.IRON_PICKAXE, "switch: a better hotbar tool is just selected");
+        AutoSwitch.finish(q);
+        check(inv.getSelectedSlot() == 0, "switch: then the previous slot comes back");
+        var cfg = Config.INSTANCE.powers.get(Upgrade.AUTOSWITCH.id().toString());
+        cfg.addProperty("returnToPrevious", false);
+        mine(q, stone, true);
+        AutoSwitch.finish(q);
+        check(inv.getSelectedSlot() == 3, "switch: returnToPrevious off keeps the new slot");
+        cfg.addProperty("returnToPrevious", true);
+        inv.setSelectedSlot(0);
+        inv.setItem(3, ItemStack.EMPTY);
+
+        // things it must not do
+        ItemStack worn = new ItemStack(Items.IRON_PICKAXE);
+        worn.setDamageValue(worn.getMaxDamage() - 3);
+        put(bag, BackpackLayout.TOOL_SLOT, worn);
+        mine(q, stone, true);
+        check(q.getMainHandItem().is(Items.DIRT), "switch: a nearly broken tool is not used");
+        put(bag, BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
+        inv.setItem(0, new ItemStack(Items.TOTEM_OF_UNDYING));
+        mine(q, stone, true);
+        check(q.getMainHandItem().is(Items.TOTEM_OF_UNDYING), "switch: never moves a totem out of the main hand");
+        inv.setItem(0, ModItems.backpack());
+        mine(q, stone, true);
+        check(BackpackData.isBackpack(q.getMainHandItem()), "switch: never stashes a backpack in a tool slot");
+        inv.setItem(0, new ItemStack(Items.DIRT, 64));
+        q.getAbilities().instabuild = true;
+        mine(q, stone, true);
+        q.getAbilities().instabuild = false;
+        check(q.getMainHandItem().is(Items.DIRT), "switch: not in creative");
+        mine(q, net.minecraft.world.level.block.Blocks.GLASS, true);
+        check(q.getMainHandItem().is(Items.DIRT), "switch: nothing helps with glass, nothing moves");
+
+        // silk touch and fortune
+        put(bag, BackpackLayout.TOOL_SLOT + 1, enchanted(Items.IRON_PICKAXE, net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH, 1));
+        mine(q, net.minecraft.world.level.block.Blocks.GLASS, true);
+        check(dev.lumenmc.backpacks.BackpackRules.isTool(q.getMainHandItem()) && q.getMainHandItem().isEnchanted(), "switch: silk touch for glass");
+        AutoSwitch.finish(q);
+        put(bag, BackpackLayout.TOOL_SLOT + 1, enchanted(Items.IRON_PICKAXE, net.minecraft.world.item.enchantment.Enchantments.FORTUNE, 3));
+        inv.setItem(3, new ItemStack(Items.NETHERITE_PICKAXE));
+        mine(q, net.minecraft.world.level.block.Blocks.COAL_ORE, true);
+        check(q.getMainHandItem().is(Items.IRON_PICKAXE) && q.getMainHandItem().isEnchanted(), "switch: fortune beats speed on ores");
+        AutoSwitch.finish(q);
+        inv.setItem(3, ItemStack.EMPTY);
+        put(bag, BackpackLayout.TOOL_SLOT + 1, enchanted(Items.IRON_PICKAXE, net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY, 5));
+        mine(q, stone, true);
+        check(q.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MINING_EFFICIENCY) == 26, "switch: Efficiency applies on the same action");
+        AutoSwitch.finish(q);
+        check(q.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MINING_EFFICIENCY) == 0, "switch: and goes away with the tool");
+        put(bag, BackpackLayout.TOOL_SLOT + 1, new ItemStack(Items.IRON_SHOVEL));
+
+        // melee
+        var zombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(server.overworld(), net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        zombie.setPos(q.getX() + 1, q.getY(), q.getZ());
+        server.overworld().addFreshEntity(zombie);
+        q.attack(zombie);
+        check(q.getMainHandItem().is(Items.DIAMOND_SWORD) && q.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE) == 7,
+                "switch: attacking brings the sword, with its damage on the first hit");
+        AutoSwitch.finish(q);
+        inv.setItem(0, new ItemStack(Items.MACE));
+        q.attack(zombie);
+        check(q.getMainHandItem().is(Items.MACE), "switch: a mace is never swapped away");
+        inv.setItem(0, new ItemStack(Items.DIRT, 64));
+        AutoSwitch.finish(q);
+
+        // random mix of events: nothing is ever created or destroyed
+        inv.setItem(3, new ItemStack(Items.STONE_AXE));
+        inv.setItem(4, new ItemStack(Items.NETHERITE_SHOVEL));
+        var start = census(q);
+        Random rnd = new Random(99);
+        var blocks = new net.minecraft.world.level.block.Block[]{stone, dirt, net.minecraft.world.level.block.Blocks.OAK_LOG, net.minecraft.world.level.block.Blocks.GLASS};
+        boolean ok = true;
+        for (int i = 0; i < 600 && ok; i++) {
+            switch (rnd.nextInt(8)) {
+                case 0, 1, 2 -> mine(q, blocks[rnd.nextInt(blocks.length)], rnd.nextBoolean());
+                case 3 -> {
+                    zombie.setHealth(20);
+                    q.attack(zombie);
+                }
+                case 4 -> AutoSwitch.finish(q);
+                case 5 -> q.connection.handleSetCarriedItem(new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(rnd.nextInt(9)));
+                case 6 -> {
+                    int a = rnd.nextInt(12), b = rnd.nextInt(12);
+                    ItemStack x = inv.getItem(a);
+                    inv.setItem(a, inv.getItem(b));
+                    inv.setItem(b, x);
+                }
+                default -> AutoSwitch.tick(q, later());
+            }
+            ok = census(q).equals(start);
+            if (!ok) System.out.println("step " + i + " " + start + " " + census(q));
+        }
+        AutoSwitch.finish(q);
+        check(ok && census(q).equals(start) && BackpackData.swap(bag).isEmpty(), "switch: 600 random events, item totals never change");
+
+        // dying: the exchange is undone before anything drops
+        inv.clearContent();
+        inv.setSelectedSlot(0);
+        inv.setItem(0, new ItemStack(Items.DIRT, 64));
+        put(bag, BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
+        put(bag, BackpackLayout.TOOL_SLOT + 1, new ItemStack(Items.IRON_SHOVEL));
+        put(bag, BackpackLayout.TOOL_SLOT + 2, new ItemStack(Items.DIAMOND_SWORD));
+        mine(q, stone, true);
+        server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, server);
+        q.die(q.damageSources().generic());
+        server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, false, server);
+        check(inv.getItem(0).is(Items.DIRT) && toolAt(bag, 0) == Items.IRON_PICKAXE && BackpackData.swap(bag).isEmpty(), "switch: undone when dying");
+        zombie.discard();
+        server.overworld().setBlock(MINE, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
     }
 }

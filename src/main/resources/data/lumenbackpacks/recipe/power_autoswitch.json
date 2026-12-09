@@ -28,7 +28,7 @@
       "minecraft:lore": [
         {
           "translate": "lumenbackpacks.power.autoswitch.tip",
-          "fallback": "Picks the best tool for you (coming soon)",
+          "fallback": "Picks the best tool or weapon for you",
           "color": "gray",
           "italic": false
         },
