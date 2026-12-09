@@ -2,6 +2,7 @@ package dev.lumenmc.backpacks.gametest;
 
 import dev.lumenmc.backpacks.BackpackAccess;
 import dev.lumenmc.backpacks.BackpackData;
+import dev.lumenmc.backpacks.BackpackFilters;
 import dev.lumenmc.backpacks.BackpackLayout;
 import dev.lumenmc.backpacks.BackpackMenu;
 import dev.lumenmc.backpacks.BackpackRef;
@@ -283,6 +284,7 @@ public class ServerTest implements ModInitializer {
             onePerPlayer();
             autoSwitch();
             strawBed();
+            pickups();
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.5.0 tests threw " + ex);
@@ -320,6 +322,136 @@ public class ServerTest implements ModInitializer {
     }
 
 
+
+    // ---- 0.11.0: save in backpack ----
+
+    private static ItemContainerView bagView(ServerPlayer q) {
+        return ItemContainers.backpacksOf(q).get(0);
+    }
+
+    private ServerPlayer pickupPlayer(String name) {
+        ServerPlayer q = newPlayer(name);
+        q.setPos(8.5, 100, 8.5);
+        WornBackpack.set(q, ModItems.backpack());
+        q.level().getEntitiesOfClass(ItemEntity.class, new AABB(q.blockPosition()).inflate(8)).forEach(ItemEntity::discard);
+        return q;
+    }
+
+    private static void fillInventory(ServerPlayer q, Item item) {
+        for (int i = 0; i < 36; i++) q.getInventory().setItem(i, new ItemStack(item, item.getDefaultMaxStackSize()));
+    }
+
+    private void pickups() {
+        String t = "save: ";
+        Config cfg = Config.INSTANCE;
+        ServerPlayer q = pickupPlayer("SaveA");
+        ItemStack bag = WornBackpack.get(q);
+        fillInventory(q, Items.COBBLESTONE);
+        var before = census(q);
+        // a real pickup with a full inventory
+        ItemEntity e = spawnLoose(q, new ItemStack(Items.DIAMOND, 10), 0.3, 0, 0);
+        e.playerTouch(q);
+        check(!e.isAlive() && bagView(q).count(s -> s.is(Items.DIAMOND)) == 10, t + "a pickup with a full inventory goes into the backpack");
+        var expect = new TreeMap<>(before);
+        expect.merge("minecraft:diamond", 10, Integer::sum);
+        check(census(q).equals(expect), t + "exact conservation after the pickup");
+
+        // partial: the inventory takes part, the backpack the rest, in one add
+        q.getInventory().clearContent();
+        fillInventory(q, Items.COBBLESTONE);
+        q.getInventory().setItem(20, new ItemStack(Items.EMERALD, 60));
+        before = census(q);
+        ItemStack more = new ItemStack(Items.EMERALD, 10);
+        boolean added = q.getInventory().add(more);
+        check(added && more.isEmpty() && q.getInventory().getItem(20).getCount() == 64 && bagView(q).count(s -> s.is(Items.EMERALD)) == 6,
+                t + "4 emeralds fill the stack, the other 6 go to the backpack in the same add");
+        expect = new TreeMap<>(before);
+        expect.merge("minecraft:emerald", 10, Integer::sum);
+        check(census(q).equals(expect), t + "partial pickup conserves");
+
+        // merging into what the backpack already has
+        ItemStack more2 = new ItemStack(Items.EMERALD, 5);
+        q.getInventory().add(more2);
+        check(more2.isEmpty() && bagView(q).count(s -> s.is(Items.EMERALD)) == 11 && bagView(q).find(s -> s.is(Items.EMERALD)).size() == 1,
+                t + "it merges into the existing stack");
+
+        // shulker inside the backpack: the one that holds the item first, never emptied
+        ItemStack boxA = new ItemStack(Items.SHULKER_BOX), boxB = new ItemStack(Items.SHULKER_BOX);
+        bagView(q).insert(boxA);
+        bagView(q).insert(boxB);
+        var boxes = ItemContainers.shulkersInBackpacks(q);
+        check(boxes.size() == 2, t + "two shulkers inside the backpack");
+        boxes.get(1).insert(new ItemStack(Items.GOLD_INGOT, 3));
+        before = census(q);
+        ItemStack gold = new ItemStack(Items.GOLD_INGOT, 5);
+        q.getInventory().add(gold);
+        boxes = ItemContainers.shulkersInBackpacks(q);
+        check(gold.isEmpty() && boxes.get(1).count(s -> s.is(Items.GOLD_INGOT)) == 8 && boxes.get(0).count(s -> true) == 0,
+                t + "the shulker that already holds gold takes it (the other stays empty)");
+        expect = new TreeMap<>(before);
+        expect.merge("minecraft:gold_ingot", 5, Integer::sum);
+        check(census(q).equals(expect), t + "shulker pickup conserves");
+        // a new kind of item goes to the backpack slots, not into a shulker
+        ItemStack coal = new ItemStack(Items.COAL, 7);
+        q.getInventory().add(coal);
+        check(coal.isEmpty() && boxes.get(0).count(s -> s.is(Items.COAL)) == 0 && bagView(q).count(s -> s.is(Items.COAL)) == 7, t + "a new item uses the backpack slots first");
+
+        // per-player switch
+        BackpackFilters.setOn(bag, BackpackFilters.Fn.SAVE, false);
+        ItemStack kept = new ItemStack(Items.DIAMOND, 4);
+        check(!q.getInventory().add(kept) && kept.getCount() == 4, t + "the player's switch off: nothing is stored, the stack is untouched");
+        BackpackFilters.setOn(bag, BackpackFilters.Fn.SAVE, true);
+        // global switch
+        cfg.overflow.enabled = false;
+        kept = new ItemStack(Items.DIAMOND, 4);
+        check(!q.getInventory().add(kept) && kept.getCount() == 4, t + "the global switch off: nothing is stored");
+        cfg.overflow.enabled = true;
+        // a creative player keeps vanilla
+        q.getAbilities().instabuild = true;
+        int before2 = bagView(q).count(s -> s.is(Items.DIAMOND));
+        q.getInventory().add(new ItemStack(Items.DIAMOND, 4));
+        q.getAbilities().instabuild = false;
+        check(bagView(q).count(s -> s.is(Items.DIAMOND)) == before2, t + "creative: untouched");
+
+        // no backpacks inside, in any disguise
+        ItemStack second = ModItems.backpack();
+        check(!q.getInventory().add(second) && second.getCount() == 1 && BackpackData.read(WornBackpack.get(q)).stream().noneMatch(BackpackData::isBackpack), t + "a second backpack is never stored");
+        ItemStack carrier = new ItemStack(Items.SHULKER_BOX);
+        carrier.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(ModItems.backpack())));
+        check(!q.getInventory().add(carrier), t + "a shulker carrying a backpack is never stored");
+
+        // no worn backpack: vanilla
+        ServerPlayer none = newPlayer("SaveNone");
+        fillInventory(none, Items.COBBLESTONE);
+        ItemStack lost = new ItemStack(Items.DIAMOND, 3);
+        check(!none.getInventory().add(lost) && lost.getCount() == 3, t + "without a worn backpack nothing changes");
+
+        // the magnet pulls what the backpack can take even with a full inventory
+        ServerPlayer mq = pickupPlayer("SaveMag");
+        setPower(WornBackpack.get(mq), "magnet");
+        fillInventory(mq, Items.COBBLESTONE);
+        ItemEntity far = spawnLoose(mq, new ItemStack(Items.LAPIS_LAZULI, 9), 3, 0, 0);
+        check(dev.lumenmc.backpacks.power.MagnetPower.run(mq, 6, 24, 0.5, false) == 1, t + "the magnet pulls what the backpack can take (inventory full)");
+        far.setPos(mq.getX() + 0.3, mq.getY(), mq.getZ());
+        far.playerTouch(mq);
+        check(!far.isAlive() && bagView(mq).count(s -> s.is(Items.LAPIS_LAZULI)) == 9, t + "and it ends in the backpack");
+        BackpackFilters.setOn(WornBackpack.get(mq), BackpackFilters.Fn.SAVE, false);
+        ItemEntity far2 = spawnLoose(mq, new ItemStack(Items.LAPIS_LAZULI, 9), 3, 0, 0);
+        check(dev.lumenmc.backpacks.power.MagnetPower.run(mq, 6, 24, 0.5, false) == 0, t + "with Save off the magnet leaves it alone again");
+        far2.discard();
+
+        // a full backpack: what does not fit stays, nothing is lost
+        ServerPlayer fq = pickupPlayer("SaveFull");
+        ItemStack fbag = WornBackpack.get(fq);
+        var items = BackpackData.read(fbag);
+        for (int i = 0; i < BackpackLayout.STORAGE_MAX; i++) items.set(i, new ItemStack(Items.DIRT, 64));
+        BackpackData.write(fbag, items);
+        fillInventory(fq, Items.COBBLESTONE);
+        ItemEntity pile = spawnLoose(fq, new ItemStack(Items.DIAMOND, 5), 0.3, 0, 0);
+        pile.playerTouch(fq);
+        check(pile.isAlive() && pile.getItem().getCount() == 5, t + "full inventory and full backpack: it stays on the ground");
+        pile.discard();
+    }
 
     // ---- 0.7.0 abilities ----
 
@@ -1518,9 +1650,11 @@ public class ServerTest implements ModInitializer {
         // full inventory: nothing is pulled that cannot fit
         q.getInventory().clearContent();
         for (int i = 0; i < 36; i++) q.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
+        BackpackFilters.setOn(WornBackpack.get(q), BackpackFilters.Fn.SAVE, false); // 0.11: with Save on the backpack takes it (see pickups())
         ItemEntity blocked = spawnLoose(q, new ItemStack(Items.EMERALD, 1), 3.0, 0.0, 0);
         PowerTicker.update(q, 60);
         check(blocked.isAlive() && blocked.getDeltaMovement().lengthSqr() == 0, "magnet: a full inventory pulls nothing");
+        BackpackFilters.setOn(WornBackpack.get(q), BackpackFilters.Fn.SAVE, true);
         for (ItemEntity e : new ItemEntity[]{far, delayed, reserved, thrown, out, blocked}) e.discard();
 
         // ---- AUTOFEED ----

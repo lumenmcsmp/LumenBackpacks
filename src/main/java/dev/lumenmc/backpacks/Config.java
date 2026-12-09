@@ -55,6 +55,24 @@ public final class Config {
         public boolean requireHayBale = false;
     }
 
+    /** "Save in backpack": what does not fit your inventory goes into the worn backpack. */
+    public Overflow overflow = new Overflow();
+
+    public static final class Overflow {
+        /** Global switch. When false nobody's pickups go to the backpack, whatever their own switch says. */
+        public boolean enabled = true;
+    }
+
+    /** "Void": a player's listed pickups are discarded (no trash can, nothing is kept). */
+    public VoidItems voidItems = new VoidItems();
+
+    public static final class VoidItems {
+        /** Global switch. When false nothing is ever discarded, whatever the players' switches say. */
+        public boolean enabled = true;
+        /** Tell the player (action bar) what was discarded. */
+        public boolean notify = false;
+    }
+
     /** Which one-time upgrades of old defaults have already run (do not edit). */
     public int configVersion;
 
@@ -102,6 +120,8 @@ public final class Config {
         if (abilities == null) abilities = new LinkedHashMap<>();
         abilities.values().removeIf(v -> v == null);
         if (strawBed == null) strawBed = new StrawBed();
+        if (overflow == null) overflow = new Overflow();
+        if (voidItems == null) voidItems = new VoidItems();
         if (strawBed.cooldownSeconds < 0) strawBed.cooldownSeconds = 0;
         if (configVersion < 1) {
             // 0.8.0: autofeed eats whenever the player can. Only the old default (14) moves; a chosen value stays.

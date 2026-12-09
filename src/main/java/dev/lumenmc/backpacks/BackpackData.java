@@ -133,6 +133,20 @@ public final class BackpackData {
         return read(backpack).get(upgrade.slot());
     }
 
+    /** A sub-tag of the backpack's custom_data (a copy, empty when missing). */
+    public static CompoundTag tag(ItemStack backpack, String key) {
+        return backpack.isEmpty() ? new CompoundTag() : data(backpack).getCompoundOrEmpty(key).copy();
+    }
+
+    /** Stores (or, when empty, removes) a sub-tag of the backpack's custom_data. */
+    public static void setTag(ItemStack backpack, String key, CompoundTag value) {
+        if (backpack.isEmpty()) return;
+        edit(backpack, t -> {
+            if (value.isEmpty()) t.remove(key);
+            else t.put(key, value);
+        });
+    }
+
     private static final String SWAP_KEY = "lumenbackpacks_swap";
 
     /** The pending AutoSwitch exchange noted on this backpack (empty when none), a copy. */

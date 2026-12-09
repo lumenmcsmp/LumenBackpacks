@@ -2,6 +2,7 @@
 
 ## 0.11.0 (in progress)
 - Fox: Speed II only, no more Jump Boost I.
+- Save in backpack: what does not fit your inventory goes into the WORN backpack (a shulker inside that already holds the item first, then the backpack slots, then other shulkers; insert only, shulkers never emptied, 1 MB cap respected, no backpacks inside). Per-player switch on the backpack (on by default) and global config `overflow.enabled`. The magnet also pulls what the backpack can take. Hooks `Inventory.add` at a late priority, after LumenAutoShulker.
 
 ## 0.10.0 - bigger backpack, five tool slots
 - Default storage is now 108 slots (the maximum). An existing `storageSlots` in a server config is kept as written.

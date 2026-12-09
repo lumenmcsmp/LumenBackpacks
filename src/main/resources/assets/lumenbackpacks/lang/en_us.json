@@ -119,5 +119,6 @@
   "lumenbackpacks.msg.bed_cooldown": "Wait %1$s s before laying another bed",
   "lumenbackpacks.msg.bed_forbidden": "You cannot build here",
   "lumenbackpacks.msg.bed_no_hay": "You need a hay bale (in the backpack or the inventory)",
-  "lumenbackpacks.msg.bed_no_space": "No free space on solid ground for a bed (2 blocks in a row)"
+  "lumenbackpacks.msg.bed_no_space": "No free space on solid ground for a bed (2 blocks in a row)",
+  "lumenbackpacks.msg.voided": "Discarded %1$s x %2$s"
 }

@@ -12,6 +12,7 @@
     "ChestedHorseMixin",
     "ShulkerBoxBlockEntityMixin",
     "InventoryMixin",
+    "PickupMixin",
     "AbstractContainerMenuMixin",
     "ArmorStandMixin",
     "AllayMixin",

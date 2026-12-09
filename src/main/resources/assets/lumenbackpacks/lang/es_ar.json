@@ -119,5 +119,6 @@
   "lumenbackpacks.msg.bed_cooldown": "Esperá %1$s s antes de tender otra cama",
   "lumenbackpacks.msg.bed_forbidden": "No podés construir acá",
   "lumenbackpacks.msg.bed_no_hay": "Necesitás un bloque de heno (en la mochila o el inventario)",
-  "lumenbackpacks.msg.bed_no_space": "No hay lugar libre sobre suelo firme para una cama (2 bloques en fila)"
+  "lumenbackpacks.msg.bed_no_space": "No hay lugar libre sobre suelo firme para una cama (2 bloques en fila)",
+  "lumenbackpacks.msg.voided": "Descartado: %1$s x %2$s"
 }
