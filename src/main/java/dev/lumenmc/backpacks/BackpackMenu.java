@@ -212,7 +212,7 @@ public class BackpackMenu extends ChestMenu {
         view.setFiller(storage + BackpackView.C_WEAR, UiItems.wear(lang, worn));
         view.setFiller(storage + BackpackView.C_UP, UiItems.scroll(lang, true, paging && view.scrollRow() > 0, first, first + shown - 1, rows));
         view.setFiller(storage + BackpackView.C_DOWN, UiItems.scroll(lang, false, paging && view.scrollRow() < view.maxScroll(), first, first + shown - 1, rows));
-        for (int i = 0; i < BackpackLayout.TOOL_SLOTS; i++) view.setFiller(storage + BackpackView.C_TOOL + i, UiItems.disabled(lang));
+        for (int i = 0; i < BackpackLayout.BASE_TOOL_SLOTS; i++) view.setFiller(storage + BackpackView.C_TOOL + i, UiItems.disabled(lang));
         view.setFiller(storage + BackpackView.C_UPGRADES, !data.powerSlot() ? UiItems.disabled(lang) : paging ? UiItems.upgrades(lang) : UiItems.back(lang));
         view.setFiller(storage + BackpackView.C_ENDER, UiItems.ender(lang, ender));
         if (paging) return;

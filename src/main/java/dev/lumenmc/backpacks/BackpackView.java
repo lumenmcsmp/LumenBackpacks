@@ -22,6 +22,8 @@ public final class BackpackView implements Container {
     public static final int U_LABEL = 2, U_SLOT = 11, U_SWITCH = 20, U_ABILITY_LABEL = 8, U_ABILITY = 17, U_LEFTOVER = 26;
     /** Upgrades page, view slot of the straw bed button (top left, free). */
     public static final int U_BED = 0;
+    /** Upgrades page, view slots of tool slots 4 and 5 (left of the upgrade slots). */
+    public static final int U_TOOL = 9;
 
     private final StackContainer backing;
     private final int visible;
@@ -95,12 +97,14 @@ public final class BackpackView implements Container {
         if (view >= 0 && view < visible) {
             if (page == 0) return scrollRow * BackpackLayout.COLUMNS + view;
             if (view >= U_SLOT && view < U_SLOT + BackpackLayout.UPGRADE_SLOTS) return BackpackLayout.UPGRADE_SLOT + view - U_SLOT;
+            if (toolSlot && view >= U_TOOL && view < U_TOOL + BackpackLayout.TOOL_SLOTS - BackpackLayout.BASE_TOOL_SLOTS)
+                return BackpackLayout.toolSlot(BackpackLayout.BASE_TOOL_SLOTS + view - U_TOOL);
             if (view == U_ABILITY) return BackpackLayout.ABILITY_SLOT;
             if (view == U_LEFTOVER && leftoverReal) return BackpackLayout.POWER_SLOT;
             return -1;
         }
         int tool = view - visible - C_TOOL;
-        return toolSlot && tool >= 0 && tool < BackpackLayout.TOOL_SLOTS ? BackpackLayout.TOOL_SLOT + tool : -1;
+        return toolSlot && tool >= 0 && tool < BackpackLayout.BASE_TOOL_SLOTS ? BackpackLayout.TOOL_SLOT + tool : -1;
     }
 
     /** Sets what a filler view slot shows. */

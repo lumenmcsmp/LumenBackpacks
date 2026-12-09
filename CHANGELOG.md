@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - bigger backpack, five tool slots
+- Default storage is now 108 slots (the maximum). An existing `storageSlots` in a server config is kept as written.
+- Two more tool slots (5 in total): saved at 118..119, so every saved index stays where it was. In the window they sit on the upgrades page, left of the upgrade slots; AutoSwitch and `Backpacks.tools` use all five.
+
 ## 0.9.0 - straw bed button
 - New button on the upgrades page (top left, vanilla item with custom_data, works without the mod on the client): lays a temporary vanilla straw bed next to you and makes you sleep with the game's own rules (night or storm, no monsters near, Overworld only). Respawn point untouched, no items given, no block replaced; the bed is removed when you get up.
 - Always cleaned up: registry file `<world>/lumenbackpacks/strawbeds.json`, swept on start, stop, chunk load, death, disconnect and when the player is carried away.

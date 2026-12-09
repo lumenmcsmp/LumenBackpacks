@@ -19,7 +19,7 @@ public final class BackpackRules {
     }
 
     public static boolean isToolSlot(int slot) {
-        return slot >= BackpackLayout.TOOL_SLOT && slot < BackpackLayout.TOOL_SLOT + BackpackLayout.TOOL_SLOTS;
+        return BackpackLayout.isToolSlot(slot);
     }
 
     /**

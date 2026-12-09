@@ -21,13 +21,15 @@ class LayoutTest {
         // changing these would move players' items: this test is the alarm
         assertEquals(108, BackpackLayout.STORAGE_MAX);
         assertEquals(109, BackpackLayout.TOOL_SLOT);
-        assertEquals(3, BackpackLayout.TOOL_SLOTS);
+        assertEquals(5, BackpackLayout.TOOL_SLOTS);
+        assertEquals(118, BackpackLayout.toolSlot(3));
+        assertEquals(119, BackpackLayout.toolSlot(4));
         assertEquals(java.util.List.of(112, 113, 114, 115, 116),
                 java.util.Arrays.stream(dev.lumenmc.backpacks.api.Upgrade.values()).map(dev.lumenmc.backpacks.api.Upgrade::slot).toList());
         assertEquals("[MAGNET, AUTOFEED, TOTEM, ENDERCHEST, AUTOSWITCH]", java.util.Arrays.toString(dev.lumenmc.backpacks.api.Upgrade.values()));
         assertEquals(117, BackpackLayout.ABILITY_SLOT);
-        assertEquals(118, BackpackLayout.TOTAL);
-        assertEquals(54, BackpackLayout.DEFAULT_STORAGE);
+        assertEquals(120, BackpackLayout.TOTAL);
+        assertEquals(108, BackpackLayout.DEFAULT_STORAGE);
     }
 
     @Test

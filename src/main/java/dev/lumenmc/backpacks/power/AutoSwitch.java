@@ -191,7 +191,8 @@ public final class AutoSwitch {
         List<ItemStack> contents = BackpackData.read(bag);
         // the held item has to be able to wait in the tool slot
         boolean canStash = Config.INSTANCE.toolSlot && !BackpackRules.holdsBackpack(held, 0);
-        for (int i = BackpackLayout.TOOL_SLOT; canStash && i < BackpackLayout.TOOL_SLOT + BackpackLayout.TOOL_SLOTS; i++) {
+        for (int n = 0; canStash && n < BackpackLayout.TOOL_SLOTS; n++) {
+            int i = BackpackLayout.toolSlot(n);
             ToolRules.Rank r = contents.get(i).isEmpty() ? null : rank.apply(contents.get(i));
             if (r != null && (best == null || r.compareTo(best) > 0) && BackpackSize.fits(contents, i, held)) {
                 best = r;

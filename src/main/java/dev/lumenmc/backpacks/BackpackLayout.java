@@ -4,14 +4,15 @@ import java.util.List;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Slot layout of the backpack's saved contents (the vanilla {@code minecraft:container} component, 118 slots used). Layout 3:
+ * Slot layout of the backpack's saved contents (the vanilla {@code minecraft:container} component, 120 slots used). Layout 3:
  * <ul>
  * <li>{@code 0..107} storage ({@link #STORAGE_MAX}). How many of them a backpack really has is its <b>effective size</b>: 27, 54, 81
  * or 108 ({@link #effectiveSize});</li>
  * <li>{@code 108} retired (the single power slot of layout 2): empty, except for the odd item nothing else could take;</li>
- * <li>{@code 109..111} the three tool slots;</li>
+ * <li>{@code 109..111} the first three tool slots (the other two are {@code 118..119});</li>
  * <li>{@code 112..116} the five upgrade slots, one per {@code api.Upgrade};</li>
- * <li>{@code 117} the ability slot: one vanilla item that gives its {@code ability.Ability} while the backpack is worn.</li>
+ * <li>{@code 117} the ability slot: one vanilla item that gives its {@code ability.Ability} while the backpack is worn;</li>
+ * <li>{@code 118..119} tool slots 4 and 5.</li>
  * </ul>
  * The indexes are fixed, so growing the storage never moves anything.
  * The chest window shows at most {@link #VISIBLE_ROWS} storage rows (+ one control row); the rest is reached by scrolling. In this code
@@ -24,7 +25,7 @@ public final class BackpackLayout {
     public static final int STEP = 27;
     public static final int STORAGE_MIN = STEP;
     public static final int STORAGE_MAX = 108;
-    public static final int DEFAULT_STORAGE = 54;
+    public static final int DEFAULT_STORAGE = 108;
     /** Storage rows the vanilla chest window can show (6 rows minus the control row). */
     public static final int VISIBLE_ROWS = 5;
     /**
@@ -35,18 +36,32 @@ public final class BackpackLayout {
     public static final int POWER_SLOT = STORAGE_MAX;
     /** First tool slot. */
     public static final int TOOL_SLOT = STORAGE_MAX + 1;
-    public static final int TOOL_SLOTS = 3;
+    /** The first three tool slots; two more sit after the ability slot ({@link #EXTRA_TOOL_SLOT}) so no saved index ever moves. */
+    public static final int BASE_TOOL_SLOTS = 3;
+    public static final int TOOL_SLOTS = 5;
     /** First upgrade slot. */
-    public static final int UPGRADE_SLOT = TOOL_SLOT + TOOL_SLOTS;
+    public static final int UPGRADE_SLOT = TOOL_SLOT + BASE_TOOL_SLOTS;
     public static final int UPGRADE_SLOTS = 5;
     public static final int ABILITY_SLOT = UPGRADE_SLOT + UPGRADE_SLOTS;
-    public static final int TOTAL = ABILITY_SLOT + 1;
+    /** Tool slots 4 and 5. */
+    public static final int EXTRA_TOOL_SLOT = ABILITY_SLOT + 1;
+    public static final int TOTAL = EXTRA_TOOL_SLOT + (TOOL_SLOTS - BASE_TOOL_SLOTS);
     /** Where power/tool lived before layout 2. */
     public static final int LEGACY_POWER_SLOT = 45;
     public static final int LEGACY_TOOL_SLOT = 46;
     public static final int LAYOUT_VERSION = 3;
 
     private BackpackLayout() {}
+
+    /** Index in the saved layout of tool slot {@code n} (0..4). */
+    public static int toolSlot(int n) {
+        return n < BASE_TOOL_SLOTS ? TOOL_SLOT + n : EXTRA_TOOL_SLOT + n - BASE_TOOL_SLOTS;
+    }
+
+    /** Whether the saved-layout index is one of the five tool slots. */
+    public static boolean isToolSlot(int slot) {
+        return (slot >= TOOL_SLOT && slot < TOOL_SLOT + BASE_TOOL_SLOTS) || (slot >= EXTRA_TOOL_SLOT && slot < TOTAL);
+    }
 
     /** Nearest multiple of 27 inside 27..108 (ties go up). */
     public static int roundConfig(int slots) {

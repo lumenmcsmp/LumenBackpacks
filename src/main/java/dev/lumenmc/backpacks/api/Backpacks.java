@@ -113,9 +113,11 @@ public final class Backpacks {
         return power != null && !Powers.wornWith(player, power).isEmpty();
     }
 
-    /** Copies of the three tool slots (empty stacks included), in slot order. */
+    /** Copies of the five tool slots (empty stacks included), in slot order. */
     public static List<ItemStack> tools(ItemStack backpack) {
         List<ItemStack> items = BackpackData.read(backpack);
-        return List.copyOf(items.subList(BackpackLayout.TOOL_SLOT, BackpackLayout.TOOL_SLOT + BackpackLayout.TOOL_SLOTS));
+        java.util.ArrayList<ItemStack> out = new java.util.ArrayList<>();
+        for (int n = 0; n < BackpackLayout.TOOL_SLOTS; n++) out.add(items.get(BackpackLayout.toolSlot(n)));
+        return List.copyOf(out);
     }
 }

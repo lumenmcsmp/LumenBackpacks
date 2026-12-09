@@ -56,7 +56,7 @@ public final class MigrationClaim {
     public static final long MAX_FILE_BYTES = 8L * 1024 * 1024;
     public static final int MAX_ITEMS = 20_000;
     /** Storage slots of the backpack a claim delivers. */
-    public static final int CLAIM_SLOTS = BackpackLayout.DEFAULT_STORAGE;
+    public static final int CLAIM_SLOTS = 54;
     private static final int BOX_SLOTS = 27;
     private static final String OLD_MOD = "travelersbackpack";
 

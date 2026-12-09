@@ -145,8 +145,8 @@ public class ServerTest implements ModInitializer {
         inv.setItem(10, bag);
         check(BackpackAccess.openFromInventory(p, 10) && menu() != null, "open a carried backpack");
         BackpackMenu m = menu();
-        check(cfg.storageSlots == 54 && m.totalStorageSlots() == 54 && m.visibleStorageSlots() == 45 && m.maxScroll() == 1,
-                "default size 54: the window shows 5 rows and scrolls 1");
+        check(cfg.storageSlots == 108 && m.totalStorageSlots() == 108 && m.visibleStorageSlots() == 45 && m.maxScroll() == 7,
+                "default size 108: the window shows 5 rows and scrolls 7");
         check(m.slots.size() == m.storageSlots() + 9 + 36, "menu has storage + control row + 36 player slots");
         check(m.getType() == net.minecraft.world.inventory.MenuType.GENERIC_9x6, "the window is a vanilla chest menu type (5 rows + control row)");
         check(m instanceof net.minecraft.world.inventory.ChestMenu, "BackpackMenu is a ChestMenu");
@@ -1247,7 +1247,7 @@ public class ServerTest implements ModInitializer {
         Map<String, Integer> cb = census(b);
         check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && out.backpacks() == 1 && backpacksOwned(b) == 1 && !fileClaimed(f),
                 "overflow: one backpack now, the rest waits in the file (" + out + ")");
-        check(BackpackLayout.effectiveSize(WornBackpack.get(b)) == 54, "overflow: the delivered backpack is 54 slots");
+        check(BackpackLayout.effectiveSize(WornBackpack.get(b)) == 108, "overflow: the delivered backpack has the default 108 slots (the claim fills 54)");
         check(dev.lumenmc.backpacks.MigrationClaim.claim(b, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.DEFERRED
                 && backpacksOwned(b) == 1, "overflow: nothing more while the player has a backpack");
         int cobble = cb.getOrDefault("minecraft:cobblestone", 0), gems = cb.getOrDefault("minecraft:diamond", 0), given = 1;

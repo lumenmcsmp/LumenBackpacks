@@ -12,7 +12,7 @@ One backpack, many skins. Wear it on your back, open it with a key or a button, 
 - **One item, many looks.** Open the backpack, press **Look**, pick a skin (17 built in: 8 colours plus dragon, enderman, fox, netherite, creeper, bee, wolf, warden and bat; only cosmetic) and optionally give it a name. The skin shows on your back for everyone.
 - **Wear it:** right click with it in hand (when the back slot is free; Shift + right click opens it instead, and with a backpack already worn right click opens the carried one). It goes in its own back slot, so it does not compete with armor, an elytra or the offhand. Also the **wear button** in its window and, with the mod, a **W** button next to the inventory.
 - **Opens with** right click (see above), `/backpack` (opens the worn one, or the first carried; `/backpack wear`, `/backpack takeoff`), and, with the mod, a key (Controls > LumenBackpacks, **unbound by default**: no mod of ours claims a default key, pick one yourself) or the backpack button next to your inventory.
-- **Inside:** 27, 54, 81 or 108 slots of storage (server config, default 54; the window shows 5 rows and scrolls), **3 tool slots**, **5 upgrade slots** (see Upgrades) and an **ability slot** (see Abilities). Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
+- **Inside:** 27, 54, 81 or 108 slots of storage (server config, default 108; the window shows 5 rows and scrolls), **5 tool slots**, **5 upgrade slots** (see Upgrades) and an **ability slot** (see Abilities). Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
 - **Removing a mod:** items of a removed mod that sit inside a backpack disappear (as in a shulker box); the backpack and everything else stay. Back up the world first.
 - **Data limit:** a backpack holds at most 1 MB of item data. Normal items never get close (108 shulkers of enchanted tools are about 0.12 MB); hundreds of custom heads or long books are refused.
 - **One per player** (see below).
@@ -105,7 +105,7 @@ Things the server does so the chest does not behave like a chest: placing it is 
 
 | Option | Default | Meaning |
 |---|---|---|
-| `storageSlots` | `54` | Storage slots per backpack: 27, 54, 81 or 108. Anything else is rounded to the nearest valid value (logged). A backpack never shrinks below what its items need: lowering this never trims a full backpack, raising it grows the existing ones |
+| `storageSlots` | `108` | Storage slots per backpack: 27, 54, 81 or 108. Anything else is rounded to the nearest valid value (logged). A backpack never shrinks below what its items need: lowering this never trims a full backpack, raising it grows the existing ones |
 | `claimEquip` | `true` | A migration claim (see below) wears the first delivered backpack when the player wears none |
 | `powerSlot` | `true` | Show the upgrades page |
 | `toolSlot` | `true` | Show the tool slots |
