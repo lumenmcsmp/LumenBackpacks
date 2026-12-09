@@ -288,6 +288,7 @@ public class ServerTest implements ModInitializer {
             pickups();
             voidPickups();
             filtersPage();
+            toolBelt();
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.5.0 tests threw " + ex);
@@ -624,6 +625,55 @@ public class ServerTest implements ModInitializer {
         check(d.isEmpty() && e.getCount() == 3, t + "white list: only the listed item is saved");
         // a single player, two functions: the lists are independent
         check(BackpackFilters.items(bag, BackpackFilters.Fn.VOID).isEmpty(), t + "the Void list is untouched by the Save list");
+    }
+
+    private void toolBelt() {
+        String t = "belt: ";
+        ServerPlayer q = pickupPlayer("Belt");
+        ItemStack bag = WornBackpack.get(q);
+        var inv = q.getInventory();
+        put(bag, BackpackLayout.toolSlot(0), new ItemStack(Items.IRON_PICKAXE));
+        put(bag, BackpackLayout.toolSlot(4), new ItemStack(Items.DIAMOND_AXE));
+        inv.setSelectedSlot(2);
+        inv.setItem(2, new ItemStack(Items.IRON_SWORD));
+        var before = census(q);
+        check(dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, 0) && inv.getItem(2).is(Items.IRON_PICKAXE)
+                && BackpackData.read(bag).get(BackpackLayout.toolSlot(0)).is(Items.IRON_SWORD), t + "the tool goes to the hand and the held tool waits in its slot");
+        check(census(q).equals(before), t + "exchange conserves");
+        check(dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, 4) && inv.getItem(2).is(Items.DIAMOND_AXE)
+                && BackpackData.read(bag).get(BackpackLayout.toolSlot(4)).is(Items.IRON_PICKAXE), t + "the fifth slot (118..119 range) works the same");
+        check(census(q).equals(before), t + "second exchange conserves");
+        // a held non-tool goes to a free inventory slot
+        inv.setItem(2, new ItemStack(Items.DIRT, 5));
+        before = census(q);
+        check(dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, 0) && inv.getItem(2).is(Items.IRON_SWORD) && invCount(q, Items.DIRT) == 5
+                && BackpackData.read(bag).get(BackpackLayout.toolSlot(0)).isEmpty(), t + "a block in hand goes to a free slot, the tool comes out");
+        check(census(q).equals(before), t + "that conserves too");
+        // an empty slot puts the held tool away
+        check(dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, 1) && inv.getItem(2).isEmpty() && BackpackData.read(bag).get(BackpackLayout.toolSlot(1)).is(Items.IRON_SWORD), t + "an empty tool slot stores the held tool");
+        check(!dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, 2), t + "empty hand and empty slot: nothing happens");
+        // refusals
+        check(!dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, 5) && !dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, -1), t + "slot numbers out of range are refused");
+        Config.INSTANCE.toolSlot = false;
+        check(!dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, 1), t + "refused when the server turned tool slots off");
+        Config.INSTANCE.toolSlot = true;
+        BackpackMenu bm = openBag(q, ModItems.backpack());
+        check(!dev.lumenmc.backpacks.power.AutoSwitch.takeTool(q, 1), t + "refused while a window is open");
+        q.closeContainer();
+        ServerPlayer none = newPlayer("BeltNone");
+        none.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        check(!dev.lumenmc.backpacks.power.AutoSwitch.takeTool(none, 0), t + "refused without a worn backpack");
+        // full inventory, block in hand: refused, nothing moves
+        ServerPlayer full = pickupPlayer("BeltFull");
+        put(WornBackpack.get(full), BackpackLayout.toolSlot(2), new ItemStack(Items.IRON_SHOVEL));
+        fillInventory(full, Items.COBBLESTONE);
+        before = census(full);
+        check(!dev.lumenmc.backpacks.power.AutoSwitch.takeTool(full, 2) && census(full).equals(before), t + "block in hand and no free slot: refused, nothing moves");
+        // a backpack in hand is never put in a tool slot
+        full.getInventory().clearContent();
+        full.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        put(WornBackpack.get(full), BackpackLayout.toolSlot(3), new ItemStack(Items.IRON_SHOVEL));
+        check(dev.lumenmc.backpacks.power.AutoSwitch.takeTool(full, 3) && full.getInventory().getItem(0).is(Items.IRON_SHOVEL), t + "works for any hotbar slot");
     }
 
     // ---- 0.7.0 abilities ----

@@ -140,5 +140,9 @@
   "lumenbackpacks.ui.mode.tip": "Click to change the list type",
   "lumenbackpacks.ui.ghost.empty": "Empty filter slot",
   "lumenbackpacks.ui.ghost.empty.tip": "Click with an item on the cursor to add its type",
-  "lumenbackpacks.ui.ghost.tip": "Click with another item to replace it, with an empty cursor to remove it"
+  "lumenbackpacks.ui.ghost.tip": "Click with another item to replace it, with an empty cursor to remove it",
+  "key.lumenbackpacks.toolbelt": "Tool belt wheel (hold)",
+  "lumenbackpacks.msg.no_toolbelt": "Wear a backpack with tool slots to use the tool belt",
+  "lumenbackpacks.toolbelt.title": "Tool belt",
+  "lumenbackpacks.toolbelt.empty": "Empty"
 }

@@ -311,6 +311,44 @@ public final class AutoSwitch {
         if (o != null) o.holdUntil = 0;
     }
 
+    /**
+     * The tool belt wheel: puts the tool of tool slot {@code n} (0..4) in the main hand, EXCHANGING it with what is held, the same swap
+     * AutoSwitch does but kept (the player chose it, so it is not undone later). A held item that cannot wait in a tool slot goes to a
+     * free inventory slot instead; an empty tool slot takes the held tool away. Nothing is created or lost: every path is a move.
+     * Needs the worn backpack, tool slots on, no window open. Returns whether anything moved.
+     */
+    public static boolean takeTool(ServerPlayer p, int n) {
+        if (n < 0 || n >= BackpackLayout.TOOL_SLOTS || !Config.INSTANCE.toolSlot) return false;
+        if (!p.isAlive() || p.isSpectator() || p.containerMenu != p.inventoryMenu || p.isUsingItem()) return false;
+        ItemStack bag = WornBackpack.get(p);
+        if (bag.isEmpty() || !BackpackData.isBackpack(bag)) return false;
+        restore(p); // a pending AutoSwitch exchange is undone first, so the slots are what they look like
+        finish(p);
+        Inventory inv = p.getInventory();
+        int hand = inv.getSelectedSlot();
+        ItemStack before = inv.getItem(hand);
+        ItemStack held = before;
+        List<ItemStack> contents = BackpackData.read(bag);
+        int slot = BackpackLayout.toolSlot(n);
+        ItemStack tool = contents.get(slot);
+        if (tool.isEmpty() && held.isEmpty()) return false;
+        if (held.is(Items.TOTEM_OF_UNDYING) && tool.isEmpty()) return false; // a totem is never put away by accident
+        boolean waits = held.isEmpty() || BackpackRules.canPlace(slot, held) && BackpackSize.fits(contents, slot, held);
+        if (!waits) {
+            int free = inv.getFreeSlot();
+            if (free < 0 || free >= Inventory.INVENTORY_SIZE || tool.isEmpty()) return false; // nowhere for the held item
+            inv.setItem(free, held);
+            contents.set(slot, ItemStack.EMPTY);
+            inv.setItem(hand, tool);
+        } else {
+            contents.set(slot, held);
+            inv.setItem(hand, tool);
+        }
+        BackpackData.write(bag, contents);
+        sync(p);
+        return true;
+    }
+
     /** Undoes a pending exchange without moving the hotbar selection (used right before the player touches the inventory). */
     public static void restore(ServerPlayer p) {
         ItemStack before = p.getMainHandItem();

@@ -140,5 +140,9 @@
   "lumenbackpacks.ui.mode.tip": "Click para cambiar el tipo de lista",
   "lumenbackpacks.ui.ghost.empty": "Espacio de filtro vacío",
   "lumenbackpacks.ui.ghost.empty.tip": "Click con un ítem en el cursor para sumar su tipo",
-  "lumenbackpacks.ui.ghost.tip": "Click con otro ítem para reemplazarlo, con el cursor vacío para sacarlo"
+  "lumenbackpacks.ui.ghost.tip": "Click con otro ítem para reemplazarlo, con el cursor vacío para sacarlo",
+  "key.lumenbackpacks.toolbelt": "Rueda de herramientas (mantener)",
+  "lumenbackpacks.msg.no_toolbelt": "Ponete una mochila con espacios de herramientas para usar la rueda",
+  "lumenbackpacks.toolbelt.title": "Herramientas",
+  "lumenbackpacks.toolbelt.empty": "Vacío"
 }

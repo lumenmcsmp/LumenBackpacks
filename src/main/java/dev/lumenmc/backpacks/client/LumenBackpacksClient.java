@@ -34,6 +34,7 @@ import net.minecraft.world.entity.EntityTypes;
 public final class LumenBackpacksClient implements ClientModInitializer {
     private static final int BUTTON_SIZE = 20;
     private static KeyMapping openKey;
+    private static KeyMapping toolKey;
 
     /** The chest window the server announced as a backpack, with its current look. */
     private record Opened(int containerId, BackpackLook look) {}
@@ -84,6 +85,12 @@ public final class LumenBackpacksClient implements ClientModInitializer {
             UiBridge.openLook(screen, look);
             opened = new Opened(payload.containerId(), look); // so coming back to the window keeps its wheel scrolling
         }));
+        // the tool belt wheel: the server answers the key press with the five tool slots
+        ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.ToolBeltPayload.TYPE, (payload, ctx) -> ctx.client().execute(() -> {
+            if (toolKey != null && toolKey.isDown() && Minecraft.getInstance().gui.screen() == null) {
+                Minecraft.getInstance().setScreenAndShow(new ToolWheelScreen(payload.tools(), toolKey));
+            }
+        }));
         ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.ClimbPayload.TYPE,
                 (payload, ctx) -> ctx.client().execute(() -> ClientClimb.active = payload.climb()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
@@ -105,7 +112,14 @@ public final class LumenBackpacksClient implements ClientModInitializer {
         // No default key: players pick one in Controls so it never collides with anything.
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.lumenbackpacks.open",
                 InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+        toolKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.lumenbackpacks.toolbelt",
+                InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (toolKey.consumeClick()) {
+                if (client.player != null && client.gui.screen() == null && ClientPlayNetworking.canSend(dev.lumenmc.backpacks.net.ToolBeltRequest.TYPE)) {
+                    ClientPlayNetworking.send(dev.lumenmc.backpacks.net.ToolBeltRequest.INSTANCE);
+                }
+            }
             while (openKey.consumeClick()) if (client.player != null) request(client);
         });
 

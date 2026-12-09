@@ -19,6 +19,9 @@ public final class Net {
         PayloadTypeRegistry.serverboundPlay().register(AppearanceRequest.TYPE, AppearanceRequest.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PowerRequest.TYPE, PowerRequest.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ScrollRequest.TYPE, ScrollRequest.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ToolBeltRequest.TYPE, ToolBeltRequest.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ToolBeltPick.TYPE, ToolBeltPick.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(ToolBeltPayload.TYPE, ToolBeltPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SkinsPayload.TYPE, SkinsPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenedPayload.TYPE, OpenedPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ClimbPayload.TYPE, ClimbPayload.CODEC);
@@ -39,10 +42,25 @@ public final class Net {
                     var m = BackpackAccess.openMenu(ctx.player());
                     if (m != null) m.handleWheel(ctx.player(), p.containerId(), p.delta());
                 }));
+        ServerPlayNetworking.registerGlobalReceiver(ToolBeltRequest.TYPE, (p, ctx) -> ctx.server().execute(() -> sendToolBelt(ctx.player())));
+        ServerPlayNetworking.registerGlobalReceiver(ToolBeltPick.TYPE, (p, ctx) ->
+                ctx.server().execute(() -> dev.lumenmc.backpacks.power.AutoSwitch.takeTool(ctx.player(), p.slot())));
         ServerPlayNetworking.registerGlobalReceiver(WearRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> BackpackAccess.toggleWear(ctx.player())));
         ServerPlayNetworking.registerGlobalReceiver(AppearanceRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> BackpackAccess.setAppearance(ctx.player(), p.skin(), p.name())));
+    }
+
+    /** The tool slots of the worn backpack for the wheel; nothing when the client has no wheel, nothing is worn or tools are off. */
+    public static boolean sendToolBelt(ServerPlayer p) {
+        if (!ServerPlayNetworking.canSend(p, ToolBeltPayload.TYPE)) return false;
+        net.minecraft.world.item.ItemStack bag = dev.lumenmc.backpacks.WornBackpack.get(p);
+        if (bag.isEmpty() || !dev.lumenmc.backpacks.BackpackData.isBackpack(bag) || !dev.lumenmc.backpacks.Config.INSTANCE.toolSlot) {
+            BackpackAccess.msg(p, "lumenbackpacks.msg.no_toolbelt");
+            return false;
+        }
+        ServerPlayNetworking.send(p, new ToolBeltPayload(dev.lumenmc.backpacks.api.Backpacks.tools(bag)));
+        return true;
     }
 
     /** The skin list for a client that has the mod; nothing for any other client. */
