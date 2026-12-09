@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.1 - adversarial pass on the 0.11.0 features (no item lost or duplicated)
+- Void never destroys a shulker box or bundle that holds items: only its TYPE is listed, so it is picked up like anything else (an empty one is still voided).
+- Void no longer destroys what ANOTHER player threw (gifts, trades, their drops): it is picked up normally. Your own thrown items and anything else on the ground still follow your list.
+- Fixed a duplication/loss when the player object is replaced while AutoSwitch has a tool borrowed (leaving the End): the old object undid the exchange on its own copy of the inventory, duplicating the tool and deleting what waited in the tool slot. The exchange is now undone on the new player.
+- Tool belt wheel: a stack of several tool-like items is never put into a tool slot (they hold one); requests are limited to one every 4 ticks per player.
+- Save in backpack: a partial store now reports progress like vanilla (pickup sound/stats for what moved).
+- Tests: component-aware census (item + components, shulker and bundle contents, worn backpack all slots, item entities) and a mixed fuzz with fixed seeds (pickups with Save/Void, tool belt with forged slot numbers, every click type on every page, wide window, closing with a cursor item, filters, pending AutoSwitch), plus death with items in tool slots 4/5 and filters. Checked, no change needed: filters are ids in `custom_data` (ghost slots are inert display items, nothing can be taken or duplicated through them), tool/upgrade/ability slots, gem switches, scrolling and wide-window slot indexes.
+
 ## 0.11.0 - fox, save in backpack, void, filters, tool belt wheel, wide window
 - Fox: Speed II only, no more Jump Boost I.
 - Save in backpack: what does not fit your inventory goes into the WORN backpack (a shulker inside that already holds the item first, then the backpack slots, then other shulkers; insert only, shulkers never emptied, 1 MB cap respected, no backpacks inside). Per-player switch on the backpack (on by default) and global config `overflow.enabled`. The magnet also pulls what the backpack can take. Hooks `Inventory.add` at a late priority, after LumenAutoShulker.
