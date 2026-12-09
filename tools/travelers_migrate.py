@@ -148,9 +148,9 @@ def fluids_in(value, acc):
 
 
 def own_fluids(item, acc):
-    """Fluids of this item itself, not of the items stored in it (those are counted when they are visited)."""
-    stored = tuple(PREFIX + k for k in ('backpack_container', 'tools_container', 'upgrades', 'starter_upgrades'))
-    fluids_in({k: v for k, v in (item.get('components') or {}).items() if k not in stored}, acc)
+    """Fluids of this item itself. Only the `fluids` component is real: `render_info` repeats the tanks for drawing, and the
+    fluids of stored items are counted when those are visited."""
+    fluids_in((item.get('components') or {}).get(PREFIX + 'fluids'), acc)
 
 
 def count_all(item):

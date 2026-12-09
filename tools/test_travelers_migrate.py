@@ -306,6 +306,13 @@ class UpgradeContentsTest(unittest.TestCase):
                 got[i['id']] += tm.count_of(i)
         self.assertEqual({'minecraft:coal': 5, 'minecraft:music_disc_cat': 1}, dict(got))
 
+    def test_fluids_drawn_on_the_backpack_are_not_counted_twice(self):
+        bag = backpack(upgrades=[TANKS])
+        bag['components'][P + 'render_info'] = {'tag': dict(TANKS['components'][P + 'fluids'])}
+        p = plan(player(bag))
+        self.assertEqual(162000, p.dropped['fluid:minecraft:water'])
+        self.assertEqual(162000, p.input['fluid:minecraft:water'])
+
     def test_balance_refuses_a_dropped_vanilla_item(self):
         c = collections.Counter({'minecraft:coal': 1})
         self.assertFalse(tm.balance_rows(c, collections.Counter(), c)[0][4])
