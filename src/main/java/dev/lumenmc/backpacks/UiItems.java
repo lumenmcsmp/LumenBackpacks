@@ -113,6 +113,11 @@ final class UiItems {
                 text(lang, "lumenbackpacks.button.power.tip"));
     }
 
+    static ItemStack strawBed(String lang, boolean needsHay) {
+        return needsHay ? make(Items.STRAW_BED, text(lang, "lumenbackpacks.ui.bed"), text(lang, "lumenbackpacks.ui.bed.tip"), text(lang, "lumenbackpacks.ui.bed.hay"))
+                : make(Items.STRAW_BED, text(lang, "lumenbackpacks.ui.bed"), text(lang, "lumenbackpacks.ui.bed.tip"));
+    }
+
     static ItemStack ender(String lang, boolean available) {
         if (!available) return pad(Items.STAINED_GLASS_PANE.gray());
         return make(Items.ENDER_CHEST, text(lang, "lumenbackpacks.button.ender"), text(lang, "lumenbackpacks.button.ender.tip"));

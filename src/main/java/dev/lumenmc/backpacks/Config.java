@@ -43,6 +43,18 @@ public final class Config {
     /** One section per ability of the ability slot: {@code enabled}, the {@code item} that gives it and its numbers. */
     public Map<String, JsonObject> abilities = new LinkedHashMap<>();
 
+    /** The straw bed button of the upgrades page. */
+    public StrawBed strawBed = new StrawBed();
+
+    public static final class StrawBed {
+        /** Show the button and allow the bed. */
+        public boolean enabled = true;
+        /** Seconds between two uses per player. */
+        public int cooldownSeconds = 10;
+        /** When true, a use takes 1 hay bale from the open backpack or the inventory (only when the player really goes to sleep). */
+        public boolean requireHayBale = false;
+    }
+
     /** Which one-time upgrades of old defaults have already run (do not edit). */
     public int configVersion;
 
@@ -89,6 +101,8 @@ public final class Config {
         powers.values().removeIf(v -> v == null);
         if (abilities == null) abilities = new LinkedHashMap<>();
         abilities.values().removeIf(v -> v == null);
+        if (strawBed == null) strawBed = new StrawBed();
+        if (strawBed.cooldownSeconds < 0) strawBed.cooldownSeconds = 0;
         if (configVersion < 1) {
             // 0.8.0: autofeed eats whenever the player can. Only the old default (14) moves; a chosen value stays.
             JsonObject feed = powers.get("lumenbackpacks:autofeed");

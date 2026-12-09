@@ -20,6 +20,8 @@ public final class BackpackView implements Container {
     public static final int C_SKIN = 0, C_WEAR = 1, C_UP = 2, C_TOOL = 3, C_UPGRADES = 6, C_DOWN = 7, C_ENDER = 8;
     /** Upgrades page, view slots: labels, upgrade slots and switches (five each, in {@code Upgrade} order), then the ability column. */
     public static final int U_LABEL = 2, U_SLOT = 11, U_SWITCH = 20, U_ABILITY_LABEL = 8, U_ABILITY = 17, U_LEFTOVER = 26;
+    /** Upgrades page, view slot of the straw bed button (top left, free). */
+    public static final int U_BED = 0;
 
     private final StackContainer backing;
     private final int visible;

@@ -110,5 +110,14 @@
   "lumenbackpacks.skin.lumenbackpacks.bee": "Bee",
   "lumenbackpacks.skin.lumenbackpacks.wolf": "Wolf",
   "lumenbackpacks.skin.lumenbackpacks.warden": "Warden",
-  "lumenbackpacks.skin.lumenbackpacks.bat": "Bat"
+  "lumenbackpacks.skin.lumenbackpacks.bat": "Bat",
+  "lumenbackpacks.ui.bed": "Straw bed",
+  "lumenbackpacks.ui.bed.tip": "Lays a straw bed next to you and sleeps, like a normal bed (night or storm, no monsters near). Your spawn does not change and the bed vanishes when you get up",
+  "lumenbackpacks.ui.bed.hay": "Uses 1 hay bale",
+  "lumenbackpacks.msg.bed_disabled": "The straw bed is turned off on this server",
+  "lumenbackpacks.msg.bed_not_now": "You cannot lay a bed right now",
+  "lumenbackpacks.msg.bed_cooldown": "Wait %1$s s before laying another bed",
+  "lumenbackpacks.msg.bed_forbidden": "You cannot build here",
+  "lumenbackpacks.msg.bed_no_hay": "You need a hay bale (in the backpack or the inventory)",
+  "lumenbackpacks.msg.bed_no_space": "No free space on solid ground for a bed (2 blocks in a row)"
 }

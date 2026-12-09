@@ -10,6 +10,7 @@ import dev.lumenmc.backpacks.ModItems;
 import dev.lumenmc.backpacks.BackpackRules;
 import dev.lumenmc.backpacks.BackpackView;
 import dev.lumenmc.backpacks.WornBackpack;
+import dev.lumenmc.backpacks.StrawBeds;
 import dev.lumenmc.backpacks.api.ItemContainerView;
 import dev.lumenmc.backpacks.api.ItemContainers;
 import dev.lumenmc.backpacks.api.Backpacks;
@@ -281,6 +282,7 @@ public class ServerTest implements ModInitializer {
             abilities();
             onePerPlayer();
             autoSwitch();
+            strawBed();
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.5.0 tests threw " + ex);
@@ -2642,5 +2644,207 @@ public class ServerTest implements ModInitializer {
         check(inv.getItem(0).is(Items.DIRT) && toolAt(bag, 0) == Items.IRON_PICKAXE && BackpackData.swap(bag).isEmpty(), "switch: undone when dying");
         zombie.discard();
         server.overworld().setBlock(MINE, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+    }
+
+    // ---- 0.9.0: straw bed button ----
+
+    /** Day or night for the bed rule: the level keeps "how dark is the sky" in a field that only its own tick recomputes. */
+    private void cmd(String c) {
+        try {
+            var f = net.minecraft.world.level.Level.class.getDeclaredField("skyDarken");
+            f.setAccessible(true);
+            f.setInt(server.overworld(), c.endsWith("day") ? 0 : 11);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private ServerPlayer bedPlayer(String name) {
+        ServerPlayer q = newPlayer(name);
+        q.snapTo(5.5, 200, 5.5, 0, 0); // facing south
+        return q;
+    }
+
+    private void bedStage() {
+        var lvl = server.overworld();
+        for (int x = 1; x <= 10; x++) for (int z = 1; z <= 10; z++) {
+            lvl.setBlock(new net.minecraft.core.BlockPos(x, 199, z), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
+            for (int y = 200; y <= 203; y++) lvl.setBlock(new net.minecraft.core.BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+        }
+    }
+
+    private static int beds(net.minecraft.server.level.ServerLevel lvl) {
+        int n = 0;
+        for (int x = 0; x <= 11; x++) for (int z = 0; z <= 11; z++) for (int y = 199; y <= 203; y++) {
+            if (lvl.getBlockState(new net.minecraft.core.BlockPos(x, y, z)).is(net.minecraft.world.level.block.Blocks.STRAW_BED)) n++;
+        }
+        return n;
+    }
+
+    private void strawBed() throws Exception {
+        var lvl = server.overworld();
+        var cfg = Config.INSTANCE.strawBed;
+        boolean savedEnabled = cfg.enabled, savedHay = cfg.requireHayBale;
+        int savedCooldown = cfg.cooldownSeconds;
+        StrawBeds.forgetMemory();
+        bedStage();
+        cfg.enabled = true;
+        cfg.requireHayBale = false;
+        cfg.cooldownSeconds = 0;
+        String t = "bed: ";
+
+        // daytime: vanilla refuses, nothing stays, nothing is spent
+        cmd("time set day");
+        ServerPlayer q = bedPlayer("BedDay");
+        var before = census(q);
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.NOT_NOW && !q.isSleeping() && beds(lvl) == 0 && StrawBeds.activeCount() == 0 && census(q).equals(before),
+                t + "in daylight the bed is refused and removed again, no items touched");
+
+        // night: sleeps, spawn untouched, no items, no block replaced
+        cmd("time set night");
+        q = bedPlayer("BedNight");
+        var respawn = q.getRespawnConfig();
+        before = census(q);
+        var res = StrawBeds.deploy(q, null);
+        check(res == StrawBeds.Result.OK && q.isSleeping(), t + "at night the player goes to sleep (" + res + ")");
+        check(beds(lvl) == 2 && StrawBeds.activeCount() == 1, t + "a two-block straw bed is there and registered");
+        check(java.nio.file.Files.readString(StrawBeds.path(server)).contains("BED") == false && java.nio.file.Files.readString(StrawBeds.path(server)).contains("footY"),
+                t + "the registry file is written while the bed exists");
+        check(java.util.Objects.equals(q.getRespawnConfig(), respawn), t + "the respawn point does not move");
+        check(census(q).equals(before), t + "no item given or taken");
+        StrawBeds.tick(server);
+        check(beds(lvl) == 2 && q.isSleeping(), t + "the tick check keeps the bed while the player sleeps");
+        q.stopSleepInBed(true, true);
+        StrawBeds.tick(server);
+        check(!q.isSleeping() && beds(lvl) == 0 && StrawBeds.activeCount() == 0, t + "getting up removes the bed and clears the registry");
+        check(!census(q).equals(null) && census(q).equals(before), t + "and still no item anywhere");
+
+        // disconnect: the real connection event cleans up
+        q = bedPlayer("BedQuit");
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.OK && beds(lvl) == 2, t + "deployed again for the disconnect test");
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.invoker().onPlayDisconnect(q.connection, server);
+        check(beds(lvl) == 0 && StrawBeds.activeCount() == 0 && !q.isSleeping(), t + "after a disconnect no bed is left and the player is awake");
+
+        // a crash: memory lost, file stays; the sweep at start removes it
+        q = bedPlayer("BedCrash");
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.OK && beds(lvl) == 2, t + "deployed for the crash test");
+        StrawBeds.forgetMemory();
+        q.stopSleepInBed(false, false); // the player is gone; the bed block stays like after a crash
+        lvl.setBlock(new net.minecraft.core.BlockPos(5, 200, 6), net.minecraft.world.level.block.Blocks.STRAW_BED.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.AbstractBedBlock.FACING, net.minecraft.core.Direction.SOUTH), 18);
+        StrawBeds.sweepAll(server);
+        check(beds(lvl) == 0 && StrawBeds.activeCount() == 0, t + "a restart removes every bed left in the registry file");
+        check(!java.nio.file.Files.readString(StrawBeds.path(server)).contains("footY"), t + "and empties the file");
+
+        // a block that is not a straw bed at a registered position is never touched
+        q = bedPlayer("BedSafe");
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.OK, t + "deployed for the safety test");
+        StrawBeds.forgetMemory();
+        var foot = new net.minecraft.core.BlockPos(5, 200, 6);
+        q.stopSleepInBed(false, false);
+        lvl.setBlock(foot, net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
+        StrawBeds.sweepAll(server);
+        check(lvl.getBlockState(foot).is(net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK), t + "a player's block on a registered spot survives the sweep");
+        bedStage();
+
+        // death and distance
+        q = bedPlayer("BedDead");
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.OK, t + "deployed for the death test");
+        q.setHealth(0);
+        StrawBeds.tick(server);
+        check(beds(lvl) == 0 && StrawBeds.activeCount() == 0, t + "dying removes the bed " + beds(lvl) + "/" + StrawBeds.activeCount() + " alive=" + q.isAlive() + " removed=" + q.isRemoved());
+        bedStage();
+        q = bedPlayer("BedFar");
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.OK, t + "deployed for the distance test");
+        q.setPos(5.5, 200, 5.5 + 30);
+        StrawBeds.tick(server);
+        check(beds(lvl) == 0 && StrawBeds.activeCount() == 0, t + "being carried away removes the bed " + beds(lvl) + "/" + StrawBeds.activeCount());
+        q.setPos(5.5, 200, 5.5);
+        bedStage();
+
+        // never replaces: every direction blocked by something that is not air
+        q = bedPlayer("BedBlocked");
+        var poppy = net.minecraft.world.level.block.Blocks.POPPY.defaultBlockState();
+        var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        lvl.setBlock(new net.minecraft.core.BlockPos(5, 199, 6), net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState(), 2);
+        lvl.setBlock(new net.minecraft.core.BlockPos(5, 200, 6), poppy, 2); // south: a flower (replaceable by vanilla placing, not by us)
+        lvl.setBlock(new net.minecraft.core.BlockPos(4, 200, 5), stone, 2);
+        lvl.setBlock(new net.minecraft.core.BlockPos(6, 200, 5), stone, 2);
+        lvl.setBlock(new net.minecraft.core.BlockPos(5, 200, 4), stone, 2);
+        for (int[] d : new int[][]{{5, 201, 6}, {4, 201, 5}, {6, 201, 5}, {5, 201, 4}}) lvl.setBlock(new net.minecraft.core.BlockPos(d[0], d[1], d[2]), stone, 2);
+        var poppyBefore = lvl.getBlockState(new net.minecraft.core.BlockPos(5, 200, 6));
+        var blockedRes = StrawBeds.deploy(q, null);
+        check(blockedRes == StrawBeds.Result.NO_SPACE && lvl.getBlockState(new net.minecraft.core.BlockPos(5, 200, 6)).is(net.minecraft.world.level.block.Blocks.POPPY)
+                && beds(lvl) == 0 && !q.isSleeping(), t + "no free spot: nothing is replaced, no bed " + blockedRes + poppyBefore + beds(lvl) + " " + lvl.getBlockState(new net.minecraft.core.BlockPos(5, 200, 6)));
+        bedStage();
+        // no floor: a hole under the spot
+        q = bedPlayer("BedHole");
+        for (int z = 6; z <= 7; z++) lvl.setBlock(new net.minecraft.core.BlockPos(5, 199, z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+        var holeRes = StrawBeds.deploy(q, null);
+        check(holeRes == StrawBeds.Result.OK && !lvl.getBlockState(new net.minecraft.core.BlockPos(5, 200, 6)).is(net.minecraft.world.level.block.Blocks.STRAW_BED),
+                t + "a spot without floor is skipped for another direction (" + holeRes + ")");
+        StrawBeds.removeFor(server, q.getUUID());
+        bedStage();
+
+        // adventure mode and the switch
+        q = bedPlayer("BedAdv");
+        q.setGameMode(net.minecraft.world.level.GameType.ADVENTURE);
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.FORBIDDEN && beds(lvl) == 0 && !q.isSleeping(), t + "adventure mode: refused");
+        q.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        cfg.enabled = false;
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.DISABLED && beds(lvl) == 0, t + "strawBed.enabled=false: refused");
+        cfg.enabled = true;
+
+        // cooldown
+        cfg.cooldownSeconds = 10;
+        q = bedPlayer("BedCool");
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.OK, t + "first use works");
+        StrawBeds.removeFor(server, q.getUUID());
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.COOLDOWN && beds(lvl) == 0, t + "a second use inside the cooldown is refused");
+        StrawBeds.forgetCooldown(q.getUUID());
+        check(StrawBeds.deploy(q, null) == StrawBeds.Result.OK, t + "after the cooldown it works");
+        StrawBeds.removeFor(server, q.getUUID());
+        cfg.cooldownSeconds = 0;
+        bedStage();
+
+        // hay bale option
+        cfg.requireHayBale = true;
+        q = bedPlayer("BedHay");
+        BackpackMenu hm = openBag(q, ModItems.backpack());
+        check(StrawBeds.deploy(q, hm.serverContainer()) == StrawBeds.Result.NO_HAY && beds(lvl) == 0, t + "hay required and none: refused");
+        q.getInventory().setItem(20, new ItemStack(Items.HAY_BLOCK, 3));
+        cmd("time set day");
+        check(StrawBeds.deploy(q, hm.serverContainer()) == StrawBeds.Result.NOT_NOW && q.getInventory().getItem(20).getCount() == 3, t + "failing to sleep costs no hay");
+        cmd("time set night");
+        check(StrawBeds.deploy(q, hm.serverContainer()) == StrawBeds.Result.OK && q.getInventory().getItem(20).getCount() == 2, t + "sleeping takes exactly 1 hay bale from the inventory");
+        StrawBeds.removeFor(server, q.getUUID());
+        q.getInventory().setItem(20, ItemStack.EMPTY);
+        hm.serverContainer().setItem(4, new ItemStack(Items.HAY_BLOCK, 2));
+        check(StrawBeds.deploy(q, hm.serverContainer()) == StrawBeds.Result.OK && hm.serverContainer().getItem(4).getCount() == 1, t + "or 1 from the open backpack");
+        StrawBeds.removeFor(server, q.getUUID());
+        cfg.requireHayBale = false;
+        bedStage();
+
+        // the button itself, on the upgrades page
+        q = bedPlayer("BedButton");
+        BackpackMenu bm = openBag(q, ModItems.backpack());
+        bm.showPage(1);
+        ItemStack btn = bm.getSlot(BackpackView.U_BED).getItem();
+        check(btn.is(Items.STRAW_BED) && ModItems.isUiFiller(btn), t + "the upgrades page has the straw bed button (a vanilla item with custom_data)");
+        cfg.enabled = false;
+        bm.refreshUi();
+        check(bm.getSlot(BackpackView.U_BED).getItem().is(Items.STAINED_GLASS_PANE.gray()), t + "turned off, the slot is a plain pane");
+        cfg.enabled = true;
+        bm.refreshUi();
+        bm.clicked(BackpackView.U_BED, 0, ContainerInput.PICKUP, q);
+        check(q.isSleeping() && beds(lvl) == 2 && !(q.containerMenu instanceof BackpackMenu) && !ModItems.isUiFiller(q.containerMenu.getCarried()),
+                t + "clicking it lays the bed, sleeps and closes the window");
+        StrawBeds.removeFor(server, q.getUUID());
+        check(beds(lvl) == 0 && StrawBeds.activeCount() == 0, t + "all clean at the end");
+
+        cfg.enabled = savedEnabled;
+        cfg.requireHayBale = savedHay;
+        cfg.cooldownSeconds = savedCooldown;
+        cmd("time set day");
     }
 }

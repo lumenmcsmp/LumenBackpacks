@@ -27,7 +27,7 @@ import org.jspecify.annotations.Nullable;
  * <pre>
  * control row: [look] [wear] [up] [TOOL] [TOOL] [TOOL] [upgrades] [down] [ender chest]
  * </pre>
- * The upgrades button swaps the storage rows for the upgrades page ({@link BackpackView}) in the same window, and back.
+ * The upgrades page also has the straw bed button (top left, {@link StrawBeds}). The upgrades button swaps the storage rows for the upgrades page ({@link BackpackView}) in the same window, and back.
  * [TOOL] are real slots; the rest are vanilla filler items whose clicks the server turns into actions ({@link #clicked}).
  * Scroll position and page live only in this menu (never saved).
  */
@@ -199,7 +199,8 @@ public class BackpackMenu extends ChestMenu {
         boolean worn = ref instanceof BackpackRef.Worn;
         boolean ender = worn && owner != null && EnderChestPower.available(owner);
         StringBuilder sig = new StringBuilder(lang).append('|').append(view.page()).append('|').append(view.scrollRow()).append('|')
-                .append(skin).append('|').append(worn).append('|').append(ender);
+                .append(skin).append('|').append(worn).append('|').append(ender)
+                .append('|').append(Config.INSTANCE.strawBed.enabled).append(Config.INSTANCE.strawBed.requireHayBale);
         for (Upgrade u : Upgrade.values()) sig.append('|').append(ItemStack.hashItemAndComponents(upgradeItem(u))).append(upgradeOn(u));
         sig.append('|').append(ItemStack.hashItemAndComponents(container.getItem(BackpackLayout.ABILITY_SLOT)));
         if (sig.toString().equals(uiSignature)) return;
@@ -221,6 +222,7 @@ public class BackpackMenu extends ChestMenu {
             view.setFiller(BackpackView.U_LABEL + u.ordinal(), UiItems.upgradeLabel(lang, u.kind()));
             view.setFiller(BackpackView.U_SWITCH + u.ordinal(), UiItems.switchItem(lang, upgradeItem(u), upgradeOn(u)));
         }
+        if (Config.INSTANCE.strawBed.enabled) view.setFiller(BackpackView.U_BED, UiItems.strawBed(lang, Config.INSTANCE.strawBed.requireHayBale));
         view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang, container.getItem(BackpackLayout.ABILITY_SLOT)));
     }
 
@@ -266,6 +268,9 @@ public class BackpackMenu extends ChestMenu {
         if (slot < storage) {
             int u = slot - BackpackView.U_SWITCH;
             if (view.page() == 1 && u >= 0 && u < Upgrade.values().length) BackpackAccess.toggleUpgrade(owner, Upgrade.values()[u]);
+            else if (view.page() == 1 && slot == BackpackView.U_BED && Config.INSTANCE.strawBed.enabled) {
+                if (StrawBeds.deploy(owner, container) == StrawBeds.Result.OK) owner.closeContainer();
+            }
             return;
         }
         switch (slot - storage) {

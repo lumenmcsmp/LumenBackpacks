@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0 - straw bed button
+- New button on the upgrades page (top left, vanilla item with custom_data, works without the mod on the client): lays a temporary vanilla straw bed next to you and makes you sleep with the game's own rules (night or storm, no monsters near, Overworld only). Respawn point untouched, no items given, no block replaced; the bed is removed when you get up.
+- Always cleaned up: registry file `<world>/lumenbackpacks/strawbeds.json`, swept on start, stop, chunk load, death, disconnect and when the player is carried away.
+- Config `strawBed`: `enabled` (true), `cooldownSeconds` (10), `requireHayBale` (false). Refused in adventure/spectator, in spawn protection and outside the world border.
+
 ## 0.8.0
 - The look button at the right of the window is gone: the look icon of the control row opens the skin and name picker (clients with the mod; others keep cycling skins). New optional channel `lumenbackpacks:open_look_v1`.
 - AutoSwitch: changing slot during a hotbar switch keeps your choice; selecting the tool's slot again takes you to the slot you had before.

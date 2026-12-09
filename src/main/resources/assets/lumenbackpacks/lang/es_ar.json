@@ -110,5 +110,14 @@
   "lumenbackpacks.skin.lumenbackpacks.bee": "Abeja",
   "lumenbackpacks.skin.lumenbackpacks.wolf": "Lobo",
   "lumenbackpacks.skin.lumenbackpacks.warden": "Warden",
-  "lumenbackpacks.skin.lumenbackpacks.bat": "Murciélago"
+  "lumenbackpacks.skin.lumenbackpacks.bat": "Murciélago",
+  "lumenbackpacks.ui.bed": "Cama de paja",
+  "lumenbackpacks.ui.bed.tip": "Tira una cama de paja al lado y te hace dormir, como una cama normal (de noche o con tormenta, sin monstruos cerca). No cambia tu punto de reaparición y la cama desaparece cuando te levantás",
+  "lumenbackpacks.ui.bed.hay": "Gasta 1 bloque de heno",
+  "lumenbackpacks.msg.bed_disabled": "La cama de paja está desactivada en este servidor",
+  "lumenbackpacks.msg.bed_not_now": "Ahora no podés tender una cama",
+  "lumenbackpacks.msg.bed_cooldown": "Esperá %1$s s antes de tender otra cama",
+  "lumenbackpacks.msg.bed_forbidden": "No podés construir acá",
+  "lumenbackpacks.msg.bed_no_hay": "Necesitás un bloque de heno (en la mochila o el inventario)",
+  "lumenbackpacks.msg.bed_no_space": "No hay lugar libre sobre suelo firme para una cama (2 bloques en fila)"
 }

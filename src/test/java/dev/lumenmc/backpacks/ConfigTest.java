@@ -31,6 +31,23 @@ class ConfigTest {
     }
 
     @Test
+    void strawBedDefaultsAndRepair() {
+        Config c = new Config();
+        assertTrue(c.strawBed.enabled);
+        assertEquals(10, c.strawBed.cooldownSeconds);
+        assertFalse(c.strawBed.requireHayBale);
+        c.strawBed = null;
+        c.fix();
+        assertNotNull(c.strawBed);
+        c.strawBed.cooldownSeconds = -5;
+        c.fix();
+        assertEquals(0, c.strawBed.cooldownSeconds);
+        Config fromOldFile = new com.google.gson.Gson().fromJson("{\"storageSlots\":54}", Config.class);
+        assertNotNull(fromOldFile.strawBed, "a config file from 0.8.0 has no strawBed section: the defaults apply");
+        assertTrue(fromOldFile.strawBed.enabled);
+    }
+
+    @Test
     void oldAutofeedThresholdMovesOnceAndOtherValuesStay() {
         for (int[] c : new int[][]{{14, 19}, {10, 10}, {18, 18}}) {
             Config cfg = new Config();
