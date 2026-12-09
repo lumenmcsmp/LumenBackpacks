@@ -29,6 +29,86 @@ SKINS = {
     "midnight": (7, (30, 34, 56), (16, 18, 32), (60, 68, 100), (228, 190, 80)),
 }
 
+# Creature skins: id: (order, base, dark, light, accent). Their details are painted by DECOR below (our own pixel art).
+SKINS.update({
+    "dragon":    (8, (38, 30, 48), (18, 12, 26), (74, 58, 92), (208, 90, 236)),
+    "enderman":  (9, (24, 24, 28), (8, 8, 12), (48, 48, 56), (214, 100, 250)),
+    "fox":       (10, (222, 118, 36), (140, 66, 18), (246, 160, 74), (250, 244, 232)),
+    "netherite": (11, (72, 66, 68), (40, 34, 38), (108, 98, 100), (150, 112, 96)),
+    "creeper":   (12, (82, 168, 70), (44, 104, 40), (134, 208, 110), (18, 28, 18)),
+    "bee":       (13, (238, 190, 52), (150, 108, 20), (252, 218, 104), (54, 36, 20)),
+    "wolf":      (14, (176, 172, 168), (110, 106, 104), (214, 210, 206), (186, 40, 40)),
+    "warden":    (15, (16, 54, 62), (6, 28, 36), (30, 88, 96), (80, 226, 220)),
+    "bat":       (16, (86, 66, 52), (50, 36, 28), (120, 96, 76), (232, 196, 120)),
+})
+
+# Pixel patterns on the visible faces: (flap: 8x3, pocket: 6x4, icon top: 8x3 at (4,2), icon pocket: 6x4 at (5,9)).
+# Letters: a accent, d dark, l light, k black, w white, p pink, . keep.
+DECOR = {
+    "dragon":    (["........", ".aa..aa.", "........"], ["d....d", "......", ".l..l.", "wdwdwd"],
+                  ["l......l", ".aa..aa.", "........"], ["d....d", ".l..l.", "wdwdwd", "......"]),
+    "enderman":  (["........", "aaa..aaa", "........"], ["......", "..kk..", ".kkkk.", "......"],
+                  ["........", "aaa..aaa", "........"], ["......", "..kk..", "..kk..", "......"]),
+    "fox":       (["........", ".kw..wk.", "........"], ["wwwwww", "wwkkww", "wwwwww", ".wwww."],
+                  ["w......w", ".kw..wk.", "........"], ["wwwwww", "wwkkww", ".wwww.", "......"]),
+    "netherite": (["a......a", "..llll..", "a......a"], ["aaaaaa", "a.dd.a", "a.dd.a", "aaaaaa"],
+                  ["a......a", "..llll..", "a......a"], ["aaaaaa", "a.dd.a", "aaaaaa", "......"]),
+    "creeper":   (["l..l..l.", ".kk..kk.", ".kk..kk."], ["..kk..", ".kkkk.", ".kkkk.", ".k..k."],
+                  ["........", ".kk..kk.", ".kk..kk."], ["..kk..", ".kkkk.", ".k..k.", "......"]),
+    "bee":       (["aaaaaaaa", ".kw..wk.", "aaaaaaaa"], ["aaaaaa", "......", "aaaaaa", "......"],
+                  ["aaaaaaaa", ".kw..wk.", "........"], ["aaaaaa", "......", "aaaaaa", "......"]),
+    "wolf":      (["d......d", ".kw..wk.", "aaaaaaaa"], ["wwwwww", "wwkkww", "wkwwkw", "wwwwww"],
+                  ["d......d", ".kw..wk.", "aaaaaaaa"], ["wwwwww", "wwkkww", "wwwwww", "......"]),
+    "warden":    (["a......a", "aa....aa", ".a....a."], ["d.aa.d", ".aaaa.", "d.aa.d", "dddddd"],
+                  ["a......a", "aa....aa", "........"], ["..aa..", ".aaaa.", "..aa..", "......"]),
+    "bat":       (["d......d", ".ak..ka.", "........"], ["......", "..pp..", ".w..w.", "......"],
+                  ["d......d", ".ak..ka.", "........"], ["......", "..pp..", ".w..w.", "......"]),
+}
+
+
+def stamp(img, x, y, pattern, colors):
+    px = img.load()
+    for j, row in enumerate(pattern):
+        for i, c in enumerate(row):
+            if c != ".":
+                px[x + i, y + j] = colors[c] + (255,)
+
+
+def colors_of(dark, light, accent):
+    return {"a": accent, "d": dark, "l": light, "k": (12, 10, 12), "w": (248, 246, 240), "p": (222, 130, 140)}
+
+
+def decorate_entity(img, name, base, dark, light, accent):
+    """Faces go on the flap (back face at 18,21) and the front pocket (10,28); extras on the bag's sides and top."""
+    c = colors_of(dark, light, accent)
+    flap, pocket = DECOR[name][0], DECOR[name][1]
+    stamp(img, 18, 21, flap, c)
+    stamp(img, 10, 28, pocket, c)
+    d = ImageDraw.Draw(img)
+    if name == "bee":                      # stripes all around the bag and its side pockets
+        for y in (6, 9, 12):
+            d.line([(0, y), (23, y)], fill=accent + (255,))
+        d.line([(0, 39), (9, 39)], fill=accent + (255,))
+    elif name == "dragon":                 # spine on the flap's top, wing bones on the sides
+        for y in range(16, 21, 2):
+            d.line([(8, y), (9, y)], fill=light + (255,))
+        d.line([(1, 12), (3, 5)], fill=light + (255,))
+        d.line([(12, 5), (14, 12)], fill=light + (255,))
+    elif name == "fox":                    # white tail tip on the side pockets
+        d.rectangle([3, 40, 4, 41], fill=c["w"] + (255,))
+    elif name in ("warden", "enderman"):   # glowing specks on the sides
+        for pt in [(1, 6), (2, 10), (13, 8), (14, 12)]:
+            d.point(pt, fill=accent + (255,))
+    elif name == "creeper":
+        for pt in [(1, 6), (2, 9), (1, 12), (13, 7), (14, 11), (5, 1), (8, 2)]:
+            d.point(pt, fill=dark + (255,))
+
+
+def decorate_icon(img, name, dark, light, accent):
+    c = colors_of(dark, light, accent)
+    stamp(img, 4, 2, DECOR[name][2], c)
+    stamp(img, 5, 9, DECOR[name][3], c)
+
 
 def shade(c, k):
     return tuple(max(0, min(255, int(v * k))) for v in c)
@@ -85,6 +165,8 @@ def entity_texture(name, order, base, dark, light, accent):
     box(img, rng, 0, 16, 8, 3, 5, (shade(base, 1.08), dark, light), buckle)
     box(img, rng, 0, 26, 6, 4, 2, pal, button)
     box(img, rng, 0, 34, 2, 5, 3, (shade(base, 0.95), dark, light))
+    if name in DECOR:
+        decorate_entity(img, name, base, dark, light, accent)
     path = os.path.join(ASSETS, "textures", "entity", "backpack")
     os.makedirs(path, exist_ok=True)
     img.save(os.path.join(path, name + ".png"))
@@ -102,6 +184,8 @@ def item_icon(name, base, dark, light, accent):
     d.rectangle([3, 1, 12, 5], fill=shade(base, 1.1) + (255,), outline=o)        # flap
     d.rectangle([7, 4, 8, 6], fill=accent + (255,), outline=o)                   # buckle
     d.line([(5, 2), (10, 2)], fill=light + (255,))
+    if name in DECOR:
+        decorate_icon(img, name, dark, light, accent)
     path = os.path.join(ASSETS, "textures", "item", "backpack")
     os.makedirs(path, exist_ok=True)
     img.save(os.path.join(path, name + ".png"))
@@ -118,13 +202,6 @@ def models():
     for name in SKINS:
         write_json(os.path.join(ASSETS, "models", "item", "backpack", name + ".json"),
                    {"parent": "minecraft:item/generated", "textures": {"layer0": f"lumenbackpacks:item/backpack/{name}"}})
-    cases = [{"when": f"lumenbackpacks:{n}", "model": {"type": "minecraft:model", "model": f"lumenbackpacks:item/backpack/{n}"}}
-             for n in SKINS]
-    write_json(os.path.join(ASSETS, "items", "backpack.json"), {"model": {
-        "type": "minecraft:select", "property": "minecraft:component", "component": "lumenbackpacks:skin", "cases": cases,
-        "fallback": {"type": "minecraft:model", "model": "lumenbackpacks:item/backpack/forest"}}})
-    write_json(os.path.join(ASSETS, "items", "power_core.json"),
-               {"model": {"type": "minecraft:model", "model": "lumenbackpacks:item/power_core"}})
     write_json(os.path.join(ASSETS, "models", "item", "power_core.json"),
                {"parent": "minecraft:item/generated", "textures": {"layer0": "lumenbackpacks:item/power_core"}})
 
@@ -182,7 +259,6 @@ def power_items():
             d.point(pt, fill=(255, 255, 255, 255))
         os.makedirs(os.path.join(ASSETS, "textures", "item"), exist_ok=True)
         img.save(os.path.join(ASSETS, "textures", "item", name + ".png"))
-        write_json(os.path.join(ASSETS, "items", name + ".json"), {"model": {"type": "minecraft:model", "model": f"lumenbackpacks:item/{name}"}})
         write_json(os.path.join(ASSETS, "models", "item", name + ".json"),
                    {"parent": "minecraft:item/generated", "textures": {"layer0": f"lumenbackpacks:item/{name}"}})
         write_json(os.path.join(ROOT_DATA, "recipe", name + ".json"),

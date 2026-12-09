@@ -10,7 +10,8 @@ import json
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources")
-SKINS = ["forest", "ocean", "ember", "sand", "violet", "slate", "rose", "midnight"]
+SKINS = ["forest", "ocean", "ember", "sand", "violet", "slate", "rose", "midnight",
+         "dragon", "enderman", "fox", "netherite", "creeper", "bee", "wolf", "warden", "bat"]
 POWERS = {  # kind: (base item, English name)
     "magnet": ("heart_of_the_sea", "Magnet Power"),
     "autofeed": ("nautilus_shell", "Autofeed Power"),

@@ -1,6 +1,7 @@
 # Changelog
 
-## 0.7.0 - abilities
+## 0.7.0 - abilities, creature skins
+- **9 new skins** (only cosmetic, own pixel art): dragon, enderman, fox, netherite, creeper, bee, wolf, warden, bat. 17 in total.
 - **Ability slot** (upgrades page) works: leave one vanilla item in it and wear the backpack. Fox, spider, blaze, bat, squid, magma cube, quartz, enderman, lapis, dragon and warden; items, numbers and on/off per ability in `abilities` of the config. Table in the README.
 - Climbing (spider) needs the mod on the client; everything else works for vanilla clients.
 - New optional channel `lumenbackpacks:climb_v1`.

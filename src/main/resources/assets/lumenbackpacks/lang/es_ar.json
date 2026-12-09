@@ -102,5 +102,14 @@
   "lumenbackpacks.ability.dragon": "Dragón",
   "lumenbackpacks.ability.dragon.tip": "Regeneración I y Fuerza I",
   "lumenbackpacks.ability.warden": "Warden",
-  "lumenbackpacks.ability.warden.tip": "+2 corazones; lo que golpeás se ralentiza"
+  "lumenbackpacks.ability.warden.tip": "+2 corazones; lo que golpeás se ralentiza",
+  "lumenbackpacks.skin.lumenbackpacks.dragon": "Dragón",
+  "lumenbackpacks.skin.lumenbackpacks.enderman": "Enderman",
+  "lumenbackpacks.skin.lumenbackpacks.fox": "Zorro",
+  "lumenbackpacks.skin.lumenbackpacks.netherite": "Netherita",
+  "lumenbackpacks.skin.lumenbackpacks.creeper": "Creeper",
+  "lumenbackpacks.skin.lumenbackpacks.bee": "Abeja",
+  "lumenbackpacks.skin.lumenbackpacks.wolf": "Lobo",
+  "lumenbackpacks.skin.lumenbackpacks.warden": "Warden",
+  "lumenbackpacks.skin.lumenbackpacks.bat": "Murciélago"
 }

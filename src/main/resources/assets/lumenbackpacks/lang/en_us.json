@@ -102,5 +102,14 @@
   "lumenbackpacks.ability.dragon": "Dragon",
   "lumenbackpacks.ability.dragon.tip": "Regeneration I and Strength I",
   "lumenbackpacks.ability.warden": "Warden",
-  "lumenbackpacks.ability.warden.tip": "+2 hearts; what you hit is slowed"
+  "lumenbackpacks.ability.warden.tip": "+2 hearts; what you hit is slowed",
+  "lumenbackpacks.skin.lumenbackpacks.dragon": "Dragon",
+  "lumenbackpacks.skin.lumenbackpacks.enderman": "Enderman",
+  "lumenbackpacks.skin.lumenbackpacks.fox": "Fox",
+  "lumenbackpacks.skin.lumenbackpacks.netherite": "Netherite",
+  "lumenbackpacks.skin.lumenbackpacks.creeper": "Creeper",
+  "lumenbackpacks.skin.lumenbackpacks.bee": "Bee",
+  "lumenbackpacks.skin.lumenbackpacks.wolf": "Wolf",
+  "lumenbackpacks.skin.lumenbackpacks.warden": "Warden",
+  "lumenbackpacks.skin.lumenbackpacks.bat": "Bat"
 }

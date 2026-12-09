@@ -66,6 +66,69 @@
           "type": "minecraft:model",
           "model": "lumenbackpacks:item/backpack/midnight"
         }
+      },
+      {
+        "when": "lumenbackpacks:dragon",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/dragon"
+        }
+      },
+      {
+        "when": "lumenbackpacks:enderman",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/enderman"
+        }
+      },
+      {
+        "when": "lumenbackpacks:fox",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/fox"
+        }
+      },
+      {
+        "when": "lumenbackpacks:netherite",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/netherite"
+        }
+      },
+      {
+        "when": "lumenbackpacks:creeper",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/creeper"
+        }
+      },
+      {
+        "when": "lumenbackpacks:bee",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/bee"
+        }
+      },
+      {
+        "when": "lumenbackpacks:wolf",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/wolf"
+        }
+      },
+      {
+        "when": "lumenbackpacks:warden",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/warden"
+        }
+      },
+      {
+        "when": "lumenbackpacks:bat",
+        "model": {
+          "type": "minecraft:model",
+          "model": "lumenbackpacks:item/backpack/bat"
+        }
       }
     ],
     "fallback": {
