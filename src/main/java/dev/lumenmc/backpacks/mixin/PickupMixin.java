@@ -20,6 +20,7 @@ public abstract class PickupMixin {
         if (slot != -1 || stack.isEmpty()) return; // fast path: everything fit, or a placement into a chosen slot
         Inventory inv = (Inventory) (Object) this;
         if (!(inv.player instanceof ServerPlayer sp)) return;
-        if (Pickups.store(sp, stack) > 0 && stack.isEmpty()) cir.setReturnValue(true);
+        // like vanilla, any progress counts as "added" (pickup sound, stats, the animation), even when some of it stays behind
+        if (Pickups.store(sp, stack) > 0) cir.setReturnValue(true);
     }
 }
