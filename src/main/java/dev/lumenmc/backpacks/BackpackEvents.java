@@ -29,6 +29,7 @@ public final class BackpackEvents {
         ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
             ItemStack worn = WornBackpack.get(oldPlayer);
             if (!worn.isEmpty()) WornBackpack.set(newPlayer, worn);
+            dev.lumenmc.backpacks.power.AutoSwitch.replaced(oldPlayer, newPlayer);
         });
         // right click in the air with a backpack in hand: wear or open it (blocks are handled by BlockItemMixin)
         UseItemCallback.EVENT.register((player, level, hand) -> {

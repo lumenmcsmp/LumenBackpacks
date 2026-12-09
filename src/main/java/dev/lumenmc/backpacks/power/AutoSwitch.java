@@ -333,7 +333,7 @@ public final class AutoSwitch {
         ItemStack tool = contents.get(slot);
         if (tool.isEmpty() && held.isEmpty()) return false;
         if (held.is(Items.TOTEM_OF_UNDYING) && tool.isEmpty()) return false; // a totem is never put away by accident
-        boolean waits = held.isEmpty() || BackpackRules.canPlace(slot, held) && BackpackSize.fits(contents, slot, held);
+        boolean waits = held.isEmpty() || held.getCount() <= 1 && BackpackRules.canPlace(slot, held) && BackpackSize.fits(contents, slot, held); // a tool slot holds one
         if (!waits) {
             int free = inv.getFreeSlot();
             if (free < 0 || free >= Inventory.INVENTORY_SIZE || tool.isEmpty()) return false; // nowhere for the held item
@@ -347,6 +347,17 @@ public final class AutoSwitch {
         BackpackData.write(bag, contents);
         sync(p);
         return true;
+    }
+
+    /**
+     * The player object was replaced (leaving the End, respawn): whatever the old object remembers is dropped and a pending exchange is
+     * undone on the NEW player. The old object must never touch the shared stacks: its inventory is a separate list, so undoing there
+     * would copy the borrowed tool into the backpack while the new inventory still holds it, and lose what waited in the tool slot.
+     */
+    public static void replaced(ServerPlayer old, ServerPlayer fresh) {
+        SESSIONS.remove(old.getUUID());
+        OVERRIDES.remove(old.getUUID());
+        restore(fresh);
     }
 
     /** Undoes a pending exchange without moving the hotbar selection (used right before the player touches the inventory). */
