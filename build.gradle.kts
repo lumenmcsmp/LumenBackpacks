@@ -17,6 +17,9 @@ dependencies {
     // Optional integrations (isolated classes, guarded by FabricLoader.isModLoaded). Release jars in libs/, not committed.
     compileOnly(files("libs/lumenenderchest-${property("deps.lumenenderchest")}+${property("deps.minecraft")}.jar"))
     localRuntime(files("libs/lumenenderchest-${property("deps.lumenenderchest")}+${property("deps.minecraft")}.jar"))
+    // InvMove (optional, never a dependency): the "invmove" entrypoint class is only loaded by InvMove itself. Release jars in libs/, not committed.
+    compileOnly(files("libs/invmove-0.9.6+26.3-fabric.jar"))
+    compileOnly(files("libs/cloth-config-fabric-26.3.159.jar")) // InvMove's Module API mentions its types
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

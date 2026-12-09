@@ -99,4 +99,49 @@ class WideLayoutTest {
         assertEquals(0, l.maxScroll());
         assertEquals(1, l.controlCols());
     }
+
+    @Test
+    void fiveToolRowShowsAllNineCellsGroupedAndInsideTheWindow() {
+        for (int page = 0; page < 3; page++) {
+            for (int cols : new int[]{6, 9, 12, 18}) noOverlapInside(new WideLayout(108, cols, page).withFive(true), 108);
+        }
+        WideLayout l = new WideLayout(108, 12, 0).withFive(true);
+        for (int k = 0; k < 9; k++) assertTrue(l.control(k).active(), "cell " + k + " is drawn with five tools");
+        // tools 1..5 are consecutive in the middle group: cells 3, 4, 5, 2, 7
+        int[] order = {3, 4, 5, 2, 7};
+        for (int i = 0; i < 5; i++) {
+            assertEquals(i, l.toolOf(order[i]));
+            if (i > 0) assertEquals(l.control(order[i - 1]).y() + 18, l.control(order[i]).y(), "tool " + (i + 1) + " follows tool " + i);
+        }
+        assertEquals(-1, l.toolOf(0));
+        assertEquals(-1, l.toolOf(6));
+        assertEquals(-1, l.toolOf(8));
+        assertEquals(2, l.groupDividers().length);
+        assertEquals(l.control(1).y() + 18 + WideLayout.GROUP_GAP, l.control(3).y());
+        assertTrue(l.control(8).y() + 16 <= l.height(), "the last button stays inside the window");
+        assertEquals(0, l.toolAt(108 + 3), "menu slot of control cell 3 is tool 1");
+        assertEquals(3, l.toolAt(108 + 2), "control cell 2 is tool 4");
+        assertEquals(-1, l.toolAt(5), "a storage slot is no tool");
+    }
+
+    @Test
+    void theOldLayoutHasThreeToolCellsAndNoFiveToolCells() {
+        WideLayout l = new WideLayout(108, 12, 0);
+        assertFalse(l.five());
+        assertEquals(0, l.toolOf(3));
+        assertEquals(2, l.toolOf(5));
+        assertEquals(-1, l.toolOf(2));
+        assertEquals(-1, l.toolOf(7));
+        assertFalse(l.control(2).active(), "scroll up stays hidden for wide clients that only know wide_v1");
+    }
+
+    @Test
+    void fiveToolRowKeepsEveryCellOnAShortScreen() {
+        int cols = WideLayout.chooseCols(12, 9, 108, 200);
+        WideLayout l = new WideLayout(108, cols, 0).withFive(true).fitted(200);
+        assertEquals(2, l.controlCols());
+        for (int k = 0; k < 9; k++) assertTrue(l.control(k).active());
+        noOverlapInside(l, 108);
+        assertTrue(l.withScroll(99).five() && l.withPage(1).five(), "the flag survives scrolling and page changes");
+    }
 }

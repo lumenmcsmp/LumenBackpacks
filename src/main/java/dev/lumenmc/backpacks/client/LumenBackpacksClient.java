@@ -41,6 +41,13 @@ public final class LumenBackpacksClient implements ClientModInitializer {
 
     private static Opened opened;
 
+    /** Whether this screen is a backpack window: the wide screen, or the chest window the server announced as a backpack. */
+    public static boolean isBackpackScreen(net.minecraft.client.gui.screens.Screen screen) {
+        if (screen instanceof WideBackpackScreen) return true;
+        Opened o = opened;
+        return o != null && screen instanceof AbstractContainerScreen<?> acs && acs.getMenu().containerId == o.containerId();
+    }
+
     /** Adds the mouse wheel scrolling to the announced backpack window (any chest screen with that container id). */
     private static void decorate(net.minecraft.client.gui.screens.Screen screen) {
         Opened o = opened;
@@ -94,6 +101,8 @@ public final class LumenBackpacksClient implements ClientModInitializer {
         // the wide window: announced just before the open packet, then told which page it shows
         ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.WidePayload.TYPE,
                 (payload, ctx) -> ctx.client().execute(() -> WideClient.announce(payload.storageRows())));
+        ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.WideV2Payload.TYPE,
+                (payload, ctx) -> ctx.client().execute(() -> WideClient.announce(payload.storageRows(), payload.tools() >= dev.lumenmc.backpacks.BackpackLayout.TOOL_SLOTS)));
         ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.WidePagePayload.TYPE,
                 (payload, ctx) -> ctx.client().execute(() -> WideClient.page(Minecraft.getInstance(), payload.containerId(), payload.page())));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {

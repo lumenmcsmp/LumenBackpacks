@@ -72,14 +72,18 @@ public final class BackpackAccess {
         Config cfg = Config.INSTANCE;
         Identifier skin = Skins.effective(BackpackData.skin(stack));
         boolean worn = ref instanceof BackpackRef.Worn;
+        boolean wide = WideUi.wants.test(player);
+        // the control row: all five tools for the chest window and for wide clients that know wide_v2; wide clients of 0.12 keep three
+        int mode = !cfg.fiveToolRow ? BackpackView.MODE_CLASSIC : !wide ? BackpackView.MODE_ROW
+                : WideUi.five.test(player) ? BackpackView.MODE_WIDE5 : BackpackView.MODE_CLASSIC;
         OpenData data = new OpenData(BackpackLayout.effectiveSize(cfg.storageSlots, container.getItems()), cfg.powerSlot, cfg.toolSlot,
                 ref instanceof BackpackRef.InSlot s ? s.slot() : -1, worn, skin == null ? LumenBackpacks.id("forest") : skin,
-                customName(stack), WideUi.wants.test(player));
+                customName(stack), wide, mode);
         // a plain vanilla chest window: every client can show it (clients with the mod and the option get all rows at once)
-        if (data.wide()) WideUi.announce(player, data.visibleRows() + 1);
+        if (data.wide()) WideUi.announce(player, data.visibleRows() + 1, mode == BackpackView.MODE_WIDE5);
         player.openMenu(new SimpleMenuProvider((id, inv, p) -> new BackpackMenu(id, inv, data, container, ref), stack.getHoverName()));
         boolean open = player.containerMenu instanceof BackpackMenu;
-        if (data.wide() && !open) WideUi.announce(player, 0);
+        if (data.wide() && !open) WideUi.announce(player, 0, false);
         // clients that have the mod add their own buttons on top of the vanilla window
         if (open && ServerPlayNetworking.canSend(player, OpenedPayload.TYPE)) {
             ServerPlayNetworking.send(player, new OpenedPayload(player.containerMenu.containerId, worn, data.skin(), data.name()));

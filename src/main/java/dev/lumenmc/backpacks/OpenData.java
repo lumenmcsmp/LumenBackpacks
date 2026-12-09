@@ -13,8 +13,14 @@ import net.minecraft.resources.Identifier;
  * @param skin        the skin shown now
  * @param name        the custom name ("" when none)
  * @param wide        the wide window: every storage row at once, no scrolling (only for clients with the mod, see {@link WideUi})
+ * @param controlMode how the control row is laid out, see {@link BackpackView#MODE_CLASSIC}, {@link BackpackView#MODE_ROW} and {@link BackpackView#MODE_WIDE5}
  */
-public record OpenData(int size, boolean powerSlot, boolean toolSlot, int lockedSlot, boolean worn, Identifier skin, String name, boolean wide) {
+public record OpenData(int size, boolean powerSlot, boolean toolSlot, int lockedSlot, boolean worn, Identifier skin, String name, boolean wide, int controlMode) {
+    /** The classic control row (three tool slots). */
+    public OpenData(int size, boolean powerSlot, boolean toolSlot, int lockedSlot, boolean worn, Identifier skin, String name, boolean wide) {
+        this(size, powerSlot, toolSlot, lockedSlot, worn, skin, name, wide, BackpackView.MODE_CLASSIC);
+    }
+
     /** Storage slots the backpack holds. */
     public int totalStorageSlots() {
         return size;

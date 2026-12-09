@@ -47,7 +47,7 @@ final class SkinCell extends AbstractWidget {
         SkinPreview.draw(g, skin.textureFor(id), px, py, SCALE);
         Component name = getMessage();
         var font = Minecraft.getInstance().font;
-        g.centeredText(font, name, x + W / 2, y + H - 14, 0xFFFFFFFF);
+        g.centeredText(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(name, W - 6)), x + W / 2, y + H - 14, 0xFFFFFFFF); // long names are cut, not spilled over the next cell
     }
 
     @Override

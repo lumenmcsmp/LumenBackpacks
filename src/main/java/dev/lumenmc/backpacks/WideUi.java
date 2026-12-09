@@ -2,6 +2,7 @@ package dev.lumenmc.backpacks;
 
 import dev.lumenmc.backpacks.net.WidePagePayload;
 import dev.lumenmc.backpacks.net.WidePayload;
+import dev.lumenmc.backpacks.net.WideV2Payload;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +22,9 @@ public final class WideUi {
     public static Predicate<ServerPlayer> wants = p ->
             Config.INSTANCE.wideWindow && WANT.contains(p.getUUID()) && ServerPlayNetworking.canSend(p, WidePayload.TYPE);
 
+    /** Whether this player's client knows the second wide channel (five tool slots in the control row). Replaceable by the headless test. */
+    public static Predicate<ServerPlayer> five = p -> ServerPlayNetworking.canSend(p, WideV2Payload.TYPE);
+
     private WideUi() {}
 
     public static void prefer(ServerPlayer p, boolean wide) {
@@ -36,9 +40,10 @@ public final class WideUi {
         return ServerPlayNetworking.canSend(p, WidePayload.TYPE);
     }
 
-    /** Just before the window opens: tells the client how many rows the next generic_9x6 window has. */
-    public static void announce(ServerPlayer p, int storageRows) {
-        if (canSend(p)) ServerPlayNetworking.send(p, new WidePayload(storageRows));
+    /** Just before the window opens: tells the client how many rows the next generic_9x6 window has (and, with {@code five}, its five-tool row). */
+    public static void announce(ServerPlayer p, int storageRows, boolean five) {
+        if (five && ServerPlayNetworking.canSend(p, WideV2Payload.TYPE)) ServerPlayNetworking.send(p, new WideV2Payload(storageRows, BackpackLayout.TOOL_SLOTS));
+        else if (canSend(p)) ServerPlayNetworking.send(p, new WidePayload(storageRows));
     }
 
     /** Which page the open wide window shows (the client lays the slots out again). */

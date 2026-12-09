@@ -1,5 +1,6 @@
 package dev.lumenmc.backpacks.client;
 
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -14,6 +15,9 @@ import net.minecraft.world.inventory.Slot;
 final class WideMenu extends ChestMenu {
     /** Read by {@link #addSlot} while the super constructor builds the slots (the fields of this class do not exist yet). */
     private static WideLayout building;
+
+    /** Sprite names of the empty tool slots, in tool order. */
+    static final String[] TOOL_ICONS = {"pickaxe", "axe", "shovel", "hoe", "sword"};
 
     private WideLayout layout;
 
@@ -33,10 +37,18 @@ final class WideMenu extends ChestMenu {
 
     private static final class WideSlot extends Slot {
         private final boolean active;
+        private final Identifier icon;
 
-        WideSlot(Container container, int slot, WideLayout.Pos pos) {
+        WideSlot(Container container, int slot, WideLayout.Pos pos, int tool) {
             super(container, slot, pos.x(), pos.y());
             this.active = pos.active();
+            this.icon = tool < 0 ? null : Identifier.withDefaultNamespace("container/slot/" + TOOL_ICONS[tool]);
+        }
+
+        /** The faint tool icon an empty tool slot shows (vanilla's smithing sprites), so the five tool slots are told apart. */
+        @Override
+        public Identifier getNoItemIcon() {
+            return icon;
         }
 
         @Override
@@ -49,7 +61,7 @@ final class WideMenu extends ChestMenu {
     protected Slot addSlot(Slot slot) {
         WideLayout l = building;
         if (l == null) return super.addSlot(slot);
-        return super.addSlot(new WideSlot(slot.container, slot.getContainerSlot(), l.of(slots.size())));
+        return super.addSlot(new WideSlot(slot.container, slot.getContainerSlot(), l.of(slots.size()), l.toolAt(slots.size())));
     }
 
     WideLayout layout() {
@@ -73,7 +85,7 @@ final class WideMenu extends ChestMenu {
         layout = next;
         for (int i = 0; i < slots.size(); i++) {
             Slot old = slots.get(i);
-            Slot fresh = new WideSlot(old.container, old.getContainerSlot(), layout.of(i));
+            Slot fresh = new WideSlot(old.container, old.getContainerSlot(), layout.of(i), layout.toolAt(i));
             fresh.index = old.index;
             slots.set(i, fresh);
         }

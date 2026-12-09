@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0 - five tools in the window, light vanilla look, capacity bar, InvMove
+Five tool slots in the control row (window shape change, compatible):
+- The chest window (no client mod) shows all five tool slots in the control row: `[look] [wear] [scroll] [T1..T5] [upgrades]`. Up and down became ONE scroll button (click = one row down, right click = up, Shift = to the end). The ender chest button moved to the upgrades page (cell 7 of the first row); on the upgrades and filters pages, right click on Back hops to the other page. The upgrades page no longer repeats tool slots 4 and 5.
+- The wide window gets a new channel, `lumenbackpacks:wide_v2` (S2C, only sent to clients that declared it): tools 4 and 5 take the cells the first wide channel left for scroll-up and the capacity read-out. Clients on 0.12 (only `wide_v1`) keep the old three-tool row exactly (tools 4 and 5 on the upgrades page), so nothing is lost, duplicated or moved for them. Saved layout indexes do not change.
+- Server option `fiveToolRow` (default `true`): `false` = everybody gets the 0.12 row.
+- Tests: JUnit for the row shapes and the wide layout; runServerTest opens the same backpack in all four shapes (chest, wide v2, wide v1, option off) and compares an exact census; the click fuzz now runs on both row shapes.
+Wide window look:
+- Light vanilla inventory style: gray panel (#C6C6C6) with bevel, sunken slots (#373737 / #FFFFFF, interior #8B8B8B), dark title text (#404040), raised light control buttons, flat quiet pads, the vanilla slot highlight under the cursor and a frame on the button under the mouse. Tool slots have a green-teal frame and a faint tool icon when empty (pickaxe, axe, shovel, hoe, sword; vanilla smithing sprites).
+- Capacity bar: taller, green, amber from 70 % and red from 90 %, with the percentage in it and "Almost full" / "Full" notices.
+- "Free slots" is gone everywhere (wide window, capacity button and scroll tooltips of the chest window). The capacity line shows the share in use (slots or the 1 MB data cap, whichever is fuller).
+- Tool belt wheel: lighter slots, slot numbers, a dark plate behind the tool name. Skin picker: long skin names are cut instead of spilling over the next cell.
+InvMove (optional, never a dependency):
+- LumenBackpacks registers its own InvMove module (Movement tab, "LumenBackpacks", switch `walk`, on by default): you can walk with the backpack window open. It answers FORCE_ENABLE, so it also beats LumenUI's module, which suggests "no movement" on every container that carries a LumenUI button (see README, "Walking with a container open"). A focused text box still stops movement; the wide window has none.
+- New lang keys in es_ar and en_us. No registrations; ids and protocol versions unchanged except the new `wide_v2`.
+
 ## 0.12.1 - new backpack textures
 - All 17 looks have new item icons and worn textures (5-tone palettes, emblems on the plain colours, new silhouettes on the creature ones). Same ids and sizes. The generator is `art/make_textures_v2.py` (`art/make_textures.py` is the old one: do not run it over these).
 

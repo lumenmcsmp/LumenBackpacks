@@ -16,8 +16,48 @@ import net.minecraft.world.item.ItemStack;
  * {@link BackpackMenu#clicked}.
  */
 public final class BackpackView implements Container {
-    /** Control row: look, wear, scroll up, TOOL x3, upgrades / back, scroll down, ender chest. */
+    /** Control row (classic): look, wear, scroll up, TOOL x3, upgrades / back, scroll down, ender chest. */
     public static final int C_SKIN = 0, C_WEAR = 1, C_UP = 2, C_TOOL = 3, C_UPGRADES = 6, C_DOWN = 7, C_ENDER = 8;
+    /**
+     * Control row shapes. {@code MODE_CLASSIC}: three tool slots (cells 3..5), the layout of 0.12 and older, still sent to wide clients that
+     * only know the first wide channel. {@code MODE_ROW}: the chest window with all FIVE tools: [look][wear][scroll][T1..T5][upgrades]; one
+     * scroll button (click = down, right click = up) and the ender chest moved to the upgrades page. {@code MODE_WIDE5}: the wide window with
+     * five tools: [look][wear][T4][T1][T2][T3][upgrades][T5][ender] (it never scrolls, so the up and capacity cells are free).
+     */
+    public static final int MODE_CLASSIC = 0, MODE_ROW = 1, MODE_WIDE5 = 2;
+    /** MODE_ROW: the one scroll button. */
+    public static final int C_SCROLL = 2;
+    /** Upgrades page (MODE_ROW), view slot of the ender chest button. */
+    public static final int U_ENDER = 7;
+
+    /** What a control cell does. */
+    public enum Cell { SKIN, WEAR, UP, DOWN, SCROLL, TOOL, UPGRADES, ENDER }
+
+    /** The role of control cell {@code c} (0..8) in a row of this mode. */
+    public static Cell cellAt(int mode, int c) {
+        if (c == C_SKIN) return Cell.SKIN;
+        if (c == C_WEAR) return Cell.WEAR;
+        return switch (mode) {
+            case MODE_ROW -> c == C_SCROLL ? Cell.SCROLL : c == 8 ? Cell.UPGRADES : Cell.TOOL;
+            case MODE_WIDE5 -> c == 6 ? Cell.UPGRADES : c == 8 ? Cell.ENDER : Cell.TOOL;
+            default -> c == 2 ? Cell.UP : c >= 3 && c <= 5 ? Cell.TOOL : c == 6 ? Cell.UPGRADES : c == 7 ? Cell.DOWN : Cell.ENDER;
+        };
+    }
+
+    /** Control cell of tool slot {@code n} (0..4) in a row of this mode, or -1 when the row has no cell for it. */
+    public static int toolCell(int mode, int n) {
+        return switch (mode) {
+            case MODE_ROW -> 3 + n;
+            case MODE_WIDE5 -> n < 3 ? 3 + n : n == 3 ? 2 : 7;
+            default -> n < BackpackLayout.BASE_TOOL_SLOTS ? 3 + n : -1;
+        };
+    }
+
+    /** Control cell of the first cell with this role in a row of this mode, or -1. */
+    public static int cellOf(int mode, Cell role) {
+        for (int c = 0; c < BackpackLayout.COLUMNS; c++) if (cellAt(mode, c) == role) return c;
+        return -1;
+    }
     /** Upgrades page, view slots: labels, upgrade slots and switches (five each, in {@code Upgrade} order), then the ability column. */
     public static final int U_LABEL = 2, U_SLOT = 11, U_SWITCH = 20, U_ABILITY_LABEL = 8, U_ABILITY = 17, U_LEFTOVER = 26;
     /** Upgrades page, view slot of the straw bed button (top left, free). */
@@ -32,6 +72,7 @@ public final class BackpackView implements Container {
     private final int total;
     private final boolean toolSlot;
     private final boolean powerSlot;
+    private final int mode;
     private int scrollRow;
     private int page;
     /** Decided when the page is shown: the retired slot is only real while it holds something to take back. */
@@ -44,6 +85,7 @@ public final class BackpackView implements Container {
         this.total = data.totalStorageSlots();
         this.toolSlot = data.toolSlot();
         this.powerSlot = data.powerSlot();
+        this.mode = data.controlMode();
         this.fillers = new ItemStack[visible + BackpackLayout.COLUMNS];
         java.util.Arrays.fill(fillers, ItemStack.EMPTY);
     }
@@ -61,6 +103,11 @@ public final class BackpackView implements Container {
     /** Storage slots the backpack holds (27, 54, 81 or 108), shown or not. */
     public int totalStorageSlots() {
         return total;
+    }
+
+    /** Control row shape ({@code MODE_*}). */
+    public int mode() {
+        return mode;
     }
 
     public int scrollRow() {
@@ -100,14 +147,16 @@ public final class BackpackView implements Container {
             if (page == 0) return scrollRow * BackpackLayout.COLUMNS + view;
             if (page == 2) return -1; // the filters page has no real slots
             if (view >= U_SLOT && view < U_SLOT + BackpackLayout.UPGRADE_SLOTS) return BackpackLayout.UPGRADE_SLOT + view - U_SLOT;
-            if (toolSlot && view >= U_TOOL && view < U_TOOL + BackpackLayout.TOOL_SLOTS - BackpackLayout.BASE_TOOL_SLOTS)
+            if (toolSlot && mode == MODE_CLASSIC && view >= U_TOOL && view < U_TOOL + BackpackLayout.TOOL_SLOTS - BackpackLayout.BASE_TOOL_SLOTS)
                 return BackpackLayout.toolSlot(BackpackLayout.BASE_TOOL_SLOTS + view - U_TOOL);
             if (view == U_ABILITY) return BackpackLayout.ABILITY_SLOT;
             if (view == U_LEFTOVER && leftoverReal) return BackpackLayout.POWER_SLOT;
             return -1;
         }
-        int tool = view - visible - C_TOOL;
-        return toolSlot && tool >= 0 && tool < BackpackLayout.BASE_TOOL_SLOTS ? BackpackLayout.TOOL_SLOT + tool : -1;
+        int cell = view - visible;
+        if (!toolSlot) return -1;
+        for (int n = 0; n < BackpackLayout.TOOL_SLOTS; n++) if (toolCell(mode, n) == cell) return BackpackLayout.toolSlot(n);
+        return -1;
     }
 
     /** Sets what a filler view slot shows. */

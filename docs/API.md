@@ -25,7 +25,7 @@ Constants are inlined by the Java compiler: recompile against 0.5.0, and stop us
 EnumSet<Upgrade> Backpacks.upgrades(ItemStack bag);              // installed, switched on or not
 boolean          Backpacks.isActive(ServerPlayer p, Upgrade u);  // worn + installed + server config + the player's switch
 ItemStack        BackpackData.upgradeItem(ItemStack bag, Upgrade u);
-List<ItemStack>  Backpacks.tools(ItemStack bag);                 // copies of the 3 tool slots, empties included
+List<ItemStack>  Backpacks.tools(ItemStack bag);                 // copies of the 5 tool slots, empties included
 Upgrade.slot(), kind(), id(), accepts(stack), Upgrade.of(stack), Upgrade.atSlot(index)
 Set<Identifier>  PowerTicker.activePowers(ServerPlayer p);       // what is running right now
 ```

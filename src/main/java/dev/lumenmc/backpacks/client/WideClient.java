@@ -10,13 +10,20 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 public final class WideClient {
     private static final long EXPIRES_MS = 3000;
     private static int announcedRows;
+    private static boolean announcedFive;
     private static long announcedAt;
 
     private WideClient() {}
 
     /** The server's announcement (0 = cancelled). Forgotten after a few seconds so a lost window cannot leak into another chest. */
     public static void announce(int rows) {
+        announce(rows, false);
+    }
+
+    /** Same, saying whether the window's control row has all five tool slots (wide_v2). */
+    public static void announce(int rows, boolean five) {
         announcedRows = rows;
+        announcedFive = five;
         announcedAt = System.currentTimeMillis();
     }
 
@@ -32,12 +39,13 @@ public final class WideClient {
     /** Builds the wide menu and its screen for the announced window and shows it. Called by the MenuScreens mixin. */
     public static void open(Minecraft mc, int containerId, Component title) {
         int rows = announcedRows;
+        boolean five = announcedFive;
         reset();
         Inventory inv = mc.player.getInventory();
         int storage = (rows - 1) * 9;
         ClientConfig c = ClientConfig.get();
         int cols = WideLayout.chooseCols(c.wideColumns, c.wideRows, storage, mc.getWindow().getGuiScaledHeight());
-        WideMenu menu = WideMenu.create(containerId, inv, rows, new WideLayout(storage, cols, 0).fitted(mc.getWindow().getGuiScaledHeight()));
+        WideMenu menu = WideMenu.create(containerId, inv, rows, new WideLayout(storage, cols, 0).withFive(five).fitted(mc.getWindow().getGuiScaledHeight()));
         Screen screen = new WideBackpackScreen(menu, inv, title);
         mc.player.containerMenu = menu;
         mc.gui.setScreen(screen);

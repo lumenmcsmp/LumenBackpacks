@@ -20,6 +20,9 @@
     ],
     "client": [
       "dev.lumenmc.backpacks.client.LumenBackpacksClient"
+    ],
+    "invmove": [
+      "dev.lumenmc.backpacks.client.compat.InvMoveCompat"
     ]
   },
   "depends": {
@@ -27,6 +30,9 @@
     "minecraft": "~26.3-",
     "java": ">=25",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "invmove": "*"
   },
   "recommends": {
     "lumenui": ">=0.3.0",

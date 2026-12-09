@@ -24,6 +24,7 @@ public final class Net {
         PayloadTypeRegistry.clientboundPlay().register(ToolBeltPayload.TYPE, ToolBeltPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(WidePref.TYPE, WidePref.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(WidePayload.TYPE, WidePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(WideV2Payload.TYPE, WideV2Payload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(WidePagePayload.TYPE, WidePagePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SkinsPayload.TYPE, SkinsPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenedPayload.TYPE, OpenedPayload.CODEC);

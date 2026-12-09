@@ -137,6 +137,9 @@ public class ServerTest implements ModInitializer {
         p = newPlayer("Tester");
         Config cfg = Config.INSTANCE;
         var inv = p.getInventory();
+        // the long checks below were written for the 0.12 control row (three tool slots, scroll up/down, ender in the row);
+        // the five-tool rows (0.13) have their own section, fiveTools(), and the fuzz runs on both shapes
+        cfg.fiveToolRow = false;
 
         // ---- 0. data pack content loaded: recipe, unlock advancement ----
         var recipe = server.getRecipeManager().byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE,
@@ -301,6 +304,13 @@ public class ServerTest implements ModInitializer {
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.11.1 adversarial tests threw " + ex);
+        }
+
+        try {
+            fiveTools();
+        } catch (Throwable ex) {
+            ex.printStackTrace();
+            check(false, "0.13.0 five-tool tests threw " + ex);
         }
 
         // ---- 10b. the real powers ----
@@ -580,7 +590,8 @@ public class ServerTest implements ModInitializer {
             }
             check(shortLore, s + "no tooltip line is longer than 44 characters on any page");
             var infoStack = m.getSlot(m.storageSlots() + (size == 27 ? BackpackView.C_DOWN : BackpackView.C_UP)).getItem();
-            check(infoStack.get(DataComponents.LORE).lines().stream().anyMatch(l -> l.getString().startsWith("Free slots: ")), s + "the capacity lines show free slots");
+            check(infoStack.get(DataComponents.LORE).lines().stream().anyMatch(l -> l.getString().startsWith("Used: "))
+                    && infoStack.get(DataComponents.LORE).lines().stream().noneMatch(l -> l.getString().contains("Free slots")), s + "the capacity line shows the share in use, no free-slots text");
             m.showPage(2);
             // every slot of the page is a filler: nothing can be taken
             boolean allFiller = true;
@@ -2129,12 +2140,19 @@ public class ServerTest implements ModInitializer {
         throw new IllegalStateException("no shulker");
     }
 
+    /** Whether control cell {@code c} (or no cell: -1 and out of range are fine) is a button that replaces the window (wear / ender chest). */
+    private static boolean replacesWindow(BackpackMenu m, int c) {
+        if (c < 0 || c >= BackpackLayout.COLUMNS) return false;
+        var role = BackpackView.cellAt(m.view().mode(), c);
+        return role == BackpackView.Cell.WEAR || role == BackpackView.Cell.ENDER;
+    }
+
     /** A random menu slot, except the two buttons that replace the window (wear / ender chest): those have their own tests. */
     private static int pickSlot(Random rnd, BackpackMenu m) {
         while (true) {
             int slot = rnd.nextInt(m.slots.size());
             int c = slot - m.controlStart();
-            if (c == BackpackView.C_WEAR || c == BackpackView.C_ENDER) continue;
+            if (replacesWindow(m, c)) continue;
             return slot;
         }
     }
@@ -3448,6 +3466,189 @@ public class ServerTest implements ModInitializer {
         return s;
     }
 
+    // ---- 0.13.0: five tool slots in the control row ----
+
+    private static boolean noFreeSlotsText(ItemStack s) {
+        var lore = s.get(DataComponents.LORE);
+        String name = s.getHoverName().getString();
+        return !name.contains("Free slots") && (lore == null || lore.lines().stream().noneMatch(l -> l.getString().contains("Free slots")));
+    }
+
+    private void fiveTools() {
+        Config cfg = Config.INSTANCE;
+        boolean savedFive = cfg.fiveToolRow;
+        int savedSize = cfg.storageSlots;
+        cfg.storageSlots = 108;
+        Item[] tools = {Items.IRON_PICKAXE, Items.IRON_AXE, Items.IRON_SHOVEL, Items.IRON_HOE, Items.IRON_SWORD};
+        try {
+            // ---- the chest window (no client mod): one scroll button, five tool cells, ender on the upgrades page ----
+            cfg.fiveToolRow = true;
+            dev.lumenmc.backpacks.WideUi.wants = pl -> false;
+            ServerPlayer q = freshPlayer("FiveRow");
+            ItemStack bag = ModItems.backpack();
+            var items = BackpackData.read(bag);
+            for (int i = 0; i < 108; i++) items.set(i, marker(i));
+            BackpackData.write(bag, items);
+            BackpackMenu m = openBag(q, bag);
+            int c0 = m.controlStart();
+            check(m.view().mode() == BackpackView.MODE_ROW && !m.data().wide() && m.slots.size() == m.storageSlots() + 9 + 36, "five tools: the chest window uses the five-tool row and keeps the same slot count");
+            for (int n = 0; n < 5; n++) {
+                int cell = c0 + BackpackView.toolCell(BackpackView.MODE_ROW, n);
+                m.setCarried(new ItemStack(tools[n]));
+                m.clicked(cell, 0, ContainerInput.PICKUP, q);
+                check(m.getSlot(cell).getContainerSlot() == BackpackLayout.toolSlot(n) && BackpackData.read(bag).get(BackpackLayout.toolSlot(n)).is(tools[n]) && m.getCarried().isEmpty(),
+                        "five tools: tool " + (n + 1) + " sits in cell " + BackpackView.toolCell(BackpackView.MODE_ROW, n) + " and is saved in layout slot " + BackpackLayout.toolSlot(n));
+            }
+            check(Backpacks.tools(bag).stream().filter(t -> !t.isEmpty()).count() == 5, "five tools: the API lists five tools");
+            // a wrong item is refused in tool slots 4 and 5 like in the first three
+            m.setCarried(new ItemStack(Items.DIRT));
+            m.clicked(c0 + BackpackView.toolCell(BackpackView.MODE_ROW, 4), 0, ContainerInput.PICKUP, q);
+            check(m.getCarried().is(Items.DIRT) && BackpackData.read(bag).get(BackpackLayout.toolSlot(4)).is(tools[4]), "five tools: a dirt block does not go into tool slot 5");
+            m.setCarried(ItemStack.EMPTY);
+            // single scroll button: click = down, right click = up, shift = end
+            int sc = c0 + BackpackView.C_SCROLL;
+            check(ModItems.isUiFiller(m.getSlot(sc).getItem()) && m.getSlot(sc).getItem().is(Items.ARROW) && noFreeSlotsText(m.getSlot(sc).getItem()), "five tools: cell 2 is the scroll button, with no free-slots text");
+            m.clicked(sc, 0, ContainerInput.PICKUP, q);
+            check(m.scrollRow() == 1, "five tools: a click on the scroll button goes one row down");
+            m.clicked(sc, 1, ContainerInput.PICKUP, q);
+            check(m.scrollRow() == 0, "five tools: a right click goes one row up");
+            m.clicked(sc, 0, ContainerInput.QUICK_MOVE, q);
+            check(m.scrollRow() == m.maxScroll(), "five tools: shift-click goes to the end");
+            m.clicked(sc, 1, ContainerInput.QUICK_MOVE, q);
+            check(m.scrollRow() == 0, "five tools: shift + right click goes back to the top");
+            check(m.getSlot(c0 + 8).getItem().is(Items.BOOK) || ModItems.isUiFiller(m.getSlot(c0 + 8).getItem()), "five tools: the last cell is the upgrades button");
+            m.clicked(c0 + 8, 0, ContainerInput.PICKUP, q);
+            check(m.page() == 1, "five tools: the last cell opens the upgrades page");
+            // the tools stay put on the page, and tool slots 4 and 5 are NOT shown twice
+            for (int n = 0; n < 5; n++) check(m.getSlot(c0 + BackpackView.toolCell(BackpackView.MODE_ROW, n)).getItem().is(tools[n]), "five tools: tool " + (n + 1) + " is still in its cell on the upgrades page");
+            boolean dup = false;
+            for (int i = 0; i < m.storageSlots(); i++) dup |= m.getSlot(i).getContainerSlot() == BackpackLayout.toolSlot(3) || m.getSlot(i).getContainerSlot() == BackpackLayout.toolSlot(4);
+            check(!dup, "five tools: the upgrades page no longer repeats tool slots 4 and 5 (each slot is shown once)");
+            check(ModItems.isUiFiller(m.getSlot(BackpackView.U_ENDER).getItem()), "five tools: the ender chest button lives on the upgrades page");
+            m.clicked(c0 + 8, 1, ContainerInput.PICKUP, q);
+            check(m.page() == 2, "five tools: right click on back from the upgrades page hops to the filters page");
+            m.clicked(c0 + 8, 1, ContainerInput.PICKUP, q);
+            check(m.page() == 1, "five tools: right click on back from the filters page hops to the upgrades page");
+            m.clicked(c0 + 8, 0, ContainerInput.PICKUP, q);
+            check(m.page() == 0, "five tools: left click on back returns to storage");
+            // nothing was created or destroyed by any of that
+            var contents = BackpackData.read(bag);
+            boolean intact = true;
+            for (int i = 0; i < 108; i++) intact &= isMarker(contents.get(i), i);
+            check(intact, "five tools: the 108 storage slots are untouched by the row clicks");
+            q.closeContainer();
+
+            // ---- the same backpack opened in every shape keeps every item exactly (old wide client, new wide client, chest) ----
+            var census0 = census(q, bag);
+            for (int shape = 0; shape < 4; shape++) {
+                cfg.fiveToolRow = shape != 3;
+                final boolean isFive = shape == 2;
+                final boolean wide = shape == 1 || shape == 2;
+                dev.lumenmc.backpacks.WideUi.wants = pl -> wide;
+                dev.lumenmc.backpacks.WideUi.five = pl -> isFive;
+                BackpackMenu w = openBag(q, bag);
+                int want = shape == 0 ? BackpackView.MODE_ROW : shape == 1 ? BackpackView.MODE_CLASSIC : shape == 2 ? BackpackView.MODE_WIDE5 : BackpackView.MODE_CLASSIC;
+                check(w.view().mode() == want, "shapes: shape " + shape + " opens control mode " + want + " (got " + w.view().mode() + ")");
+                check(w.slots.size() == w.storageSlots() + 9 + 36, "shapes: shape " + shape + " keeps the vanilla slot count (storage + 9 + 36)");
+                int cs = w.controlStart();
+                // every tool that this shape shows sits in its cell; the others are reachable on the upgrades page (classic)
+                for (int n = 0; n < 5; n++) {
+                    int cell = BackpackView.toolCell(want, n);
+                    if (cell >= 0) check(w.getSlot(cs + cell).getItem().is(tools[n]), "shapes: shape " + shape + " shows tool " + (n + 1) + " in its cell");
+                }
+                if (want == BackpackView.MODE_CLASSIC) {
+                    w.showPage(1);
+                    check(w.getSlot(BackpackView.U_TOOL).getItem().is(tools[3]) && w.getSlot(BackpackView.U_TOOL + 1).getItem().is(tools[4]),
+                            "shapes: the classic row still has tools 4 and 5 on the upgrades page");
+                    w.showPage(0);
+                }
+                // shuffle a tool through the cursor in each shape and put it back
+                int cell = cs + BackpackView.toolCell(want, 0);
+                w.clicked(cell, 0, ContainerInput.PICKUP, q);
+                check(w.getCarried().is(tools[0]), "shapes: shape " + shape + " picks tool 1 up");
+                w.clicked(cell, 0, ContainerInput.PICKUP, q);
+                check(w.getCarried().isEmpty() && w.getSlot(cell).getItem().is(tools[0]), "shapes: shape " + shape + " puts tool 1 back");
+                q.closeContainer();
+                check(census(q, bag).equals(census0), "shapes: shape " + shape + " conserves every item exactly");
+            }
+
+            // ---- the wide window of a new client (wide_v2): tools in cells 3, 4, 5, 2, 7; ender stays in cell 8 ----
+            cfg.fiveToolRow = true;
+            dev.lumenmc.backpacks.WideUi.wants = pl -> true;
+            dev.lumenmc.backpacks.WideUi.five = pl -> true;
+            BackpackMenu w = openBag(q, bag);
+            int cs = w.controlStart();
+            check(w.data().wide() && w.view().mode() == BackpackView.MODE_WIDE5 && w.maxScroll() == 0, "wide v2: wide window, five-tool control row, nothing to scroll");
+            int[] cells = {3, 4, 5, 2, 7};
+            for (int n = 0; n < 5; n++) check(w.getSlot(cs + cells[n]).getItem().is(tools[n]) && w.getSlot(cs + cells[n]).getContainerSlot() == BackpackLayout.toolSlot(n),
+                    "wide v2: tool " + (n + 1) + " is in control cell " + cells[n]);
+            check(ModItems.isUiFiller(w.getSlot(cs + 0).getItem()) && ModItems.isUiFiller(w.getSlot(cs + 1).getItem()) && ModItems.isUiFiller(w.getSlot(cs + 6).getItem()),
+                    "wide v2: look, wear and upgrades are still buttons");
+            check(noFreeSlotsText(w.getSlot(cs + 6).getItem()), "wide v2: no free-slots text on the buttons");
+            w.clicked(cs + 6, 0, ContainerInput.PICKUP, q);
+            check(w.page() == 1, "wide v2: the upgrades button opens the upgrades page");
+            for (int n = 0; n < 5; n++) check(w.getSlot(cs + cells[n]).getItem().is(tools[n]), "wide v2: tool " + (n + 1) + " keeps its cell on the upgrades page");
+            boolean dupWide = false;
+            for (int i = 0; i < w.storageSlots(); i++) dupWide |= BackpackLayout.isToolSlot(w.getSlot(i).getContainerSlot());
+            check(!dupWide, "wide v2: no tool slot is repeated among the page slots");
+            // a quick-move from the inventory fills storage but never a tool cell
+            w.clicked(cs + 6, 0, ContainerInput.PICKUP, q);
+            q.getInventory().setItem(20, new ItemStack(Items.IRON_PICKAXE));
+            var beforeMove = census(q, bag);
+            w.quickMoveStack(q, playerMenuSlot(q, w, 20));
+            check(census(q, bag).equals(beforeMove), "wide v2: shift-click from the inventory conserves every item");
+            check(BackpackData.read(bag).get(BackpackLayout.toolSlot(0)).is(tools[0]), "wide v2: tool 1 was not replaced by a shift-click");
+            q.getInventory().setItem(20, ItemStack.EMPTY); // the test's own pickaxe (storage is full, so it stayed in the inventory)
+            q.closeContainer();
+
+            // ---- the old wide client (wide_v1 only): the classic row, byte for byte ----
+            dev.lumenmc.backpacks.WideUi.five = pl -> false;
+            BackpackMenu old = openBag(q, bag);
+            check(old.data().wide() && old.view().mode() == BackpackView.MODE_CLASSIC, "wide v1: an old wide client keeps the classic row");
+            int co = old.controlStart();
+            for (int n = 0; n < 3; n++) check(old.getSlot(co + 3 + n).getItem().is(tools[n]), "wide v1: tool " + (n + 1) + " stays in its old cell");
+            check(ModItems.isUiFiller(old.getSlot(co + BackpackView.C_UP).getItem()) && ModItems.isUiFiller(old.getSlot(co + BackpackView.C_DOWN).getItem()),
+                    "wide v1: cells 2 and 7 are still buttons, not tool slots");
+            q.closeContainer();
+
+            // ---- the server option off: everybody gets the classic row ----
+            cfg.fiveToolRow = false;
+            dev.lumenmc.backpacks.WideUi.wants = pl -> false;
+            BackpackMenu off = openBag(q, bag);
+            check(off.view().mode() == BackpackView.MODE_CLASSIC && off.getSlot(off.controlStart() + BackpackView.C_ENDER).getItem() != null, "option off: the chest window keeps the 0.12 row");
+            q.closeContainer();
+            check(census(q, bag).equals(census0), "five tools: after every shape the census is exactly the same");
+
+            // ---- no window shows "Free slots" any more ----
+            cfg.fiveToolRow = true;
+            for (boolean five : new boolean[]{false, true}) {
+                cfg.fiveToolRow = five;
+                BackpackMenu t = openBag(q, bag);
+                boolean clean = true;
+                for (int page = 0; page < 3; page++) {
+                    t.showPage(page);
+                    for (int i = 0; i < t.visibleStorageSlots() + 9; i++) clean &= noFreeSlotsText(t.getSlot(i).getItem());
+                }
+                check(clean, "no \"Free slots\" text in any filler of the window (fiveToolRow=" + five + ")");
+                q.closeContainer();
+            }
+        } finally {
+            cfg.fiveToolRow = savedFive;
+            cfg.storageSlots = savedSize;
+            dev.lumenmc.backpacks.WideUi.wants = pl -> false;
+            dev.lumenmc.backpacks.WideUi.five = pl -> false;
+        }
+    }
+
+    /** Everything the player and the backpack hold, deep (the cursor and the inventory included). */
+    private Map<String, Integer> census(ServerPlayer q, ItemStack bag) {
+        Map<String, Integer> m = new TreeMap<>();
+        for (int i = 0; i < q.getInventory().getContainerSize(); i++) count(q.getInventory().getItem(i), m);
+        count(q.containerMenu.getCarried(), m);
+        for (ItemStack s : BackpackData.read(bag)) count(s, m);
+        return m;
+    }
+
     /** Fixed seeds, mixed operations: pickups (Save/Void), the tool belt, window clicks on every page, closing with a cursor item. */
     private void fuzzMix() throws Exception {
         Item[] listable = {Items.GRAVEL, Items.COBBLESTONE, Items.DIAMOND, Items.SHULKER_BOX, Items.DIAMOND_PICKAXE, Items.IRON_AXE, Items.BUNDLE, Items.DIRT, Items.EMERALD};
@@ -3457,7 +3658,9 @@ public class ServerTest implements ModInitializer {
             int savedSlots = Config.INSTANCE.storageSlots;
             Config.INSTANCE.storageSlots = new int[]{27, 54, 81, 108}[seed % 4];
             final boolean wide = seed % 2 == 0;
+            Config.INSTANCE.fiveToolRow = seed % 3 != 0; // seeds 1, 2, 4, 5: the five-tool rows (chest and wide); 3, 6: the classic row
             dev.lumenmc.backpacks.WideUi.wants = pl -> wide;
+            dev.lumenmc.backpacks.WideUi.five = pl -> true;
             ServerPlayer q = pickupPlayer("Mix" + seed);
             ItemStack bag = WornBackpack.get(q);
             put(bag, BackpackLayout.toolSlot(4), new ItemStack(Items.DIAMOND_AXE));
@@ -3519,7 +3722,7 @@ public class ServerTest implements ModInitializer {
                         if (q.containerMenu instanceof BackpackMenu bm) {
                             int slot = r.nextInt(12) == 0 ? r.nextInt(bm.slots.size() + 6) - 3 : r.nextInt(bm.slots.size());
                             int c = slot - bm.controlStart();
-                            if (c == BackpackView.C_WEAR || c == BackpackView.C_ENDER) slot = 0;
+                            if (replacesWindow(bm, c)) slot = 0;
                             ContainerInput in = inputs[r.nextInt(inputs.length)];
                             int button = in == ContainerInput.SWAP ? (r.nextInt(10) == 0 ? 40 : r.nextInt(9)) : r.nextInt(2);
                             last = "click " + slot + " " + in + " " + button + " page " + bm.page();
@@ -3577,11 +3780,13 @@ public class ServerTest implements ModInitializer {
                     if (bad == null && BackpackSize.total(saved) > BackpackSize.MAX_BYTES * 2L) bad = "step " + step + " backpack far over the byte cap";
                 }
             }
-            check(bad == null, "fuzz mix seed " + seed + " (" + Config.INSTANCE.storageSlots + " slots" + (wide ? ", wide" : "") + "): 1500 mixed operations, exact conservation with components" + (bad == null ? "" : " :: " + bad));
+            check(bad == null, "fuzz mix seed " + seed + " (" + Config.INSTANCE.storageSlots + " slots" + (wide ? ", wide" : "") + (Config.INSTANCE.fiveToolRow ? ", five-tool row" : "") + "): 1500 mixed operations, exact conservation with components" + (bad == null ? "" : " :: " + bad));
             q.closeContainer();
             Config.INSTANCE.storageSlots = savedSlots;
             q.level().getEntitiesOfClass(ItemEntity.class, new AABB(q.blockPosition()).inflate(16)).forEach(ItemEntity::discard);
         }
         dev.lumenmc.backpacks.WideUi.wants = pl -> false;
+        dev.lumenmc.backpacks.WideUi.five = pl -> false;
+        Config.INSTANCE.fiveToolRow = false;
     }
 }

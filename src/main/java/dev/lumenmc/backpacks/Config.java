@@ -58,6 +58,12 @@ public final class Config {
     /** Clients with the mod may get the wide window (all rows at once, no scrolling) when they ask for it. */
     public boolean wideWindow = true;
 
+    /**
+     * All five tool slots in the control row of the window (chest window and wide window). {@code false} = the 0.12 row: three tool slots
+     * (the other two only on the upgrades page of the chest window), scroll up/down and the ender chest in the row.
+     */
+    public boolean fiveToolRow = true;
+
     /** "Save in backpack": what does not fit your inventory goes into the worn backpack. */
     public Overflow overflow = new Overflow();
 

@@ -108,18 +108,16 @@ final class UiItems {
                 : make(Items.ARMOR_STAND, text(lang, "lumenbackpacks.button.wear"), text(lang, "lumenbackpacks.button.wear.tip"));
     }
 
-    /** How full a backpack is, for the capacity lines: free storage slots and the share of the 1 MB network cap. */
+    /** How full a backpack is: free storage slots and the share in use (slots or the 1 MB network cap, whichever is fuller). */
     record Fill(int free, int total, int percent) {
         ChatFormatting color() {
             return percent >= 90 ? ChatFormatting.RED : percent >= 70 ? ChatFormatting.YELLOW : ChatFormatting.GREEN;
         }
     }
 
-    /** Two lines: free slots, and the data used out of the 1 MB cap (yellow from 70 %, red from 90 %, when heavy items start to be refused). */
+    /** One line: the capacity in use (yellow from 70 %, red from 90 %, when heavy items start to be refused). */
     static Component[] fillLines(String lang, Fill f) {
-        return new Component[]{
-                text(lang, "lumenbackpacks.ui.info.free", f.free(), f.total()),
-                text(lang, "lumenbackpacks.ui.info.data", f.percent() + "%").copy().withStyle(f.color())};
+        return new Component[]{text(lang, "lumenbackpacks.ui.info.data", f.percent() + "%").copy().withStyle(f.color())};
     }
 
     /** The capacity button that takes the place of the scroll-down button when there is nothing to scroll (and in the wide window). */
@@ -135,8 +133,8 @@ final class UiItems {
     static ItemStack scroll(String lang, boolean up, boolean enabled, int first, int last, int total, Fill fill) {
         Component rows = text(lang, "lumenbackpacks.ui.rows", first, last, total);
         Component[] f = fillLines(lang, fill);
-        if (!enabled) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, up ? "lumenbackpacks.ui.up_off" : "lumenbackpacks.ui.down_off"), rows, f[0], f[1]);
-        return make(up ? Items.SPECTRAL_ARROW : Items.ARROW, text(lang, up ? "lumenbackpacks.ui.up" : "lumenbackpacks.ui.down"), rows, f[0], f[1],
+        if (!enabled) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, up ? "lumenbackpacks.ui.up_off" : "lumenbackpacks.ui.down_off"), rows, f[0]);
+        return make(up ? Items.SPECTRAL_ARROW : Items.ARROW, text(lang, up ? "lumenbackpacks.ui.up" : "lumenbackpacks.ui.down"), rows, f[0],
                 text(lang, "lumenbackpacks.ui.scroll.tip"));
     }
 
@@ -151,8 +149,18 @@ final class UiItems {
     }
 
     /** The way back from the upgrades or filters page; it names where you are. */
-    static ItemStack back(String lang, int page) {
-        return make(Items.BARRIER, text(lang, "lumenbackpacks.ui.back"), text(lang, "lumenbackpacks.ui.back.tip", pageName(lang, page)));
+    static ItemStack back(String lang, int page, boolean hop) {
+        return hop ? make(Items.BARRIER, text(lang, "lumenbackpacks.ui.back"), text(lang, "lumenbackpacks.ui.back.tip", pageName(lang, page)),
+                text(lang, "lumenbackpacks.ui.back.hop"))
+                : make(Items.BARRIER, text(lang, "lumenbackpacks.ui.back"), text(lang, "lumenbackpacks.ui.back.tip", pageName(lang, page)));
+    }
+
+    /** The one scroll button of the five-tool chest window: left click down, right click up, Shift to the end; gray on the other pages. */
+    static ItemStack scrollBoth(String lang, boolean enabled, int first, int last, int total, Fill fill) {
+        Component rows = text(lang, "lumenbackpacks.ui.rows", first, last, total);
+        Component[] f = fillLines(lang, fill);
+        if (!enabled) return make(Items.STAINED_GLASS_PANE.gray(), text(lang, "lumenbackpacks.ui.scroll_off"), rows, f[0]);
+        return make(Items.ARROW, text(lang, "lumenbackpacks.ui.scroll"), rows, f[0], text(lang, "lumenbackpacks.ui.scroll.both.tip"));
     }
 
     /** The button next to the back button that jumps to the other page (filters from the upgrades page and the other way round). */

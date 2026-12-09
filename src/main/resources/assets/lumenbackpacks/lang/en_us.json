@@ -150,7 +150,15 @@
   "lumenbackpacks.ui.page.storage": "Storage",
   "lumenbackpacks.ui.back.tip": "You are on the page: %1$s",
   "lumenbackpacks.ui.info": "Capacity",
-  "lumenbackpacks.ui.info.free": "Free slots: %1$s of %2$s",
-  "lumenbackpacks.ui.info.data": "Data used: %1$s of the 1 MB limit",
-  "lumenbackpacks.ui.info.full": "Nearly full: very heavy items get refused"
+  "lumenbackpacks.ui.info.data": "Used: %1$s of the capacity",
+  "lumenbackpacks.ui.info.full": "Nearly full: very heavy items get refused",
+  "lumenbackpacks.ui.back.hop": "Right click: the other page",
+  "lumenbackpacks.ui.scroll": "Scroll",
+  "lumenbackpacks.ui.scroll_off": "Nothing to scroll here",
+  "lumenbackpacks.ui.scroll.both.tip": "Click: one row down. Right click: one row up. Shift-click: to the end",
+  "lumenbackpacks.ui.cap": "Capacity: %1$s%%",
+  "lumenbackpacks.ui.cap.full": "Full",
+  "lumenbackpacks.ui.cap.almost": "Almost full",
+  "lumenbackpacks.ui.tool_slot": "Tool %1$s",
+  "lumenbackpacks.invmove.walk": "Walk with the backpack open"
 }

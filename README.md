@@ -35,7 +35,7 @@ Both work with the **worn** backpack only, for survival players, and have a swit
 - **Filters page**: open it with a right click on the book of the control row (or the hopper button on the upgrades page). Each function has its switch (green ON / red OFF), a white/black list button and ghost item slots: click with an item on the cursor to add its type, click with an empty cursor to remove it. Ghosts are vanilla items marked in `custom_data` and can never be taken out. The lists live in the backpack's `custom_data`.
 
 ## Wide window
-With the mod on the client (and the server not turning it off with `wideWindow: false`), the backpack opens as its own screen: all storage rows at once, **12 columns x 9 rows** by default (108 slots fit exactly), the control buttons grouped in a column at the right (look and wear / tools / capacity, pages, ender chest), a free-slots bar under the grid and the page name next to the title. If your screen is too short for every row, only the rows that fit show and the mouse wheel scrolls them. Change it in `config/lumenbackpacks-client.json`: `wideWindow` (`false` = the scrolling chest), `wideColumns` (6 to 18, default 12), `wideRows` (default 9); if the rows or your screen height do not hold the whole backpack, more columns are used. Players without the mod see the vanilla scrolling chest window, unchanged.
+With the mod on the client (and the server not turning it off with `wideWindow: false`), the backpack opens as its own screen: all storage rows at once, **12 columns x 9 rows** by default (108 slots fit exactly), the control buttons grouped in a column at the right (look and wear / tools / capacity, pages, ender chest), a capacity bar (percentage in use, green / amber / red, with a "full" notice) under the grid and the page name next to the title. The look is the light vanilla inventory one; empty tool slots show a faint tool icon. With a server on 0.13+ all **five** tool slots are in the control column. If your screen is too short for every row, only the rows that fit show and the mouse wheel scrolls them. Change it in `config/lumenbackpacks-client.json`: `wideWindow` (`false` = the scrolling chest), `wideColumns` (6 to 18, default 12), `wideRows` (default 9); if the rows or your screen height do not hold the whole backpack, more columns are used. Players without the mod see the vanilla scrolling chest window, unchanged.
 
 ## Tool belt wheel
 With the mod on the client: assign **Tool belt wheel** in Controls (no default key), hold it, move the mouse towards one of the five tool slots and release. The tool goes to your main hand and what you held waits in that slot. The server validates it (worn backpack, tool slots on, no window open). Without the mod, AutoSwitch picks tools for you as before.
@@ -105,7 +105,7 @@ Nothing is registered (no Item, MenuType, DataComponentType, block, block entity
 | Backpack item | custom icon per skin, name and tooltip in your language | a **chest** named "Backpack" with a lore summary of what is inside (English text; Spanish text comes only from the mod's lang file) |
 | Upgrade items | custom icons | a heart of the sea / nautilus shell / shulker shell / disc fragment / popped chorus fruit with a name and lore |
 | Window | the same chest window plus a **Look** button (skin picker, name) to its right | the vanilla chest window: up to 5 storage rows, then a **control row** at the bottom (scroll with its up/down buttons) |
-| Control row | same | look (click: next skin, right click: previous), wear / take off, **scroll up** (click: a row, right click: a page, Shift-click: the end), **3 tool slots**, **Upgrades** / Back, **scroll down**, ender chest. The upgrades page also holds the straw bed button Labels follow the player's game language (the server picks English or Spanish) |
+| Control row | same | look (click: next skin, right click: previous), wear / take off, **one scroll button** (click: a row down, right click: a row up, Shift-click: the end), **5 tool slots**, **Upgrades** / Back (right click on Back: the other page). The upgrades page also holds the straw bed button and the ender chest button. Labels follow the player's game language (the server picks English or Spanish). `fiveToolRow: false` brings back the 0.12 row (3 tools, scroll up / down, ender in the row) |
 | Scrolling | mouse wheel over the window (`scroll_v3`, validated and rate limited by the server), plus the buttons | the control row buttons |
 | On your back | the skin model, for you and others | nothing is drawn (it is a chest in a hidden slot) |
 | Key / inventory buttons | yes | no: use right click with the item in hand, or `/backpack` |
@@ -128,13 +128,14 @@ Things the server does so the chest does not behave like a chest: placing it is 
 | `overflow` | `{enabled: true}` | Global switch of Save in backpack: when `false` nobody's pickups go to the backpack |
 | `voidItems` | `{enabled: true, notify: false}` | Global switch of Void; `notify` shows an action bar notice of what was discarded |
 | `wideWindow` | `true` | Let clients with the mod open the wide window (see below) |
+| `fiveToolRow` | `true` | All five tool slots in the control row (chest window and wide window); `false` = the 0.12 row |
 | `powers` | `{}` | One section per power with its own options (filled in by each power) |
 
 Client: `config/lumenbackpacks-client.json` (`showInventoryButton`, `showWornBackpacks`).
 
 ## Size and scrolling
 The window is a vanilla chest window, so it shows at most **5 storage rows plus the control row**. A 27-slot backpack shows 3 rows; bigger ones scroll. Scroll state lives in the open window only (never saved).
-- **Without the mod:** the control row has **up** and **down** (their tooltip says which rows you are on). Click = one row, right click = a page, Shift-click = top/bottom. They are gray panes when they cannot move. Their tooltip also shows the free slots and how much of the 1 MB data cap is used; a backpack with nothing to scroll shows a Capacity button instead of the down arrow. Buttons click, the book turns a page, and on the Upgrades/Filters pages the ender slot (when it has no chest to open) jumps to the other page.
+- **Without the mod:** the control row has one **scroll** button (its tooltip says which rows you are on). Click = one row down, right click = one row up, Shift-click = bottom/top. It is a gray pane on the other pages. Its tooltip also shows how full the backpack is (slots or the 1 MB data cap); a backpack with nothing to scroll shows a Capacity button instead. Buttons click, the book turns a page, and on the Upgrades/Filters pages a right click on Back jumps to the other page.
 - **With the mod:** the mouse wheel over the window scrolls too.
 - Shift-click from your inventory fills the *whole* backpack (hidden rows too); clicks, double click, drag, number keys and swap act on the real slot you see.
 - Effective size of each backpack = max(config, what its last occupied slot needs rounded up to 27). Items are never lost when the config changes.
@@ -153,3 +154,14 @@ Server-side API in `dev.lumenmc.backpacks.api`: slot layout, installed upgrades,
 `./gradlew build` (JUnit tests included). Headless server test with a real tick loop: `./gradlew runServerTest`. To compile, copy the release jars of LumenUI and LumenEnderChest into `libs/` (not committed; versions in `gradle.properties`). Art is generated: `python3 art/make_textures.py` (needs Pillow); item definitions and recipe results: `python3 art/make_data.py`.
 
 License: MIT.
+
+## Walking with a container open (InvMove)
+InvMove is optional and never required. LumenBackpacks adds its own InvMove module (Movement tab, **LumenBackpacks**, `walk`, on by default, file `config/invmove/lumenbackpacks.json`) so you can walk with the backpack window open.
+
+**Chests and other containers** are not ours: they are blocked by **LumenUI's** InvMove module. Its `containers` switch is off by default and, for every container screen that carries a LumenUI button or panel (all chests with the quick-stack panel, for example), it answers "do not allow movement". To walk with chests open, set in `config/invmove/lumenui.json`:
+
+```json
+"movement": { "inventory": true, "containers": true, "screens": false }
+```
+
+(or InvMove's config screen: Movement > LumenUI > containers = Yes). Text boxes still stop movement while they are focused.

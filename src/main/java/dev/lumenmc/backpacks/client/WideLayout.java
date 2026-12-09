@@ -8,6 +8,9 @@ package dev.lumenmc.backpacks.client;
  * the player's inventory below. On the upgrades and filters pages the first 45 storage slots are shown as 9 columns (those pages are
  * laid out in rows of 9) and the rest are hidden.
  *
+ * <p>With {@code five} (the server sent {@code wide_v2}) the row has all five tool slots: cell 2 is tool 4 and cell 7 is tool 5 (see
+ * {@code BackpackView.MODE_WIDE5}); the capacity read-out is only drawn by the screen.
+ *
  * <p>Control row slots (see {@code BackpackView.C_*}): 0 look, 1 wear, 2 scroll up, 3..5 tools, 6 upgrades/back, 7 scroll down or the
  * capacity read-out, 8 ender chest or the page hop. The wide window never scrolls on the server, so slot 2 is hidden and the rest
  * are grouped: identity (look, wear), tools, then capacity / pages / ender. When the screen is too short for every row, only
@@ -27,6 +30,7 @@ public final class WideLayout {
     private static final int BELOW = 14 + 76 + 7;
     /** Control row slots in drawing order, by group. Slot 2 (scroll up) is not drawn. */
     private static final int[][] GROUPS = {{0, 1}, {3, 4, 5}, {7, 6, 8}};
+    private static final int[][] GROUPS_FIVE = {{0, 1}, {3, 4, 5, 2, 7}, {6, 8}};
     private static final int HIDDEN = 2;
 
     public record Pos(int x, int y, boolean active) {}
@@ -36,12 +40,18 @@ public final class WideLayout {
     private final int page;
     private final int visRows;
     private final int scroll;
+    private final boolean five;
 
     public WideLayout(int storage, int cols, int page) {
         this(storage, cols, page, Integer.MAX_VALUE, 0);
     }
 
     public WideLayout(int storage, int cols, int page, int visRows, int scroll) {
+        this(storage, cols, page, visRows, scroll, false);
+    }
+
+    public WideLayout(int storage, int cols, int page, int visRows, int scroll, boolean five) {
+        this.five = five;
         this.storage = storage;
         this.cols = Math.max(1, cols);
         this.page = page;
@@ -51,16 +61,36 @@ public final class WideLayout {
     }
 
     public WideLayout withPage(int newPage) {
-        return new WideLayout(storage, cols, newPage, visRows, 0);
+        return new WideLayout(storage, cols, newPage, visRows, 0, five);
     }
 
     public WideLayout withScroll(int row) {
-        return new WideLayout(storage, cols, page, visRows, row);
+        return new WideLayout(storage, cols, page, visRows, row, five);
     }
 
     /** Fits the grid to a screen: shows only as many rows as the GUI-scaled height leaves room for (never fewer than {@link #MIN_ROWS}). */
     public WideLayout fitted(int availHeight) {
-        return new WideLayout(storage, cols, page, Math.max(MIN_ROWS, (availHeight - TOP - BELOW - 4) / CELL), scroll);
+        return new WideLayout(storage, cols, page, Math.max(MIN_ROWS, (availHeight - TOP - BELOW - 4) / CELL), scroll, five);
+    }
+
+    /** The same layout with the five-tool control row (or not). */
+    public WideLayout withFive(boolean on) {
+        return new WideLayout(storage, cols, page, visRows, scroll, on);
+    }
+
+    /** Whether the control row has all five tool slots. */
+    public boolean five() {
+        return five;
+    }
+
+    private int[][] groups() {
+        return five ? GROUPS_FIVE : GROUPS;
+    }
+
+    /** Tool slot (0..4) of control cell {@code k}, or -1 when the cell is not a tool. */
+    public int toolOf(int k) {
+        for (int n = 0; n < 5; n++) if (dev.lumenmc.backpacks.BackpackView.toolCell(five ? dev.lumenmc.backpacks.BackpackView.MODE_WIDE5 : dev.lumenmc.backpacks.BackpackView.MODE_CLASSIC, n) == k) return n;
+        return -1;
     }
 
     public int cols() {
@@ -147,9 +177,9 @@ public final class WideLayout {
     }
 
     /** Index of control slot {@code k} in drawing order, or -1 when it is not drawn. */
-    private static int order(int k) {
+    private int order(int k) {
         int n = 0;
-        for (int[] g : GROUPS) {
+        for (int[] g : groups()) {
             for (int c : g) {
                 if (c == k) return n;
                 n++;
@@ -159,25 +189,25 @@ public final class WideLayout {
     }
 
     /** Group (0..2) of control slot {@code k}. */
-    private static int group(int k) {
-        for (int g = 0; g < GROUPS.length; g++) for (int c : GROUPS[g]) if (c == k) return g;
+    private int group(int k) {
+        for (int g = 0; g < groups().length; g++) for (int c : groups()[g]) if (c == k) return g;
         return -1;
     }
 
     /** Control row slot {@code k} (0..8): grouped buttons right of the grid; slot 2 (scroll up) is not drawn. */
     public Pos control(int k) {
         int n = order(k);
-        if (n < 0 || k == HIDDEN) return new Pos(controlX(), TOP, false);
+        if (n < 0 || (!five && k == HIDDEN)) return new Pos(controlX(), TOP, false);
         if (controlCols() == 1) return new Pos(controlX(), TOP + n * CELL + group(k) * GROUP_GAP, true);
-        int perCol = 4;
+        int perCol = five ? 5 : 4;
         return new Pos(controlX() + (n / perCol) * CELL, TOP + (n % perCol) * CELL, true);
     }
 
     /** Y of the thin dividers between button groups (single column only). */
     public int[] groupDividers() {
         if (controlCols() != 1) return new int[0];
-        int y1 = TOP + GROUPS[0].length * CELL + GROUP_GAP / 2;
-        int y2 = TOP + (GROUPS[0].length + GROUPS[1].length) * CELL + GROUP_GAP + GROUP_GAP / 2;
+        int y1 = TOP + groups()[0].length * CELL + GROUP_GAP / 2;
+        int y2 = TOP + (groups()[0].length + groups()[1].length) * CELL + GROUP_GAP + GROUP_GAP / 2;
         return new int[]{y1, y2};
     }
 
@@ -187,6 +217,11 @@ public final class WideLayout {
         int top = bandY() + 14;
         if (j >= 27) return new Pos(left + (j - 27) * CELL, top + 3 * CELL + 4, true);
         return new Pos(left + (j % 9) * CELL, top + (j / 9) * CELL, true);
+    }
+
+    /** Tool slot (0..4) behind menu slot {@code index}, or -1 when it is not a tool cell of the control row. */
+    public int toolAt(int index) {
+        return index >= storage && index < storage + 9 ? toolOf(index - storage) : -1;
     }
 
     /** Position of menu slot {@code index} of a menu with this layout. */

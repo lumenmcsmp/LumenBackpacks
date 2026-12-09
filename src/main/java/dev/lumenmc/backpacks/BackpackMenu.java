@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * {@code n..n+8}, player 36 slots, where n = {@link #visibleStorageSlots()}. A backpack bigger than that scrolls: the visible slots are
  * a window over {@link #totalStorageSlots()} real slots (see {@link #scrollBy}); everything a click does acts on the real slot shown.
  * <pre>
- * control row: [look] [wear] [up] [TOOL] [TOOL] [TOOL] [upgrades] [down] [ender chest]
+ * control row (classic): [look] [wear] [up] [TOOL] [TOOL] [TOOL] [upgrades] [down] [ender chest]
+ * control row (five tools, see {@link BackpackView#MODE_ROW}): [look] [wear] [scroll] [TOOL x5] [upgrades]
  * </pre>
  * Page 2 is the filters page ({@link FilterPage}): the Save and Void switches, their white/black list mode and their ghost item slots. The
  * book opens the upgrades page (right click: the filters page, or left click when the server has no upgrades page).
@@ -46,6 +47,7 @@ public class BackpackMenu extends ChestMenu {
     private int scrollsInWindow;
     private UiItems.Fill fill = new UiItems.Fill(0, 0, 0);
     private long fillAt = Long.MIN_VALUE;
+    private int dataPct;
 
     public BackpackMenu(int id, Inventory inventory, OpenData data, StackContainer container, BackpackRef ref) {
         super(data.wide() ? MenuType.GENERIC_9x6 : typeFor(data.visibleRows() + 1), id, inventory, new BackpackView(container, data), data.visibleRows() + 1);
@@ -228,17 +230,26 @@ public class BackpackMenu extends ChestMenu {
 
         int first = view.scrollRow() + 1, shown = storage / BackpackLayout.COLUMNS, rows = total / BackpackLayout.COLUMNS;
         boolean paging = view.page() == 0;
-        view.setFiller(storage + BackpackView.C_SKIN, UiItems.skin(lang, skin));
-        view.setFiller(storage + BackpackView.C_WEAR, UiItems.wear(lang, worn));
-        view.setFiller(storage + BackpackView.C_UP, UiItems.scroll(lang, true, paging && view.scrollRow() > 0, first, first + shown - 1, rows, fill));
-        // with nothing to scroll the down button is the capacity read-out instead of a dead gray pane
-        view.setFiller(storage + BackpackView.C_DOWN, view.maxScroll() == 0 ? UiItems.info(lang, fill)
-                : UiItems.scroll(lang, false, paging && view.scrollRow() < view.maxScroll(), first, first + shown - 1, rows, fill));
-        for (int i = 0; i < BackpackLayout.BASE_TOOL_SLOTS; i++) view.setFiller(storage + BackpackView.C_TOOL + i, UiItems.disabled(lang));
-        view.setFiller(storage + BackpackView.C_UPGRADES, paging ? (data.powerSlot() ? UiItems.upgrades(lang) : UiItems.filters(lang)) : UiItems.back(lang, view.page()));
-        // the ender slot: the ender chest when it can be opened, else a shortcut to the filters / the other page
+        int mode = view.mode();
         int hop = hopTarget();
-        view.setFiller(storage + BackpackView.C_ENDER, ender || hop < 0 ? UiItems.ender(lang, ender) : UiItems.otherPage(lang, hop));
+        for (int c = 0; c < BackpackLayout.COLUMNS; c++) {
+            int at = storage + c;
+            switch (BackpackView.cellAt(mode, c)) {
+                case SKIN -> view.setFiller(at, UiItems.skin(lang, skin));
+                case WEAR -> view.setFiller(at, UiItems.wear(lang, worn));
+                case UP -> view.setFiller(at, UiItems.scroll(lang, true, paging && view.scrollRow() > 0, first, first + shown - 1, rows, fill));
+                // with nothing to scroll the down button is the capacity read-out instead of a dead gray pane
+                case DOWN -> view.setFiller(at, view.maxScroll() == 0 ? UiItems.info(lang, fill)
+                        : UiItems.scroll(lang, false, paging && view.scrollRow() < view.maxScroll(), first, first + shown - 1, rows, fill));
+                case SCROLL -> view.setFiller(at, view.maxScroll() == 0 ? UiItems.info(lang, fill)
+                        : UiItems.scrollBoth(lang, paging, first, first + shown - 1, rows, fill));
+                case TOOL -> view.setFiller(at, UiItems.disabled(lang));
+                case UPGRADES -> view.setFiller(at, paging ? (data.powerSlot() ? UiItems.upgrades(lang) : UiItems.filters(lang))
+                        : UiItems.back(lang, view.page(), mode == BackpackView.MODE_ROW && hop >= 0));
+                // the ender slot: the ender chest when it can be opened, else a shortcut to the filters / the other page
+                case ENDER -> view.setFiller(at, ender || hop < 0 ? UiItems.ender(lang, ender) : UiItems.otherPage(lang, hop));
+            }
+        }
         if (paging) return;
 
         for (int i = 0; i < storage; i++) view.setFiller(i, UiItems.pad(Items.STAINED_GLASS_PANE.gray()));
@@ -253,6 +264,7 @@ public class BackpackMenu extends ChestMenu {
         }
         if (Config.INSTANCE.strawBed.enabled) view.setFiller(BackpackView.U_BED, UiItems.strawBed(lang, Config.INSTANCE.strawBed.requireHayBale));
         view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang, container.getItem(BackpackLayout.ABILITY_SLOT)));
+        if (mode == BackpackView.MODE_ROW) view.setFiller(BackpackView.U_ENDER, UiItems.ender(lang, ender));
     }
 
     /** Page the otherwise unused ender slot jumps to: filters from storage and upgrades, upgrades from filters (-1: none). */
@@ -260,18 +272,18 @@ public class BackpackMenu extends ChestMenu {
         return view.page() == 2 ? (data.powerSlot() ? 1 : -1) : 2;
     }
 
-    /** Free storage slots and the share of the network cap in use. The byte count is re-measured at most twice a second. */
+    /** Free storage slots and the share in use (slots, or the share of the network cap when that is fuller). The byte count is re-measured at most twice a second. */
     private UiItems.Fill fill(ItemStack bag) {
         int free = 0;
         var items = container.getItems();
         for (int i = 0; i < total && i < items.size(); i++) if (items.get(i).isEmpty()) free++;
-        int pct = fill.percent();
         long now = owner == null ? 0 : owner.level().getGameTime();
         if (owner != null && (now - fillAt >= 10 || now < fillAt)) {
             fillAt = now;
-            pct = (int) Math.min(100, BackpackSize.total(items) * 100 / BackpackSize.MAX_BYTES);
+            dataPct = (int) Math.min(100, BackpackSize.total(items) * 100 / BackpackSize.MAX_BYTES);
         }
-        return new UiItems.Fill(free, total, pct);
+        int slotsPct = total == 0 ? 0 : (total - free) * 100 / total;
+        return new UiItems.Fill(free, total, Math.max(slotsPct, dataPct));
     }
 
     private void fillFilters(String lang, ItemStack bag) {
@@ -365,36 +377,47 @@ public class BackpackMenu extends ChestMenu {
                 if (BackpackAccess.toggleUpgrade(owner, Upgrade.values()[u])) click(upgradeOn(Upgrade.values()[u]));
                 else sound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value(), 0.8f); // nothing installed there
             }
+            else if (view.page() == 1 && slot == BackpackView.U_ENDER && view.mode() == BackpackView.MODE_ROW) {
+                if (worn() && owner != null && EnderChestPower.available(owner)) BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
+            }
             else if (view.page() == 1 && slot == BackpackView.U_BED && Config.INSTANCE.strawBed.enabled) {
                 if (StrawBeds.deploy(owner, container) == StrawBeds.Result.OK) owner.closeContainer();
             }
             return;
         }
-        switch (slot - storage) {
-            case BackpackView.C_SKIN -> {
+        switch (BackpackView.cellAt(view.mode(), slot - storage)) {
+            case SKIN -> {
                 BackpackAccess.look(owner, button == 1 ? -1 : 1);
                 click(button != 1);
             }
-            case BackpackView.C_WEAR -> {
+            case WEAR -> {
                 if (BackpackAccess.toggleWear(owner)) sound(net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.0f);
             }
-            case BackpackView.C_UP -> {
+            case UP -> {
                 if (scrollBy(-step(button, input))) click(true);
             }
-            case BackpackView.C_DOWN -> {
+            case DOWN -> {
                 if (scrollBy(step(button, input))) click(false);
             }
-            case BackpackView.C_UPGRADES -> {
-                if (view.page() != 0) showPage(0);
-                else showPage(data.powerSlot() && button != 1 ? 1 : 2); // right click: filters
+            case SCROLL -> { // left click = down, right click = up
+                if (scrollBy((button == 1 ? -1 : 1) * (input == ContainerInput.QUICK_MOVE ? BackpackLayout.STORAGE_MAX : 1))) click(button != 1);
             }
-            case BackpackView.C_ENDER -> {
-                boolean ender = owner != null && ref instanceof BackpackRef.Worn && EnderChestPower.available(owner);
-                if (ender || hopTarget() < 0) BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
+            case UPGRADES -> {
+                if (view.page() != 0) {
+                    if (view.mode() == BackpackView.MODE_ROW && button == 1 && hopTarget() >= 0) showPage(hopTarget());
+                    else showPage(0);
+                } else showPage(data.powerSlot() && button != 1 ? 1 : 2); // right click: filters
+            }
+            case ENDER -> {
+                if (worn() && owner != null && EnderChestPower.available(owner) || hopTarget() < 0) BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
                 else showPage(hopTarget());
             }
             default -> {}
         }
+    }
+
+    private boolean worn() {
+        return ref instanceof BackpackRef.Worn;
     }
 
     /** Left click = one row, right click = a page, Shift = the very end. */

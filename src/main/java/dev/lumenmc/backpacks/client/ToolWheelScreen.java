@@ -46,21 +46,25 @@ final class ToolWheelScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float a) {
         hover = RadialWheel.sectorAt(mx - cx(), my - cy(), tools.size(), DEAD);
-        g.fill(cx() - RADIUS - CELL, cy() - RADIUS - CELL, cx() + RADIUS + CELL, cy() + RADIUS + CELL, 0x66000000);
+        g.fill(cx() - RADIUS - CELL, cy() - RADIUS - CELL, cx() + RADIUS + CELL, cy() + RADIUS + CELL, 0x99000000);
         g.centeredText(this.font, this.title, cx(), cy() - 4, 0xFFFFFFFF);
         for (int i = 0; i < tools.size(); i++) {
             int[] off = RadialWheel.centerOf(i, tools.size(), RADIUS);
             int x = cx() + off[0] - CELL / 2, y = cy() + off[1] - CELL / 2;
             boolean on = i == hover;
-            g.fill(x, y, x + CELL, y + CELL, on ? 0xFF3A6F58 : 0xFF26262E);
-            g.outline(x, y, CELL, CELL, on ? 0xFF6FE0A8 : 0xFF55555F);
+            // the same sunken light slot as the backpack window; the one under the cursor turns green and gets a frame
+            VanillaStyle.sunken(g, x, y, CELL, CELL, on ? 0xFFA6E0BE : VanillaStyle.SLOT_FILL);
+            if (on) g.outline(x - 1, y - 1, CELL + 2, CELL + 2, VanillaStyle.TOOL_FRAME);
             ItemStack s = tools.get(i);
             if (!s.isEmpty()) g.item(s, x + (CELL - 16) / 2, y + (CELL - 16) / 2);
+            g.text(this.font, String.valueOf(i + 1), x + 3, y + 3, s.isEmpty() ? 0xFF404040 : 0xFFFFFFFF, !s.isEmpty());
         }
         if (hover >= 0) {
             ItemStack s = tools.get(hover);
             Component name = s.isEmpty() ? Component.translatable("lumenbackpacks.toolbelt.empty") : s.getHoverName();
-            g.centeredText(this.font, name, cx(), cy() + RADIUS + CELL + 6, 0xFFFFFFFF);
+            int w = this.font.width(name), ty = cy() + RADIUS + CELL + 6;
+            g.fill(cx() - w / 2 - 4, ty - 3, cx() + w / 2 + 4, ty + 11, 0xCC000000);
+            g.centeredText(this.font, name, cx(), ty, 0xFFFFFFFF);
         }
     }
 

@@ -150,7 +150,15 @@
   "lumenbackpacks.ui.page.storage": "Almacén",
   "lumenbackpacks.ui.back.tip": "Estás en la página: %1$s",
   "lumenbackpacks.ui.info": "Capacidad",
-  "lumenbackpacks.ui.info.free": "Espacios libres: %1$s de %2$s",
-  "lumenbackpacks.ui.info.data": "Datos usados: %1$s del límite de 1 MB",
-  "lumenbackpacks.ui.info.full": "Casi llena: los ítems muy pesados se rechazan"
+  "lumenbackpacks.ui.info.data": "Usado: %1$s de la capacidad",
+  "lumenbackpacks.ui.info.full": "Casi llena: los ítems muy pesados se rechazan",
+  "lumenbackpacks.ui.back.hop": "Clic derecho: la otra página",
+  "lumenbackpacks.ui.scroll": "Desplazar",
+  "lumenbackpacks.ui.scroll_off": "Nada para desplazar acá",
+  "lumenbackpacks.ui.scroll.both.tip": "Clic: una fila para abajo. Clic derecho: una fila para arriba. Shift + clic: hasta el final",
+  "lumenbackpacks.ui.cap": "Capacidad: %1$s%%",
+  "lumenbackpacks.ui.cap.full": "Llena",
+  "lumenbackpacks.ui.cap.almost": "Casi llena",
+  "lumenbackpacks.ui.tool_slot": "Herramienta %1$s",
+  "lumenbackpacks.invmove.walk": "Caminar con la mochila abierta"
 }
