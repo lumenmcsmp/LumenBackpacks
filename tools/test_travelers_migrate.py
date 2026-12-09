@@ -76,7 +76,20 @@ def plan(data, uuid=U1, name='Fake'):
 
 
 def balance_ok(p):
-    return all(r[4] for r in tm.balance_rows(p.input, p.output(), p.dropped))
+    return all(r[4] for r in tm.balance_rows(p.input, p.output(), p.dropped, p.gifted()))
+
+
+def leaves(items):
+    """Every non-shulker stack, looking inside shulker boxes."""
+    for i in items:
+        if tm.is_shulker(i):
+            yield from leaves([e['item'] for e in i.get('components', {}).get('minecraft:container', [])])
+        else:
+            yield i
+
+
+def swords(n):
+    return [item('minecraft:diamond_sword', 1, **{'minecraft:damage': nbt.Int(i)}) for i in range(n)]
 
 
 class NbtTest(unittest.TestCase):
@@ -118,7 +131,7 @@ class ConversionTest(unittest.TestCase):
     def test_tools_are_kept_as_normal_items(self):
         pick = item('minecraft:netherite_pickaxe', 1, **{'minecraft:damage': nbt.Int(3)})
         p = plan(player(backpack(contents=[(0, item('minecraft:stone', 1))], tools=[(0, pick), (1, SWORD)])))
-        self.assertEqual(['minecraft:stone', 'minecraft:netherite_pickaxe', 'minecraft:diamond_sword'], [i['id'] for i in p.items])
+        self.assertEqual(['minecraft:netherite_pickaxe', 'minecraft:diamond_sword', 'minecraft:stone'], [i['id'] for i in p.items])
         self.assertTrue(balance_ok(p))
 
     def test_upgrades_and_own_items_are_dropped_and_counted(self):
@@ -261,7 +274,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual([U1 + '.nbt'], os.listdir(mig))
         root = nbt.load(os.path.join(mig, U1 + '.nbt'))
         self.assertEqual('dragon', root['type'])
-        self.assertEqual(['minecraft:stone', 'minecraft:shulker_box', 'minecraft:diamond_sword', 'minecraft:coal'], [i['id'] for i in root['items']])
+        # tools first, loose stacks, then the player's own shulker
+        self.assertEqual(['minecraft:diamond_sword', 'minecraft:stone', 'minecraft:coal', 'minecraft:shulker_box'], [i['id'] for i in root['items']])
         report = rb(os.path.join(self.out, 'report.md')).decode()
         self.assertIn('CLOSED', report)
         self.assertIn(P + 'blank_upgrade', report)
@@ -383,6 +397,75 @@ class RegionTest(unittest.TestCase):
         self.assertEqual(2, len(root['items']))
 
 
+class LayoutTest(unittest.TestCase):
+    def check_no_nesting(self, stored):
+        for s in stored:
+            if tm.is_shulker(s):
+                self.assertFalse(any(tm.is_shulker(e['item']) for e in s['components']['minecraft:container']))
+                self.assertLessEqual(len(s['components']['minecraft:container']), 27)
+
+    def test_156_stacks_fit_one_backpack_with_gift_shulkers(self):
+        p = plan(player(backpack(contents=[(i, s) for i, s in enumerate(swords(156))])))
+        lay = p.layout()
+        self.assertEqual((54, 4, []), (len(lay.stored), lay.gifts, lay.waiting))
+        self.assertEqual(sorted(range(156)), sorted(int(s['components']['minecraft:damage']) for s in leaves(lay.items)))
+        self.assertTrue(balance_ok(p))
+        self.check_no_nesting(lay.stored)
+
+    def test_own_shulkers_keep_their_slot(self):
+        boxes = [shulker(item('minecraft:apple', i + 1)) for i in range(10)]
+        lay = tm.Layout(boxes + swords(100))
+        self.assertEqual([], lay.waiting)
+        self.assertLessEqual(len(lay.stored), 54)
+        for b in boxes:
+            self.assertIn(nbt.dumps(b), [nbt.dumps(s) for s in lay.stored])
+        self.check_no_nesting(lay.stored)
+
+    def test_what_does_not_fit_stays_in_the_claim(self):
+        lay = tm.Layout(swords(54 * 27 + 5))
+        self.assertEqual((54, 54, 5), (len(lay.stored), lay.gifts, len(lay.waiting)))
+        self.assertEqual(54 * 27 + 5, len(list(leaves(lay.items))))
+        many = tm.Layout([shulker(item('minecraft:apple', 1)) for _ in range(60)])
+        self.assertEqual((54, 0, 6), (len(many.stored), many.gifts, len(many.waiting)))
+
+    def test_heavy_items_respect_the_size_cap(self):
+        heavy = [item('minecraft:paper', 1, **{'minecraft:custom_data': {'x': 'a' * 30000, 'n': nbt.Int(i)}}) for i in range(60)]
+        lay = tm.Layout(heavy)
+        self.assertLessEqual(sum(len(nbt.dumps(s, compress=False)) for s in lay.stored), tm.MAX_BACKPACK_BYTES)
+        self.assertTrue(lay.waiting)
+        self.assertEqual(60, len(list(leaves(lay.items))))
+        huge = item('minecraft:paper', 1, **{'minecraft:custom_data': {'a%d' % i: 'a' * 60000 for i in range(20)}})
+        lay = tm.Layout([huge] + swords(3))
+        self.assertEqual((3, 1), (len(lay.stored), len(lay.waiting)))
+
+    def test_a_layout_that_loses_an_item_aborts(self):
+        real = tm._load
+        tm._load = lambda stacks: (real(stacks)[0][:-1], 0)
+        try:
+            with self.assertRaises(tm.MigrationError):
+                tm.Layout(swords(10))
+        finally:
+            tm._load = real
+
+    def test_report_lists_what_waits_and_orphan_goes_into_the_same_claim(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pd, region, out = (os.path.join(tmp, n) for n in ('players/data', 'region', 'out'))
+            os.makedirs(pd)
+            os.makedirs(region)
+            write_dat(pd, U1, player(backpack('netherite', [(i, s) for i, s in enumerate(swords(100))])))
+            placed = {'id': tm.BLOCK_ENTITY, 'x': nbt.Int(1), 'y': nbt.Int(2), 'z': nbt.Int(3),
+                      'Backpack': backpack('bat', [(i, item('minecraft:coal', 1, **{'minecraft:damage': nbt.Int(i)})) for i in range(56)])}
+            make_mca(os.path.join(region, 'r.0.0.mca'), {0: {'block_entities': tlist([placed])}})
+            rc, text, _ = run_cli('convert', pd, '--out', out, '--region-scan', '--region-dir', region, '--orphan-owner', U1, '--apply')
+            self.assertEqual(0, rc)
+            self.assertEqual([U1 + '.nbt'], os.listdir(os.path.join(out, 'lumenbackpacks', 'migration')))
+            root = nbt.load(os.path.join(out, 'lumenbackpacks', 'migration', U1 + '.nbt'))
+            self.assertEqual('netherite', root['type'])
+            self.assertEqual(156, len(list(leaves(root['items']))))
+            self.assertLessEqual(len(root['items']), 54)
+            self.assertIn('| 156 | 156 | 54 | 4 | 0 | CLOSED |', text)
+
+
 class ExampleClaimTest(unittest.TestCase):
     """The synthetic claim the Java test reads (src/test/resources) must stay what the tool produces."""
     def test_example_claim_matches_generator(self):
@@ -401,7 +484,7 @@ def make_example_claim():
                   tools=[(0, item('minecraft:netherite_pickaxe', 1))], upgrades=[MAGNET])
     spider = backpack('spider', [(2, item('minecraft:coal', 20))])
     p = tm.PlayerPlan('00000000-0000-4000-8000-0000000000aa', 'Example', player(bp, inventory=[(16, spider)]))
-    return tm.claim_bytes(p.items, p.type)
+    return tm.claim_bytes(p.layout().items, p.type)
 
 
 if __name__ == '__main__':

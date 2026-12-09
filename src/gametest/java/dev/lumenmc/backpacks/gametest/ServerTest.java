@@ -1191,17 +1191,28 @@ public class ServerTest implements ModInitializer {
         check(dev.lumenmc.backpacks.MigrationClaim.claim(a, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.ALREADY_CLAIMED,
                 "claim: reconnecting does not deliver again");
 
-        // 3. overflow: 300 full stacks + a shulker with a backpack in it (never stored inside a backpack)
+        // 3a. 156 stacks: one 54-slot backpack, the rest in gift shulker boxes, nothing waiting
+        ServerPlayer many = freshPlayer("ClaimMany");
+        List<ItemStack> lots = new java.util.ArrayList<>();
+        for (int i = 0; i < 156; i++) lots.add(new ItemStack(Items.DIAMOND_PICKAXE));
+        f = claimFile(claimTag(1, "fox", lots, false));
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(many, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && fileClaimed(f) && backpacksOwned(many) == 1
+                && countAll(WornBackpack.get(many), "minecraft:diamond_pickaxe") == 156 && countAll(WornBackpack.get(many), "minecraft:shulker_box") == 4,
+                "156 stacks: one backpack with 4 gift shulkers, all delivered (" + out + ")");
+        check(Identifier.parse("lumenbackpacks:fox").equals(BackpackData.skin(WornBackpack.get(many))), "claim type fox picks the fox skin");
+
+        // 3. overflow: more stacks than 54 shulker boxes hold
         ServerPlayer b = freshPlayer("ClaimB");
         List<ItemStack> big = new java.util.ArrayList<>();
-        for (int i = 0; i < 300; i++) big.add(new ItemStack(Items.COBBLESTONE, 64));
+        for (int i = 0; i < 3000; i++) big.add(new ItemStack(Items.COBBLESTONE, 64));
         big.add(new ItemStack(Items.DIAMOND, 3));
         f = claimFile(claimTag(1, "dragon", big, false));
         out = dev.lumenmc.backpacks.MigrationClaim.claim(b, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
         Map<String, Integer> cb = census(b);
         check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && out.backpacks() == 1 && backpacksOwned(b) == 1 && !fileClaimed(f),
                 "overflow: one backpack now, the rest waits in the file (" + out + ")");
-        check(BackpackLayout.effectiveSize(WornBackpack.get(b)) == 108, "overflow: the delivered backpack is 108 slots");
+        check(BackpackLayout.effectiveSize(WornBackpack.get(b)) == 54, "overflow: the delivered backpack is 54 slots");
         check(dev.lumenmc.backpacks.MigrationClaim.claim(b, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.DEFERRED
                 && backpacksOwned(b) == 1, "overflow: nothing more while the player has a backpack");
         int cobble = cb.getOrDefault("minecraft:cobblestone", 0), gems = cb.getOrDefault("minecraft:diamond", 0), given = 1;
@@ -1212,8 +1223,8 @@ public class ServerTest implements ModInitializer {
             cobble += countAll(WornBackpack.get(b), "minecraft:cobblestone");
             gems += countAll(WornBackpack.get(b), "minecraft:diamond");
         }
-        check(given == 3 && fileClaimed(f) && cobble == 300 * 64 && gems == 3, "overflow: three backpacks in turn, totals conserved (" + given + ", " + cobble + ")");
-        check(net.minecraft.nbt.NbtIo.readCompressed(f, net.minecraft.nbt.NbtAccounter.unlimitedHeap()).getListOrEmpty("originalItems").size() == 301,
+        check(given == 3 && fileClaimed(f) && cobble == 3000 * 64 && gems == 3, "overflow: three backpacks in turn, totals conserved (" + given + ", " + cobble + ")");
+        check(net.minecraft.nbt.NbtIo.readCompressed(f, net.minecraft.nbt.NbtAccounter.unlimitedHeap()).getListOrEmpty("originalItems").size() == 3001,
                 "overflow: the file still holds the full original list");
 
         // 4. corrupt file, wrong version, bad items

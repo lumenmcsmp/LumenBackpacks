@@ -12,7 +12,14 @@ Source of truth is the **live player data** (`<world>/players/data/<uuid>.dat`),
 - any Traveler's backpack carried in `Inventory` or `EnderItems`,
 - optionally (`--region-scan`) backpacks **placed as blocks** in the world, read from the `.mca` files (read only, never edited).
 
-Per player everything goes into **one** claim; the mod delivers one 108-slot backpack at a time; an overflow stays in the claim file until the player has no backpack and joins again.
+Per player everything goes into **one** claim, delivered as **one backpack of 54 slots**:
+
+- stacks that do not fit in the slots go into **new shulker boxes** (a gift) inside that backpack;
+- shulker boxes the player already had are never nested: each keeps a slot of its own;
+- tool-slot items come first, so they stay outside the gift boxes;
+- only what does not fit even so (more than 54 x 27 stacks, more than 54 own shulkers, or over the backpack's 1,000,000 byte cap) stays in the claim file, listed as **DOES NOT FIT** in `report.md`; it is delivered once the player has no backpack and joins again.
+
+The converter checks that every stack, component for component, is exactly once in that layout, and aborts otherwise. The mod checks the item totals again before giving anything.
 
 | Kept (as normal items, every component intact) | Dropped (and counted) |
 |---|---|
@@ -21,12 +28,12 @@ Per player everything goes into **one** claim; the mod delivers one 108-slot bac
 | shulker boxes / bundles with their full contents | fluids of the tank upgrade |
 | enchanted, named, `custom_data` items, untouched | `travelersbackpack:*` items nested inside shulkers/bundles (the container is cleaned, the rest stays) |
 
-The claim `type` is the skin of the equipped backpack (`dragon`, `enderman`, `spider`, `fox`...); the mod picks the skin with
-that name and falls back to the default. Loose upgrades in chests or ender chests are ignored.
+The claim `type` is the skin of the equipped backpack (`dragon`, `enderman`, `fox`, `netherite`, `creeper`, `bee`, `wolf`, `warden`, `bat`...);
+the mod picks the skin with that name and any other type (`standard`, `spider`...) gets the default skin. Loose upgrades in chests or ender chests are ignored.
 
 ## Safety net: the balance
 
-Every run computes, per player and per item id, `input = claim + dropped` and **exits with 1 when any id does not close**
+Every run computes, per player and per item id, `input + gifted shulker boxes = claim + dropped` and **exits with 1 when any id does not close**
 (then no claim is written; the report is). Fluids are tracked as `fluid:<id>` (81000 units = 1 bucket).
 A Traveler's backpack with contents nested inside a shulker is refused rather than silently emptied.
 
@@ -51,25 +58,31 @@ Output of `--apply`: `<out>/lumenbackpacks/migration/<uuid>.nbt`, `<out>/report.
 dump of orphan blocks, region scan stats), and optionally `orphans/` and `playerdata-cleaned/`.
 The report contains player data: keep `<out>` outside any git repository.
 
-## Procedure (exact order)
+## Deploy day (exact order)
 
-1. **Stop the server.** A running server rewrites the `.dat` files every few minutes and on logout.
-2. **Copy** `<world>/players/data` (and, for placed blocks, the region folders) to a work directory and keep an untouched
-   backup of the whole world. Work on the copy.
-3. `scan` it, then `convert` as a dry run, then read the report: every player row says `CLOSED`, check the dropped lists
-   (fluids, items that sat inside upgrades) and the orphan dump.
-4. Run `convert ... --apply --out <dir>` (+ `--orphan-owner`, `--clean-playerdata` if you decided so).
-5. Copy `<out>/lumenbackpacks/migration/*.nbt` into `<world>/lumenbackpacks/migration/` (create the folders).
+The rehearsal on an old copy proves nothing about today's items: the claims must be built from the **live state, copied with the server stopped**.
+
+1. Back up the world, `mods/` and `config/`.
+2. **Stop the server** and check the process is gone (a running server rewrites the `.dat` files every few minutes and on logout).
+3. **Now** copy `<world>/players/data`, the region folders (`<world>/dimensions/minecraft/*/region`) and `usercache.json` into a fresh,
+   private work directory, keeping the same relative layout. Never reuse the copy or the output of a rehearsal.
+4. Dry run on that copy and read the report:
+   `python3 -I tools/travelers_migrate.py convert <copy>/players/data --out <out> --usercache <copy>/usercache.json --region-scan [--orphan-owner <uuid>]`
+   Required: exit code 0, `all balances closed`, every row `CLOSED`, "Left waiting" 0 (or you accept what DOES NOT FIT), no unreadable or lz4
+   chunks, and the dropped lists and orphan dump are what you expect.
+   `--orphan-owner <uuid>` adds the contents of the placed backpack to that player's own (single) backpack.
+5. **If anything fails, stop here**: nothing was changed. Start the old server again.
+6. Same command with `--apply` (+ `--clean-playerdata` if you decided so).
+7. Copy `<out>/lumenbackpacks/migration/*.nbt` into `<world>/lumenbackpacks/migration/` (create the folders).
    **Never overwrite a claim that is already marked `claimed:true`**: that would deliver it a second time.
-6. Optional: put the files of `playerdata-cleaned/` over `<world>/players/data/` (keep the backup of the originals). Without this,
+8. Optional: put the files of `playerdata-cleaned/` over `<world>/players/data/` (keep the backup of the originals). Without this,
    the old attachment and items stay in the player files; the game ignores unknown ids, but it is untidy.
-7. Remove the Traveler's Backpack jar (keep it in a `mods-disabled` folder as a fallback), install the LumenBackpacks jar (+ its
+9. Remove the Traveler's Backpack jar (keep it in a `mods-disabled` folder as a fallback), install the LumenBackpacks jar (+ its
    dependencies), start the server.
-8. Players join and receive one backpack (worn when `claimEquip` is on, else in the inventory or at their feet). An overflow
-   waits in the claim file (`claimed:false`) until they have no backpack and join again. Placed backpack blocks stay in the world as unknown blocks:
-   remove them by hand.
-9. **Verify**: the server log has one `Migration claim for <name> ... Per item: {...}` line per player (compare with the report's
-   claim column) followed by `delivered`; the claim files now say `claimed:true` (unless an overflow is waiting) (`python3 -I tools/nbt_dump.py FILE`).
+10. Players join and receive one backpack (worn when `claimEquip` is on, else in the inventory or at their feet). A player who already has
+    a LumenBackpacks backpack keeps the claim waiting. Placed backpack blocks stay in the world as unknown blocks: remove them by hand.
+11. **Verify**: the server log has one `Migration claim for <name> ... Per item: {...}` line per player (compare with the report) followed by
+    `delivered`; the claim files now say `claimed:true` (`python3 -I tools/nbt_dump.py FILE`).
 
 ## Tests
 

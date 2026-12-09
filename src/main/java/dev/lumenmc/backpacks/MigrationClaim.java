@@ -23,7 +23,11 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.storage.LevelResource;
 
 /**
@@ -31,8 +35,9 @@ import net.minecraft.world.level.storage.LevelResource;
  *
  * <p>File {@code <world>/lumenbackpacks/migration/<uuid>.nbt}, compressed NBT:
  * {@code { version:1, source:string, type:string, items:[ItemStack...], claimed:false }}. The items are the game's own ItemStack codec,
- * a flat list without slots. When that player joins, the items are put into LumenBackpacks backpacks (108 slots each) and delivered; the
- * file is kept as a backup with {@code claimed:true}. A player may only get one backpack: with one already, the claim waits; an overflow
+ * a flat list without slots. When that player joins, the items are put into ONE LumenBackpacks backpack of 54 slots (what does not fit
+ * goes into new shulker boxes inside it) and delivered; the file is kept as a backup with {@code claimed:true}. A player may only get one
+ * backpack: with one already, the claim waits; what not even shulker boxes can hold
  * stays in the file ({@code items} = what is left, {@code originalItems} = the full list, {@code claimed:false}) until they have none.
  *
  * <p>Safety: the file is marked claimed (atomic write) BEFORE anything is given, and un-marked again if the delivery throws, so a
@@ -43,6 +48,9 @@ public final class MigrationClaim {
     public static final int VERSION = 1;
     public static final long MAX_FILE_BYTES = 8L * 1024 * 1024;
     public static final int MAX_ITEMS = 20_000;
+    /** Storage slots of the backpack a claim delivers. */
+    public static final int CLAIM_SLOTS = BackpackLayout.DEFAULT_STORAGE;
+    private static final int BOX_SLOTS = 27;
 
     /** Gives the finished backpacks (and any item that cannot go in one) to the player. Replaceable so tests can make it fail. */
     @FunctionalInterface
@@ -134,6 +142,11 @@ public final class MigrationClaim {
         LumenBackpacks.LOGGER.info("Migration claim for {}: source={} type={} items={} skipped={} -> {} backpack(s), {} loose stack(s). Per item: {}",
                 who, root.getStringOr("source", "?"), type, decoded.size(), skipped, backpacks.size(), loose.size(), audit);
 
+        if (!balances(decoded, backpacks, loose)) {
+            LumenBackpacks.LOGGER.error("Migration {}: the packed backpacks do not hold exactly the claim's items; delivering nothing", who);
+            return new Outcome(Result.FAILED, 0, 0, skipped);
+        }
+
         // one backpack per player: with one already, the whole claim waits; an overflow stays in the file for another time
         if (Backpacks.count(player) > 0) {
             player.sendSystemMessage(Component.literal(Lang.tr(player.clientInformation().language(), "lumenbackpacks.msg.claim_waiting")), false);
@@ -181,8 +194,10 @@ public final class MigrationClaim {
     }
 
     /**
-     * Stacks the items at their real maximum and fills backpacks of {@link BackpackLayout#STORAGE_MAX} slots in order. Items a backpack
-     * may not hold (a shulker carrying a backpack...) go to {@code loose}. Totals per item are preserved.
+     * Stacks the items at their real maximum and packs them into backpack loads of {@link #CLAIM_SLOTS} slots in order. What does not
+     * fit in the slots goes into NEW shulker boxes (a gift) inside the backpack; shulker boxes the player already had keep a slot of
+     * their own. Only what does not fit even so (or is over {@link BackpackSize#MAX_BYTES}) makes another load, which waits in the claim
+     * file. Items a backpack may not hold (a shulker carrying a backpack...) go to {@code loose}. Nothing is lost.
      */
     public static List<ItemStack> pack(List<ItemStack> items, String type, List<ItemStack> loose) {
         Map<Integer, List<ItemStack>> buckets = new HashMap<>();
@@ -204,25 +219,78 @@ public final class MigrationClaim {
                 stacks.add(part);
             }
         }
-        List<ItemStack> out = new ArrayList<>();
-        List<ItemStack> contents = new ArrayList<>();
-        long bytes = 0;
+        List<ItemStack> queue = new ArrayList<>();
         for (ItemStack s : stacks) {
-            int size = BackpackSize.of(s);
-            if (BackpackRules.holdsBackpack(s, 0) || size > BackpackSize.MAX_BYTES) {
-                loose.add(s);
-                continue;
-            }
-            if (contents.size() >= BackpackLayout.STORAGE_MAX || bytes + size > BackpackSize.MAX_BYTES) {
-                out.add(finish(contents, type));
-                contents = new ArrayList<>();
-                bytes = 0;
-            }
-            contents.add(s);
-            bytes += size;
+            if (BackpackRules.holdsBackpack(s, 0) || BackpackSize.of(s) > BackpackSize.MAX_BYTES) loose.add(s);
+            else queue.add(s);
         }
-        if (!contents.isEmpty() || out.isEmpty()) out.add(finish(contents, type));
+        List<ItemStack> out = new ArrayList<>();
+        int from = 0;
+        while (from < queue.size()) {
+            int n = fitting(queue, from);
+            List<ItemStack> contents = load(queue.subList(from, from + n));
+            while (n > 1 && BackpackSize.total(contents) > BackpackSize.MAX_BYTES) contents = load(queue.subList(from, from + --n));
+            out.add(finish(contents, type));
+            from += n;
+        }
+        if (out.isEmpty()) out.add(finish(List.of(), type));
         return out;
+    }
+
+    /** How many stacks from {@code from} one backpack can take, counting the gift boxes (at least 1). */
+    private static int fitting(List<ItemStack> queue, int from) {
+        int own = 0, others = 0, n = 0;
+        long bytes = 0;
+        for (int i = from; i < queue.size(); i++) {
+            ItemStack s = queue.get(i);
+            if (s.getItem().canFitInsideContainerItems()) others++;
+            else own++;
+            bytes += BackpackSize.of(s);
+            boolean fits = own + others <= CLAIM_SLOTS || (own < CLAIM_SLOTS && others <= (CLAIM_SLOTS - own) * BOX_SLOTS);
+            if (n > 0 && (!fits || bytes > BackpackSize.MAX_BYTES)) break;
+            n++;
+        }
+        return n;
+    }
+
+    /** The storage of one backpack: loose stacks, the player's own shulker boxes, then as few gift boxes as hold the rest. */
+    private static List<ItemStack> load(List<ItemStack> stacks) {
+        List<ItemStack> own = new ArrayList<>(), others = new ArrayList<>();
+        for (ItemStack s : stacks) (s.getItem().canFitInsideContainerItems() ? others : own).add(s);
+        int free = CLAIM_SLOTS - own.size();
+        int boxes = others.size() <= free ? 0 : (others.size() - free + BOX_SLOTS - 2) / (BOX_SLOTS - 1); // each box frees 26 slots
+        int direct = Math.min(others.size(), free - boxes);
+        List<ItemStack> out = new ArrayList<>(others.subList(0, direct));
+        out.addAll(own);
+        for (int i = direct; i < others.size(); i += BOX_SLOTS) {
+            ItemStack box = new ItemStack(Items.SHULKER_BOX);
+            box.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(others.subList(i, Math.min(others.size(), i + BOX_SLOTS))));
+            out.add(box);
+        }
+        return out;
+    }
+
+    /** Totals per item, looking inside containers and bundles. */
+    private static void census(ItemStack s, Map<Item, Long> into) {
+        if (s.isEmpty()) return;
+        into.merge(s.getItem(), (long) s.getCount(), Long::sum);
+        var inner = s.get(DataComponents.CONTAINER);
+        if (inner != null) inner.nonEmptyItemCopyStream().forEach(c -> census(c, into));
+        var bundle = s.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null) bundle.itemCopies().forEach(c -> census(c, into));
+    }
+
+    /** True when the packed backpacks hold exactly the items that went in (plus, at most, the gift shulker boxes). */
+    static boolean balances(List<ItemStack> in, List<ItemStack> backpacks, List<ItemStack> loose) {
+        Map<Item, Long> before = new HashMap<>(), after = new HashMap<>();
+        in.forEach(s -> census(s, before));
+        for (ItemStack bag : backpacks) BackpackData.read(bag).forEach(s -> census(s, after));
+        loose.forEach(s -> census(s, after));
+        long gifts = after.getOrDefault(Items.SHULKER_BOX, 0L) - before.getOrDefault(Items.SHULKER_BOX, 0L);
+        if (gifts < 0) return false;
+        if (gifts > 0) after.merge(Items.SHULKER_BOX, -gifts, Long::sum);
+        after.values().removeIf(v -> v == 0);
+        return before.equals(after);
     }
 
     private static ItemStack finish(List<ItemStack> contents, String type) {

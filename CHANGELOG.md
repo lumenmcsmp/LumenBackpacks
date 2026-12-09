@@ -1,6 +1,7 @@
 # Changelog
 
-## 0.7.0 - abilities, creature skins
+## 0.7.0 - abilities, creature skins, one-backpack migration
+- **Migration:** each player gets ONE 54-slot backpack; the rest goes into new shulker boxes inside it (own shulkers are never nested). Only what not even that holds waits in the claim. The mod refuses to deliver if the item totals do not match; the converter lays out the claim, verifies it stack by stack and reports slots, gift shulkers and what is left waiting.
 - **9 new skins** (only cosmetic, own pixel art): dragon, enderman, fox, netherite, creeper, bee, wolf, warden, bat. 17 in total.
 - **Ability slot** (upgrades page) works: leave one vanilla item in it and wear the backpack. Fox, spider, blaze, bat, squid, magma cube, quartz, enderman, lapis, dragon and warden; items, numbers and on/off per ability in `abilities` of the config. Table in the README.
 - Climbing (spider) needs the mod on the client; everything else works for vanilla clients.

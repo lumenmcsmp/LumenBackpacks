@@ -8,7 +8,7 @@
 Source of truth is the LIVE player data (never the world/backpacks backups): the equipped backpack (Fabric attachment
 `travelersbackpack:travelers_backpack`) plus any Traveler's backpack carried in Inventory / EnderItems. Everything a person has goes
 into ONE claim `<out>/lumenbackpacks/migration/<uuid>.nbt` (gzip NBT, the format of MigrationClaim.java:
-`{version:1, source, type, items:[ItemStack...], claimed:false}`). Own items (`travelersbackpack:*`), upgrade contents and fluids are
+`{version:1, source, type, items:[ItemStack...], claimed:false}`), already laid out for one 54-slot backpack (overflow in new shulker boxes). Own items (`travelersbackpack:*`), upgrade contents and fluids are
 dropped and accounted for in a per-item BALANCE (input == claim + dropped); the run fails (exit 1) when it does not close.
 Nothing is ever written next to the inputs; region files (.mca) are only read.
 """
@@ -34,6 +34,9 @@ CLAIM_SOURCE = 'travelers-backpack'
 MAX_FILE_BYTES = 8 * 1024 * 1024   # MigrationClaim.MAX_FILE_BYTES
 MAX_ITEMS = 20_000                 # MigrationClaim.MAX_ITEMS
 BUCKET = 81000                     # Fabric fluid droplets per bucket
+CLAIM_SLOTS = 54                   # MigrationClaim.CLAIM_SLOTS: the one backpack a player receives
+BOX_SLOTS = 27
+MAX_BACKPACK_BYTES = 1_000_000     # BackpackSize.MAX_BYTES (measured here on the NBT, an upper estimate)
 ITEM_LIST_COMPONENTS = ('minecraft:container', 'minecraft:bundle_contents', 'minecraft:charged_projectiles')
 NOT_BACKPACKS = {'hose', 'hose_nozzle', 'sleeping_bag'}
 UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
@@ -167,6 +170,69 @@ def leftover_refs(value, path=''):
     return found
 
 
+# ------------------------------------------------------------------ layout (one backpack, gift shulker boxes)
+def is_shulker(stack):
+    return str(stack.get('id', '')).endswith('shulker_box')
+
+
+def _size(stack):
+    return len(nbt.dumps(stack, compress=False))
+
+
+def _load(stacks):
+    """-> (storage of one backpack: loose stacks, own shulkers, gift boxes; number of gift boxes). Same rule as MigrationClaim."""
+    own = [s for s in stacks if is_shulker(s)]
+    others = [s for s in stacks if not is_shulker(s)]
+    free = CLAIM_SLOTS - len(own)
+    boxes = 0 if len(others) <= free else (len(others) - free + BOX_SLOTS - 2) // (BOX_SLOTS - 1)
+    direct = min(len(others), free - boxes)
+    out = others[:direct] + own
+    gifts = 0
+    for i in range(direct, len(others), BOX_SLOTS):
+        inner = nbt.TList([{'slot': nbt.Int(n), 'item': s} for n, s in enumerate(others[i:i + BOX_SLOTS])], nbt.TAG_COMPOUND)
+        out.append({'id': 'minecraft:shulker_box', 'count': nbt.Int(1), 'components': {'minecraft:container': inner}})
+        gifts += 1
+    return out, gifts
+
+
+class Layout:
+    """What the player receives: `stored` (the one backpack), `waiting` (stays in the claim), `items` = both, as written."""
+    def __init__(self, items):
+        original = items
+        too_big = [s for s in items if _size(s) > MAX_BACKPACK_BYTES]   # the mod hands these over loose
+        items = [s for s in items if _size(s) <= MAX_BACKPACK_BYTES]
+        n, own, others, size = 0, 0, 0, 0
+        for s in items:
+            own += is_shulker(s)
+            others += not is_shulker(s)
+            size += _size(s)
+            fits = own + others <= CLAIM_SLOTS or (own < CLAIM_SLOTS and others <= (CLAIM_SLOTS - own) * BOX_SLOTS)
+            if not fits or size > MAX_BACKPACK_BYTES:
+                break
+            n += 1
+        self.stored, self.gifts = _load(items[:n])
+        while n > 0 and sum(map(_size, self.stored)) > MAX_BACKPACK_BYTES:
+            n -= 1
+            self.stored, self.gifts = _load(items[:n])
+        self.waiting = items[n:] + too_big
+        self.items = self.stored + self.waiting
+        self._verify(original)
+
+    def _verify(self, original):
+        """Every stack, component for component, must be there exactly once: loose, in a gift box or waiting."""
+        found = collections.Counter()
+        gift_start = len(self.stored) - self.gifts
+        for i, s in enumerate(self.items):
+            if gift_start <= i < len(self.stored):
+                found.update(nbt.dumps(e['item'], compress=False) for e in s['components']['minecraft:container'])
+            else:
+                found[nbt.dumps(s, compress=False)] += 1
+        if found != collections.Counter(nbt.dumps(s, compress=False) for s in original):
+            raise MigrationError('layout does not hold exactly the items of the claim')
+        if len(self.stored) > CLAIM_SLOTS:
+            raise MigrationError('layout uses %d slots' % len(self.stored))
+
+
 # ------------------------------------------------------------------ sources
 class Source:
     def __init__(self, kind, stack, where=''):
@@ -198,7 +264,7 @@ class Source:
         for u in self.upgrades:
             dropped.update(dropped_totals(u))
         items = []
-        for s in self.contents + self.tools:
+        for s in self.tools + self.contents:   # tools first: they stay loose in the backpack, not in a gift shulker
             cleaned = scrub(s, dropped)
             if cleaned is not None:
                 items.append(cleaned)
@@ -256,11 +322,17 @@ class PlayerPlan:
     def has_claim(self):
         return bool(self.sources) or bool(self.orphans)
 
+    def layout(self):
+        return Layout(self.items)
+
     def output(self):
         c = collections.Counter()
-        for it in self.items:
+        for it in self.layout().items:
             c.update(count_nested(it))
         return c
+
+    def gifted(self):
+        return collections.Counter({'minecraft:shulker_box': self.layout().gifts})
 
 
 class OrphanPlan:
@@ -273,11 +345,9 @@ class OrphanPlan:
         self.input = self.source.input
         self.type = self.source.type
 
-    def output(self):
-        c = collections.Counter()
-        for it in self.items:
-            c.update(count_nested(it))
-        return c
+    layout = PlayerPlan.layout
+    output = PlayerPlan.output
+    gifted = PlayerPlan.gifted
 
 
 # ------------------------------------------------------------------ claim files
@@ -460,10 +530,11 @@ def describe(item):
     return s
 
 
-def balance_rows(inp, out, drp):
+def balance_rows(inp, out, drp, gifted=None):
+    """(id, input, claim, dropped, ok): input + gifted shulker boxes == claim + dropped."""
+    gifted = gifted or collections.Counter()
     ids = sorted(set(inp) | set(out) | set(drp))
-    rows = [(i, inp[i], out[i], drp[i], inp[i] == out[i] + drp[i]) for i in ids if inp[i] or out[i] or drp[i]]
-    return rows
+    return [(i, inp[i], out[i], drp[i], inp[i] + gifted[i] == out[i] + drp[i]) for i in ids if inp[i] or out[i] or drp[i]]
 
 
 def build_report(plans, orphans, rstats, args, errors):
@@ -476,11 +547,11 @@ def build_report(plans, orphans, rstats, args, errors):
     claimers = [p for p in plans if p.has_claim]
     L.append('## Players')
     L.append('')
-    L.append('| Player | UUID | Skin type | Backpacks found | Stacks in claim | Items in claim | Mod backpacks needed | Balance |')
-    L.append('|---|---|---|---|---|---|---|---|')
+    L.append('| Player | UUID | Skin type | Backpacks found | Stacks migrated | Items | Slots used (of 54) | Gift shulkers | Left waiting | Balance |')
+    L.append('|---|---|---|---|---|---|---|---|---|---|')
     all_ok = True
     for p in claimers:
-        rows = balance_rows(p.input, p.output(), p.dropped)
+        rows = balance_rows(p.input, p.output(), p.dropped, p.gifted())
         ok = all(r[4] for r in rows)
         all_ok &= ok
         src = '; '.join('%s (%s, tier %d, %d slots)' % (s.where, s.type, s.tier, s.storage_slots) for s in p.sources)
@@ -488,9 +559,12 @@ def build_report(plans, orphans, rstats, args, errors):
             src += '; + %d orphan block(s)' % len(p.orphans)
         stacks = len(p.items)
         qty = sum(count_of(i) for i in p.items)
-        L.append('| %s | `%s` | %s | %s | %d | %d | ~%d | %s |' % (p.name or '?', p.uuid, p.type, src, stacks, qty, max(1, -(-stacks // 108)), 'CLOSED' if ok else '**FAILED**'))
+        lay = p.layout()
+        L.append('| %s | `%s` | %s | %s | %d | %d | %d | %d | %d | %s |' % (p.name or '?', p.uuid, p.type, src, stacks, qty, len(lay.stored), lay.gifts,
+                 len(lay.waiting), 'CLOSED' if ok else '**FAILED**'))
     L.append('')
-    L.append('"Mod backpacks needed" is an upper bound (stacks / 108); the mod also merges partial stacks of identical items.')
+    L.append('Each player gets ONE 54-slot backpack; the rest goes into new shulker boxes inside it. The mod also merges partial stacks of identical')
+    L.append('items, so it may use fewer slots. "Left waiting" stacks do not fit even so: they stay in the claim file until the player has no backpack.')
     L.append('')
     for p in claimers:
         L.append('## %s (`%s`)' % (p.name or '?', p.uuid))
@@ -510,11 +584,17 @@ def build_report(plans, orphans, rstats, args, errors):
             L.append('')
             L.append('Vanilla items dropped because they sat inside upgrades (filters, crafting grid, furnace, jukebox disc...): ' + ', '.join('%s x%d' % kv for kv in inner))
         L.append('')
-        L.append('### Balance (input = claim + dropped)')
+        lay = p.layout()
+        if lay.waiting:
+            L.append('**DOES NOT FIT** (stays in the claim, nothing lost): ' + '; '.join(describe(i) for i in lay.waiting[:40]) + (' ...' if len(lay.waiting) > 40 else ''))
+            L.append('')
+        L.append('### Balance (input + gifted = claim + dropped)')
+        L.append('')
+        L.append('Gifted new shulker boxes: %d' % lay.gifts)
         L.append('')
         L.append('| Item id | Input | Claim | Dropped | OK |')
         L.append('|---|---|---|---|---|')
-        for i, a, b, c, ok in balance_rows(p.input, p.output(), p.dropped):
+        for i, a, b, c, ok in balance_rows(p.input, p.output(), p.dropped, p.gifted()):
             L.append('| %s | %s | %s | %s | %s |' % (i, fmt_amount(i, a), fmt_amount(i, b), fmt_amount(i, c), 'ok' if ok else '**MISMATCH**'))
         L.append('')
     if orphans:
@@ -525,7 +605,7 @@ def build_report(plans, orphans, rstats, args, errors):
         L.append('| Id | Dimension | Position | Type | Stacks | Items | Dropped | Balance |')
         L.append('|---|---|---|---|---|---|---|---|')
         for o in orphans:
-            rows = balance_rows(o.input, o.output(), o.dropped)
+            rows = balance_rows(o.input, o.output(), o.dropped, o.gifted())
             ok = all(r[4] for r in rows)
             all_ok &= ok
             L.append('| `%s` | %s | %d,%d,%d | %s | %d | %d | %s | %s |' % (o.uid, o.dim, *o.pos, o.type, len(o.items), sum(count_of(i) for i in o.items),
@@ -543,7 +623,7 @@ def build_report(plans, orphans, rstats, args, errors):
             L.append('')
             L.append('| Item id | Input | Claim | Dropped | OK |')
             L.append('|---|---|---|---|---|')
-            for i, a, b, c, ok in balance_rows(o.input, o.output(), o.dropped):
+            for i, a, b, c, ok in balance_rows(o.input, o.output(), o.dropped, o.gifted()):
                 L.append('| %s | %s | %s | %s | %s |' % (i, fmt_amount(i, a), fmt_amount(i, b), fmt_amount(i, c), 'ok' if ok else '**MISMATCH**'))
             L.append('')
     if rstats:
@@ -616,13 +696,13 @@ def cmd_convert(args):
     for p in plans:
         if p.has_claim:
             try:
-                claims[p.uuid + '.nbt'] = claim_bytes(p.items, p.type)
+                claims[p.uuid + '.nbt'] = claim_bytes(p.layout().items, p.type)
             except MigrationError as e:
                 errors.append('%s: %s' % (p.name or p.uuid, e))
     sa = {}
     for o in standalone:
         try:
-            sa['orphan-%s.nbt' % o.uid] = claim_bytes(o.items, o.type)
+            sa['orphan-%s.nbt' % o.uid] = claim_bytes(o.layout().items, o.type)
         except MigrationError as e:
             errors.append('orphan %s: %s' % (o.uid, e))
     report, ok = build_report(plans, full, rstats, args, errors)
