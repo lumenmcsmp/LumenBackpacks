@@ -114,10 +114,7 @@ public final class Abilities {
         Map<Holder<MobEffect>, Integer> wanted = new LinkedHashMap<>();
         if (a != null) {
             switch (a) {
-                case FOX -> {
-                    wanted.put(MobEffects.SPEED, amplifier(MobEffects.SPEED));
-                    wanted.put(MobEffects.JUMP_BOOST, amplifier(MobEffects.JUMP_BOOST));
-                }
+                case FOX -> wanted.put(MobEffects.SPEED, amplifier(MobEffects.SPEED));
                 case BAT -> wanted.put(MobEffects.NIGHT_VISION, amplifier(MobEffects.NIGHT_VISION));
                 case SQUID -> {
                     wanted.put(MobEffects.WATER_BREATHING, amplifier(MobEffects.WATER_BREATHING));

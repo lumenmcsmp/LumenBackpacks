@@ -349,7 +349,7 @@ public class ServerTest implements ModInitializer {
         for (Ability a : Ability.values()) {
             ServerPlayer q = abilityPlayer("Ab" + a.id(), a.item());
             boolean on = switch (a) {
-                case FOX -> q.hasEffect(MobEffects.JUMP_BOOST) && q.getEffect(MobEffects.SPEED) != null && q.getEffect(MobEffects.SPEED).getAmplifier() == 1
+                case FOX -> !q.hasEffect(MobEffects.JUMP_BOOST) && q.getActiveEffects().size() == 1 && q.getEffect(MobEffects.SPEED) != null && q.getEffect(MobEffects.SPEED).getAmplifier() == 1
                         && !hasModifier(q, Attributes.MOVEMENT_SPEED, "ability_speed");
                 case BAT -> q.hasEffect(MobEffects.NIGHT_VISION);
                 case SQUID -> q.hasEffect(MobEffects.WATER_BREATHING) && !q.hasEffect(MobEffects.NIGHT_VISION);

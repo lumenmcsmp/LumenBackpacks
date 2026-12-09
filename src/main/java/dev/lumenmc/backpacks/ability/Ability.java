@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * back ends it. Which item gives what is configurable ({@code abilities.<id>.item} in the config).
  */
 public enum Ability {
-    FOX("minecraft:sweet_berries", "Speed II and Jump Boost I"),
+    FOX("minecraft:sweet_berries", "Speed II"),
     SPIDER("minecraft:spider_eye", "Climb walls (needs the mod on your game)"),
     BLAZE("minecraft:blaze_rod", "No fall damage; small fireballs do nothing"),
     BAT("minecraft:golden_carrot", "Night Vision"),

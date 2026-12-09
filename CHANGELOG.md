@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.0 (in progress)
+- Fox: Speed II only, no more Jump Boost I.
+
 ## 0.10.0 - bigger backpack, five tool slots
 - Default storage is now 108 slots (the maximum). An existing `storageSlots` in a server config is kept as written.
 - Two more tool slots (5 in total): saved at 118..119, so every saved index stays where it was. In the window they sit on the upgrades page, left of the upgrade slots; AutoSwitch and `Backpacks.tools` use all five.

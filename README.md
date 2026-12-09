@@ -56,7 +56,7 @@ The upgrades page also has the **ability slot**: leave ONE of these items in it 
 
 | Item (default) | Ability | What it does |
 |---|---|---|
-| Sweet berries | Fox | Speed II and Jump Boost I |
+| Sweet berries | Fox | Speed II |
 | Spider eye | Spider | Climb walls by walking into them (**needs the mod on your game**); sliding down is not a fall |
 | Blaze rod | Blaze | No fall damage; small fireballs that hit you vanish |
 | Golden carrot | Bat | Night Vision |
