@@ -2581,7 +2581,24 @@ public class ServerTest implements ModInitializer {
         be.setItem(2, boxWith(Gems.legacy("magnet"), new ItemStack(Items.AMETHYST_SHARD, 3)));
         var beBefore = exact(contentsOf(be));
         check(GemSweep.sweepContainer(be) && exact(contentsOf(be)).equals(noGems(beBefore)), "gems: a chest block entity loses only gems when its chunk loads");
+        // queued like a chunk load does (nothing is touched inside the load), cleaned by the end-of-tick drain
+        be.setItem(0, Gems.legacy("totem"));
+        GemSweep.queue(be);
+        check(GemSweep.queuedBoxes() == 1 && Gems.has(be.getItem(0)), "gems: a queued chest is not touched until the drain");
+        GemSweep.drain();
+        check(GemSweep.queuedBoxes() == 0 && !Gems.has(be.getItem(0)), "gems: the drain cleans the queued chest");
+        // regression (0.14.1): an unopened loot chest is never read: reading rolls the loot, which dirties and force-loads chunks
         server.overworld().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        server.overworld().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState());
+        var lootBe = (net.minecraft.world.level.block.entity.ChestBlockEntity) server.overworld().getBlockEntity(pos);
+        lootBe.setLootTable(net.minecraft.world.level.storage.loot.BuiltInLootTables.SPAWN_BONUS_CHEST, 1L);
+        GemSweep.queue(lootBe);
+        check(GemSweep.queuedBoxes() == 0, "gems: a loot chest is never queued");
+        check(!GemSweep.sweepContainer(lootBe) && !Gems.cleanContainer(lootBe) && lootBe.getLootTable() != null, "gems: sweeping an unopened loot chest does not roll its loot");
+        GemSweep.queue(be);
+        server.overworld().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        GemSweep.drain();
+        check(GemSweep.queuedBoxes() == 0, "gems: a block entity removed before the drain is skipped without error");
 
         // ---- E. items on the ground ----
         ItemEntity onGround = spawnLoose(w, Gems.legacy("enderchest"), 2.0, 0.0, 0);

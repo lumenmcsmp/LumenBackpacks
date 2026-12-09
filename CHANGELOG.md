@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1 - the gem sweep can no longer hang the server
+- **Fix (critical):** the sweep of containers in newly loaded chunks and of dropped items ran INSIDE the chunk/entity load: `MinecraftServer.execute()` runs the task immediately when called from the server thread, so the "deferred" work was not deferred. Reading an unopened loot chest rolled its loot (dirty chunk, forced chunk load) and deadlocked the server thread. The load events now only queue; the queue is drained at the end of the tick, at most 64 containers and 64 items per tick, skipping anything removed or whose chunk is gone, and it never loads a chunk. Unopened loot containers (any `RandomizableContainer` with a loot table) are never read, queued or swept (the 0.14.0 hot fix in `Gems.cleanContainer` is kept as a second guard).
+- **Quieter log:** saved recipe books that still list `lumenbackpacks:power_*` (the retired gem recipes) no longer log "Tried to load unrecognized recipe" on every join; those entries are dropped silently.
+- Tests: queued chest untouched until the drain, drain cleans it, a loot chest is never queued nor rolled, a block entity removed before the drain is skipped.
+
 ## 0.14.0 - powers are switches, the power gems are gone
 The five powers no longer need an item. Each one is a per-player on/off switch on the backpack (like Void and Save), **all OFF by default**. Abilities are unchanged: they still come from a vanilla item left in the ability slot (117), `abilities.<id>.item` still applies.
 - **Powers page** (the book of the control row, renamed from "Upgrades"): five power switches (Magnet, Autofeed, Totem, Ender Chest, AutoSwitch) plus the ability slot, the straw bed, filters and ender chest buttons. Each switch is the power's vanilla icon: glint and a green ON, or a red OFF; click to flip; es_ar and en_us names and tooltips. Same page in the chest window (no mod on the client) and in the wide window (same filler items, no new channel needed).

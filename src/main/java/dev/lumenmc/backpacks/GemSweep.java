@@ -1,8 +1,7 @@
 package dev.lumenmc.backpacks;
 
-import java.util.ArrayList;
-import java.util.List;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -37,23 +36,65 @@ public final class GemSweep {
                 }
             }
         });
-        // the callbacks only queue the work: touching containers or entities while a chunk is still loading is not safe
+        // The load callbacks only QUEUE the work; the queue is drained at the end of a tick. MinecraftServer.execute() is NOT a deferral:
+        // on the server thread, outside a running task, it runs the task immediately, i.e. inside the chunk/entity load.
         ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
-            List<BlockEntity> boxes = new ArrayList<>();
-            for (BlockEntity be : chunk.getBlockEntities().values()) if (be instanceof Container) boxes.add(be);
-            if (boxes.isEmpty()) return;
-            level.getServer().execute(() -> {
-                for (BlockEntity be : boxes) if (!be.isRemoved()) sweepContainer(be);
-            });
+            for (BlockEntity be : chunk.getBlockEntities().values()) if (sweepable(be)) BOXES.add(be);
         });
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-            if (entity instanceof ItemEntity item && Gems.has(item.getItem())) level.getServer().execute(() -> sweepItem(item));
+            if (entity instanceof ItemEntity item && Gems.has(item.getItem())) ITEMS.add(item);
         });
+        ServerTickEvents.END_SERVER_TICK.register(server -> drain());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            BOXES.clear();
+            ITEMS.clear();
+        });
+    }
+
+    private static final java.util.ArrayDeque<BlockEntity> BOXES = new java.util.ArrayDeque<>();
+    private static final java.util.ArrayDeque<ItemEntity> ITEMS = new java.util.ArrayDeque<>();
+    /** At most this many queued containers per tick: a world that loads thousands of chests at once is cleaned over a few ticks. */
+    static final int BUDGET = 64;
+
+    /** A container block entity whose items can be read without side effects (an unopened loot chest rolls its loot on first read). */
+    static boolean sweepable(BlockEntity be) {
+        return be instanceof Container c && !Gems.unrolled(c);
+    }
+
+    /** Works through the queues (server thread, end of tick). Public for the headless test. */
+    public static void drain() {
+        for (int n = 0; n < BUDGET && !BOXES.isEmpty(); n++) {
+            BlockEntity be = BOXES.poll();
+            try {
+                // never loads anything: a block entity whose chunk is gone since is skipped
+                if (!be.isRemoved() && be.getLevel() != null && be.getLevel().hasChunkAt(be.getBlockPos())) sweepContainer(be);
+            } catch (RuntimeException e) {
+                LumenBackpacks.LOGGER.error("Gem sweep failed for a container", e);
+            }
+        }
+        for (int n = 0; n < BUDGET && !ITEMS.isEmpty(); n++) {
+            ItemEntity item = ITEMS.poll();
+            try {
+                sweepItem(item);
+            } catch (RuntimeException e) {
+                LumenBackpacks.LOGGER.error("Gem sweep failed for an item", e);
+            }
+        }
+    }
+
+    /** Test hook: how many containers wait in the queue. */
+    public static int queuedBoxes() {
+        return BOXES.size();
+    }
+
+    /** Test hook: queue a block entity exactly as a chunk load would. */
+    public static void queue(BlockEntity be) {
+        if (sweepable(be)) BOXES.add(be);
     }
 
     /** Cleans a block entity that is a container. Public for the headless test. */
     public static boolean sweepContainer(BlockEntity be) {
-        return be instanceof Container c && Gems.cleanContainer(c);
+        return be instanceof Container c && !Gems.unrolled(c) && Gems.cleanContainer(c);
     }
 
     /** An item on the ground: a gem is discarded, anything else loses the gems it holds. Public for the headless test. */

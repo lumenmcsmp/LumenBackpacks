@@ -134,7 +134,7 @@ public final class Gems {
     public static boolean cleanContainer(Container c) {
         // an unopened loot chest rolls its loot on the first getItem(): that marks the chunk dirty and forces a chunk load, which
         // deadlocks the server thread when this runs while neighbouring chunks are still being generated (watchdog crash)
-        if (c instanceof net.minecraft.world.RandomizableContainer r && r.getLootTable() != null) return false;
+        if (unrolled(c)) return false;
         boolean changed = false;
         for (int i = 0; i < c.getContainerSize(); i++) {
             ItemStack s = c.getItem(i);
@@ -147,6 +147,11 @@ public final class Gems {
             changed = true;
         }
         return changed;
+    }
+
+    /** A container with a loot table that was never rolled: reading any slot would roll it (marks the chunk dirty, may load chunks). */
+    public static boolean unrolled(Container c) {
+        return c instanceof net.minecraft.world.RandomizableContainer r && r.getLootTable() != null;
     }
 
     /** Writes a backpack's cleaned contents back when it still carries a gem on disk. True when it did. */
