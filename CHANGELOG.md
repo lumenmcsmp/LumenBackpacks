@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.1 - new backpack textures
+- All 17 looks have new item icons and worn textures (5-tone palettes, emblems on the plain colours, new silhouettes on the creature ones). Same ids and sizes. The generator is `art/make_textures_v2.py` (`art/make_textures.py` is the old one: do not run it over these).
+
 ## 0.12.0 - window UI/UX pass (vanilla chest window and wide window)
 Without the mod (chest window):
 - Tooltip lines longer than 38 characters are cut at spaces (the straw bed tip ran off the screen); short lines stay translatable.
