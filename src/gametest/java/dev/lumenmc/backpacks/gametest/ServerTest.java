@@ -285,6 +285,7 @@ public class ServerTest implements ModInitializer {
             autoSwitch();
             strawBed();
             pickups();
+            voidPickups();
         } catch (Throwable ex) {
             ex.printStackTrace();
             check(false, "0.5.0 tests threw " + ex);
@@ -451,6 +452,76 @@ public class ServerTest implements ModInitializer {
         pile.playerTouch(fq);
         check(pile.isAlive() && pile.getItem().getCount() == 5, t + "full inventory and full backpack: it stays on the ground");
         pile.discard();
+    }
+
+    private void voidPickups() {
+        String t = "void: ";
+        Config cfg = Config.INSTANCE;
+        ServerPlayer q = pickupPlayer("VoidA");
+        ItemStack bag = WornBackpack.get(q);
+        BackpackFilters.put(bag, BackpackFilters.Fn.VOID, 0, Items.GRAVEL, 7);
+        BackpackFilters.put(bag, BackpackFilters.Fn.VOID, 1, Items.DIRT, 7);
+        // switch off by default: listed items are picked up
+        ItemEntity e = spawnLoose(q, new ItemStack(Items.GRAVEL, 5), 0.3, 0, 0);
+        e.playerTouch(q);
+        check(!e.isAlive() && invCount(q, Items.GRAVEL) == 5, t + "with the switch off (default) a listed item is picked up normally");
+        q.getInventory().clearContent();
+        BackpackFilters.setOn(bag, BackpackFilters.Fn.VOID, true);
+        e = spawnLoose(q, new ItemStack(Items.GRAVEL, 5), 0.3, 0, 0);
+        e.playerTouch(q);
+        check(!e.isAlive() && invCount(q, Items.GRAVEL) == 0 && bagView(q).count(s -> s.is(Items.GRAVEL)) == 0, t + "a listed item is discarded: not in the inventory, not in the backpack");
+        check(q.level().getEntitiesOfClass(ItemEntity.class, new AABB(q.blockPosition()).inflate(8), x -> x.getItem().is(Items.GRAVEL)).isEmpty(), t + "and nowhere on the ground");
+        e = spawnLoose(q, new ItemStack(Items.COAL, 5), 0.3, 0, 0);
+        e.playerTouch(q);
+        check(!e.isAlive() && invCount(q, Items.COAL) == 5, t + "an item not listed is picked up");
+        // black list
+        BackpackFilters.setWhite(bag, BackpackFilters.Fn.VOID, false);
+        e = spawnLoose(q, new ItemStack(Items.GRAVEL, 5), 0.3, 0, 0);
+        e.playerTouch(q);
+        check(!e.isAlive() && invCount(q, Items.GRAVEL) == 5, t + "black list: a listed item is kept");
+        e = spawnLoose(q, new ItemStack(Items.STONE, 5), 0.3, 0, 0);
+        e.playerTouch(q);
+        check(!e.isAlive() && invCount(q, Items.STONE) == 0, t + "black list: everything else is discarded");
+        BackpackFilters.setWhite(bag, BackpackFilters.Fn.VOID, true);
+        // pickup delay and reservation are respected
+        ItemEntity delayed = spawnLoose(q, new ItemStack(Items.DIRT, 3), 0.3, 0, 40);
+        delayed.playerTouch(q);
+        check(delayed.isAlive(), t + "an item still in its pickup delay is not touched");
+        delayed.discard();
+        // global switch
+        cfg.voidItems.enabled = false;
+        e = spawnLoose(q, new ItemStack(Items.DIRT, 3), 0.3, 0, 0);
+        e.playerTouch(q);
+        check(!e.isAlive() && invCount(q, Items.DIRT) == 3, t + "the global switch off: it is picked up");
+        cfg.voidItems.enabled = true;
+        // empty list never voids
+        q.getInventory().clearContent();
+        BackpackFilters.setItems(bag, BackpackFilters.Fn.VOID, List.of());
+        BackpackFilters.setWhite(bag, BackpackFilters.Fn.VOID, false);
+        e = spawnLoose(q, new ItemStack(Items.DIAMOND, 2), 0.3, 0, 0);
+        e.playerTouch(q);
+        check(!e.isAlive() && invCount(q, Items.DIAMOND) == 2, t + "an empty list never voids anything, even as a black list");
+        // not for players without a worn backpack, nor creative
+        ServerPlayer n = newPlayer("VoidNone");
+        n.setPos(8.5, 100, 8.5);
+        e = spawnLoose(n, new ItemStack(Items.GRAVEL, 2), 0.3, 0, 0);
+        e.playerTouch(n);
+        check(!e.isAlive() && invCount(n, Items.GRAVEL) == 2, t + "without a worn backpack nothing is voided");
+        // only the picker's own list: another player's filter does not apply
+        BackpackFilters.setWhite(bag, BackpackFilters.Fn.VOID, true);
+        BackpackFilters.put(bag, BackpackFilters.Fn.VOID, 0, Items.GRAVEL, 7);
+        e = spawnLoose(n, new ItemStack(Items.GRAVEL, 2), 0.3, 0, 0);
+        e.playerTouch(n);
+        check(!e.isAlive() && invCount(n, Items.GRAVEL) == 4, t + "another player's list does not apply to you");
+        // the magnet takes listed items even with a full inventory (they are discarded on touch)
+        fillInventory(q, Items.COBBLESTONE);
+        setPower(bag, "magnet");
+        ItemEntity far = spawnLoose(q, new ItemStack(Items.GRAVEL, 4), 3, 0, 0);
+        check(dev.lumenmc.backpacks.power.MagnetPower.run(q, 6, 24, 0.5, false) == 1, t + "the magnet reaches listed items");
+        far.discard();
+        // a backpack is never voided, even when listed (kept for the one-backpack rule)
+        BackpackFilters.put(bag, BackpackFilters.Fn.VOID, 1, Items.CHEST, 7);
+        check(!dev.lumenmc.backpacks.Pickups.wouldVoid(q, ModItems.backpack()), t + "a backpack is never voided");
     }
 
     // ---- 0.7.0 abilities ----

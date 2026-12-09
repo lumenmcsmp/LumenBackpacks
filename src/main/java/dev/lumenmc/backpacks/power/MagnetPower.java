@@ -83,7 +83,7 @@ public final class MagnetPower implements BackpackPower {
         int handled = 0;
         for (ItemEntity e : items) {
             if (handled >= maxItems) break;
-            if (!(fits(p.getInventory(), e.getItem()) || dev.lumenmc.backpacks.Pickups.room(p, e.getItem())) || !Backpacks.mayAcquire(p, e.getItem())) continue; // a second backpack stays put
+            if (!(fits(p.getInventory(), e.getItem()) || dev.lumenmc.backpacks.Pickups.room(p, e.getItem()) || dev.lumenmc.backpacks.Pickups.wouldVoid(p, e.getItem())) || !Backpacks.mayAcquire(p, e.getItem())) continue; // a second backpack stays put
             handled++;
             double dist = Math.sqrt(e.distanceToSqr(pos));
             if (dist <= TOUCH) {

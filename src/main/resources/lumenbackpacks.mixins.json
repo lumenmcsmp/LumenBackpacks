@@ -13,6 +13,7 @@
     "ShulkerBoxBlockEntityMixin",
     "InventoryMixin",
     "PickupMixin",
+    "VoidMixin",
     "AbstractContainerMenuMixin",
     "ArmorStandMixin",
     "AllayMixin",
