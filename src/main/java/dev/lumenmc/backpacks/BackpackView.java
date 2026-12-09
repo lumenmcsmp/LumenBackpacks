@@ -28,8 +28,8 @@ public final class BackpackView implements Container {
     private final boolean powerSlot;
     private int scrollRow;
     private int page;
-    /** Decided when the page is shown: the locked / retired slots are only real while they hold something to take back. */
-    private boolean abilityReal, leftoverReal;
+    /** Decided when the page is shown: the retired slot is only real while it holds something to take back. */
+    private boolean leftoverReal;
     private final ItemStack[] fillers;
 
     BackpackView(StackContainer backing, OpenData data) {
@@ -75,7 +75,6 @@ public final class BackpackView implements Container {
     boolean setPage(int p) {
         if (p == page || (p != 0 && (p != 1 || !powerSlot))) return false;
         page = p;
-        abilityReal = !backing.getItem(BackpackLayout.ABILITY_SLOT).isEmpty();
         leftoverReal = !backing.getItem(BackpackLayout.POWER_SLOT).isEmpty();
         return true;
     }
@@ -94,7 +93,7 @@ public final class BackpackView implements Container {
         if (view >= 0 && view < visible) {
             if (page == 0) return scrollRow * BackpackLayout.COLUMNS + view;
             if (view >= U_SLOT && view < U_SLOT + BackpackLayout.UPGRADE_SLOTS) return BackpackLayout.UPGRADE_SLOT + view - U_SLOT;
-            if (view == U_ABILITY && abilityReal) return BackpackLayout.ABILITY_SLOT;
+            if (view == U_ABILITY) return BackpackLayout.ABILITY_SLOT;
             if (view == U_LEFTOVER && leftoverReal) return BackpackLayout.POWER_SLOT;
             return -1;
         }

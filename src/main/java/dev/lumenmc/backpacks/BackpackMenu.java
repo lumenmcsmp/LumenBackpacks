@@ -1,5 +1,6 @@
 package dev.lumenmc.backpacks;
 
+import dev.lumenmc.backpacks.ability.Ability;
 import dev.lumenmc.backpacks.api.Upgrade;
 import dev.lumenmc.backpacks.power.EnderChestPower;
 import dev.lumenmc.backpacks.power.PowerState;
@@ -200,6 +201,7 @@ public class BackpackMenu extends ChestMenu {
         StringBuilder sig = new StringBuilder(lang).append('|').append(view.page()).append('|').append(view.scrollRow()).append('|')
                 .append(skin).append('|').append(worn).append('|').append(ender);
         for (Upgrade u : Upgrade.values()) sig.append('|').append(ItemStack.hashItemAndComponents(upgradeItem(u))).append(upgradeOn(u));
+        sig.append('|').append(ItemStack.hashItemAndComponents(container.getItem(BackpackLayout.ABILITY_SLOT)));
         if (sig.toString().equals(uiSignature)) return;
         uiSignature = sig.toString();
 
@@ -219,8 +221,7 @@ public class BackpackMenu extends ChestMenu {
             view.setFiller(BackpackView.U_LABEL + u.ordinal(), UiItems.upgradeLabel(lang, u.kind()));
             view.setFiller(BackpackView.U_SWITCH + u.ordinal(), UiItems.switchItem(lang, upgradeItem(u), upgradeOn(u)));
         }
-        view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang));
-        view.setFiller(BackpackView.U_ABILITY, UiItems.disabled(lang));
+        view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang, container.getItem(BackpackLayout.ABILITY_SLOT)));
     }
 
     @Override
@@ -301,6 +302,15 @@ public class BackpackMenu extends ChestMenu {
         if (index < controlEnd) {
             if (!moveItemStackTo(stack, controlEnd, slots.size(), true)) return ItemStack.EMPTY;
         } else {
+            // vanilla items: only on the upgrades page, or storing food would fill the ability slot by itself. Returning EMPTY stops
+            // vanilla from calling again, so the rest of the stack stays in the inventory.
+            if (view.page() == 1 && Ability.of(stack) != null && container.getItem(BackpackLayout.ABILITY_SLOT).isEmpty()
+                    && BackpackSize.fits(container.getItems(), BackpackLayout.ABILITY_SLOT, stack)) {
+                container.setItem(BackpackLayout.ABILITY_SLOT, stack.split(1));
+                if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
+                else slot.setChanged();
+                return ItemStack.EMPTY;
+            }
             Upgrade u = data.powerSlot() ? Upgrade.of(stack) : null; // an upgrade goes to its own slot, on whatever page
             if (u != null && container.getItem(u.slot()).isEmpty() && BackpackSize.fits(container.getItems(), u.slot(), stack)) {
                 container.setItem(u.slot(), stack.split(1));

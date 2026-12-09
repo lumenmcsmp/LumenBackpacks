@@ -23,11 +23,13 @@
     "PlayerAttackMixin",
     "ServerPlayerMixin",
     "PacketListenerMixin",
-    "PlayerListMixin"
+    "PlayerListMixin",
+    "ExperienceOrbMixin"
   ],
   "client": [
     "AbstractContainerScreenAccessor",
-    "AvatarRendererMixin"
+    "AvatarRendererMixin",
+    "ClimbMixin"
   ],
   "injectors": {
     "defaultRequire": 1

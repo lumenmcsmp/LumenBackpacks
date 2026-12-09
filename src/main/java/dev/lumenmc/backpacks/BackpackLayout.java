@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
  * <li>{@code 108} retired (the single power slot of layout 2): empty, except for the odd item nothing else could take;</li>
  * <li>{@code 109..111} the three tool slots;</li>
  * <li>{@code 112..116} the five upgrade slots, one per {@code api.Upgrade};</li>
- * <li>{@code 117} the ability slot (reserved and saved, locked for now).</li>
+ * <li>{@code 117} the ability slot: one vanilla item that gives its {@code ability.Ability} while the backpack is worn.</li>
  * </ul>
  * The indexes are fixed, so growing the storage never moves anything.
  * The chest window shows at most {@link #VISIBLE_ROWS} storage rows (+ one control row); the rest is reached by scrolling. In this code

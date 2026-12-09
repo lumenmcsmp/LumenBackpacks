@@ -67,6 +67,7 @@ public final class BackpackEvents {
     /** Drops the worn backpack, contents and all, as an ordinary (fire proof) item unless the keepInventory rule is on. */
     static void onDeath(ServerPlayer p) {
         PowerTicker.stop(p);
+        dev.lumenmc.backpacks.ability.Abilities.stop(p);
         ItemStack worn = WornBackpack.get(p);
         if (worn.isEmpty()) return;
         if (p.level().getGameRules().get(GameRules.KEEP_INVENTORY)) return;

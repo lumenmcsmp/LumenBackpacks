@@ -12,6 +12,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.CustomModelData;
 import net.minecraft.world.item.component.ItemLore;
+import dev.lumenmc.backpacks.ability.Ability;
 import dev.lumenmc.backpacks.skin.Skin;
 import dev.lumenmc.backpacks.skin.Skins;
 
@@ -85,8 +86,20 @@ final class UiItems {
                 text(lang, "lumenbackpacks.power." + kind + ".tip"));
     }
 
-    static ItemStack abilityLabel(String lang) {
-        return make(Items.STAINED_GLASS_PANE.purple(), text(lang, "lumenbackpacks.ui.ability"), text(lang, "lumenbackpacks.ui.ability.tip"));
+    /** What the ability slot does now or, when empty, which item gives which ability. */
+    static ItemStack abilityLabel(String lang, ItemStack current) {
+        Ability a = Ability.of(current);
+        Item pane = Items.STAINED_GLASS_PANE.purple();
+        if (a != null) {
+            return make(pane, text(lang, "lumenbackpacks.ui.ability.on", text(lang, a.nameKey())), text(lang, a.tipKey()),
+                    text(lang, "lumenbackpacks.ui.ability.tip"));
+        }
+        java.util.List<Component> lore = new java.util.ArrayList<>();
+        lore.add(text(lang, "lumenbackpacks.ui.ability.tip"));
+        for (Ability each : Ability.values()) {
+            if (each.enabled()) lore.add(text(lang, "lumenbackpacks.ui.ability.entry", new ItemStack(each.item()).getHoverName(), text(lang, each.nameKey())));
+        }
+        return make(pane, text(lang, "lumenbackpacks.ui.ability"), lore.toArray(Component[]::new));
     }
 
     static ItemStack disabled(String lang) {

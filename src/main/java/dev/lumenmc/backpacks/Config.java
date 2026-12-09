@@ -40,6 +40,9 @@ public final class Config {
     /** One section per power id: the power's own options. Powers add their defaults here the first time they register. */
     public Map<String, JsonObject> powers = new LinkedHashMap<>();
 
+    /** One section per ability of the ability slot: {@code enabled}, the {@code item} that gives it and its numbers. */
+    public Map<String, JsonObject> abilities = new LinkedHashMap<>();
+
     private static Path path() {
         return FabricLoader.getInstance().getConfigDir().resolve("lumenbackpacks.json");
     }
@@ -81,6 +84,8 @@ public final class Config {
         if (defaultSkin == null || defaultSkin.isBlank()) defaultSkin = "lumenbackpacks:forest";
         if (powers == null) powers = new LinkedHashMap<>();
         powers.values().removeIf(v -> v == null);
+        if (abilities == null) abilities = new LinkedHashMap<>();
+        abilities.values().removeIf(v -> v == null);
     }
 
     /**
@@ -88,7 +93,16 @@ public final class Config {
      * next {@link #save()}), so the file lists every option of every registered power.
      */
     public JsonObject powerConfig(String id, JsonObject defaults) {
-        JsonObject mine = powers.computeIfAbsent(id, k -> new JsonObject());
+        return section(powers, id, defaults);
+    }
+
+    /** Same, for the abilities. */
+    public JsonObject abilityConfig(String id, JsonObject defaults) {
+        return section(abilities, id, defaults);
+    }
+
+    private static JsonObject section(Map<String, JsonObject> map, String id, JsonObject defaults) {
+        JsonObject mine = map.computeIfAbsent(id, k -> new JsonObject());
         defaults.entrySet().forEach(e -> {
             if (!mine.has(e.getKey())) mine.add(e.getKey(), e.getValue().deepCopy());
         });

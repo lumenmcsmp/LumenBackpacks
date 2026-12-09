@@ -1,5 +1,6 @@
 package dev.lumenmc.backpacks;
 
+import dev.lumenmc.backpacks.ability.Ability;
 import dev.lumenmc.backpacks.api.Upgrade;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
@@ -12,8 +13,9 @@ public final class BackpackRules {
         if (stack.isEmpty()) return true;
         if (slot >= 0 && slot < BackpackLayout.STORAGE_MAX) return !holdsBackpack(stack, 0); // shulkers are fine, unless one carries a backpack
         if (isToolSlot(slot)) return isTool(stack);
+        if (slot == BackpackLayout.ABILITY_SLOT) return Ability.of(stack) != null;
         Upgrade upgrade = Upgrade.atSlot(slot);
-        return upgrade != null && upgrade.accepts(stack); // the retired power slot and the ability slot accept nothing
+        return upgrade != null && upgrade.accepts(stack); // the retired power slot accepts nothing
     }
 
     public static boolean isToolSlot(int slot) {

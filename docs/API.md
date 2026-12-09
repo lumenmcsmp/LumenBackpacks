@@ -13,7 +13,7 @@ Old backpacks (layouts 1 and 2) are converted by `read`.
 | 108 | `POWER_SLOT` (deprecated) | retired power slot of layout 2: normally empty | nothing |
 | 109..111 | `TOOL_SLOT`, `TOOL_SLOTS` = 3 | tools | `BackpackRules.isTool`, one item |
 | 112..116 | `UPGRADE_SLOT`, `UPGRADE_SLOTS` = 5 | magnet, autofeed, totem, enderchest, autoswitch (`api.Upgrade` order) | only its own item |
-| 117 | `ABILITY_SLOT` | ability, reserved | nothing yet |
+| 117 | `ABILITY_SLOT` | ability (0.7.0, `ability.Ability`; `ability.Abilities.active(player)` says which one runs) | one item of an enabled ability |
 
 `BackpackRules.canPlace(index, stack)` is the single rule. If you write a backpack's slots yourself, also respect the size cap:
 `BackpackSize.fits(BackpackData.read(bag), index, stack)` (the container views below already do).

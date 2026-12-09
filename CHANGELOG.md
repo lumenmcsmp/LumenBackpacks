@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 - abilities
+- **Ability slot** (upgrades page) works: leave one vanilla item in it and wear the backpack. Fox, spider, blaze, bat, squid, magma cube, quartz, enderman, lapis, dragon and warden; items, numbers and on/off per ability in `abilities` of the config. Table in the README.
+- Climbing (spider) needs the mod on the client; everything else works for vanilla clients.
+- New optional channel `lumenbackpacks:climb_v1`.
+
 ## 0.6.0 - totem and AutoSwitch upgrades
 - **Totem upgrade** does the whole refill by itself: after a totem is used, the next one goes to the empty offhand from the inventory, its shulker boxes, the backpack or the backpack's shulker boxes. New options `looseFirst`, `notify`. No more link to LumenTotemRefill (the code is ours, brought over); installed together they never refill twice.
 - **AutoSwitch** works, server side: best tool when mining, best sword/axe when attacking, from the hotbar and the 3 tool slots; borrowed tools go back when you stop and before anything touches the inventory (slot change, any window, taking the backpack off, death, leaving, saving, server stop; crash safe). Options and limits in the README. Block tags `lumenbackpacks:autoswitch_silk` / `autoswitch_fortune`.

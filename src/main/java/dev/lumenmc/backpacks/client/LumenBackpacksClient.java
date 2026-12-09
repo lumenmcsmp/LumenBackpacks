@@ -80,8 +80,11 @@ public final class LumenBackpacksClient implements ClientModInitializer {
             opened = new Opened(payload.containerId(), new BackpackLook(payload.skin(), payload.name()));
             if (Minecraft.getInstance().gui.screen() != null) decorate(Minecraft.getInstance().gui.screen());
         }));
+        ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.ClimbPayload.TYPE,
+                (payload, ctx) -> ctx.client().execute(() -> ClientClimb.active = payload.climb()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientSkins.clear();
+            ClientClimb.active = false;
             opened = null;
         });
 

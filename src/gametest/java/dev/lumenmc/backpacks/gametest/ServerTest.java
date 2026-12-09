@@ -14,6 +14,11 @@ import dev.lumenmc.backpacks.api.ItemContainerView;
 import dev.lumenmc.backpacks.api.ItemContainers;
 import dev.lumenmc.backpacks.api.Backpacks;
 import dev.lumenmc.backpacks.api.Upgrade;
+import dev.lumenmc.backpacks.ability.Abilities;
+import dev.lumenmc.backpacks.ability.Ability;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import dev.lumenmc.backpacks.power.AutoSwitch;
 import dev.lumenmc.backpacks.power.PowerState;
 import dev.lumenmc.backpacks.power.PowerTicker;
@@ -273,6 +278,7 @@ public class ServerTest implements ModInitializer {
 
         try {
             upgradesPage();
+            abilities();
             onePerPlayer();
             autoSwitch();
         } catch (Throwable ex) {
@@ -312,6 +318,194 @@ public class ServerTest implements ModInitializer {
     }
 
 
+
+    // ---- 0.7.0 abilities ----
+
+    private ServerPlayer abilityPlayer(String name, Item item) {
+        ServerPlayer q = newPlayer(name);
+        q.setPos(8.5, 100, 8.5);
+        ItemStack bag = ModItems.backpack();
+        WornBackpack.set(q, bag);
+        if (item != null) put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(item));
+        Abilities.update(q, 10);
+        return q;
+    }
+
+    private static boolean hasModifier(ServerPlayer q, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> a, String id) {
+        return q.getAttribute(a).getModifier(Identifier.parse("lumenbackpacks:" + id)) != null;
+    }
+
+    private static boolean clean(ServerPlayer q) {
+        return q.getActiveEffects().isEmpty() && !hasModifier(q, Attributes.MOVEMENT_SPEED, "ability_speed")
+                && !hasModifier(q, Attributes.MAX_HEALTH, "ability_health")
+                && !hasModifier(q, Attributes.BLOCK_INTERACTION_RANGE, "ability_block_reach")
+                && !hasModifier(q, Attributes.ENTITY_INTERACTION_RANGE, "ability_entity_reach");
+    }
+
+    private void abilities() {
+        // every ability starts with its item and leaves nothing behind
+        for (Ability a : Ability.values()) {
+            ServerPlayer q = abilityPlayer("Ab" + a.id(), a.item());
+            boolean on = switch (a) {
+                case FOX -> q.hasEffect(MobEffects.JUMP_BOOST) && hasModifier(q, Attributes.MOVEMENT_SPEED, "ability_speed");
+                case BAT -> q.hasEffect(MobEffects.NIGHT_VISION);
+                case SQUID -> q.hasEffect(MobEffects.WATER_BREATHING) && !q.hasEffect(MobEffects.NIGHT_VISION);
+                case MAGMA_CUBE -> q.hasEffect(MobEffects.FIRE_RESISTANCE);
+                case QUARTZ -> q.hasEffect(MobEffects.HASTE);
+                case DRAGON -> q.hasEffect(MobEffects.REGENERATION) && q.hasEffect(MobEffects.STRENGTH);
+                case ENDERMAN -> q.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) == q.getAttributeBaseValue(Attributes.BLOCK_INTERACTION_RANGE) + 1
+                        && hasModifier(q, Attributes.ENTITY_INTERACTION_RANGE, "ability_entity_reach");
+                case WARDEN -> q.getMaxHealth() == 24 && q.getHealth() == 20;
+                case SPIDER, BLAZE, LAPIS -> Abilities.active(q) == a;
+            };
+            check(on, "ability " + a.id() + " works with its item in a worn backpack");
+            put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
+            Abilities.update(q, 20);
+            check(Abilities.active(q) == null && clean(q), "ability " + a.id() + ": taking the item out leaves nothing");
+        }
+
+        ServerPlayer q = abilityPlayer("AbOff", Items.SWEET_BERRIES);
+        ItemStack bag = WornBackpack.take(q);
+        Abilities.update(q, 20);
+        check(clean(q), "taking the backpack off ends the ability");
+        q.getInventory().setItem(9, bag);
+        Abilities.update(q, 30);
+        check(Abilities.active(q) == null && clean(q), "a carried backpack gives no ability");
+
+        q = abilityPlayer("AbStop", Items.DRAGON_BREATH);
+        Abilities.stop(q);
+        check(clean(q), "leaving or stopping removes what the ability gave");
+
+        // potions and beacons are never overwritten nor removed
+        q = newPlayer("AbPotion");
+        q.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 3600));
+        q.addEffect(new MobEffectInstance(MobEffects.HASTE, 3600, 1));
+        bag = ModItems.backpack();
+        WornBackpack.set(q, bag);
+        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.GOLDEN_CARROT));
+        Abilities.update(q, 10);
+        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.QUARTZ_BLOCK));
+        Abilities.update(q, 20);
+        put(bag, BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
+        Abilities.update(q, 30);
+        var nv = q.getEffect(MobEffects.NIGHT_VISION);
+        var haste = q.getEffect(MobEffects.HASTE);
+        check(nv != null && nv.getDuration() == 3600 && nv.isVisible() && haste != null && haste.getAmplifier() == 1 && haste.getDuration() == 3600,
+                "potion effects (same or stronger) are left exactly as they were");
+
+        // renewal: always long enough not to blink, and Regeneration keeps its rhythm
+        q = abilityPlayer("AbRegen", Items.DRAGON_BREATH);
+        var regen = q.getEffect(MobEffects.REGENERATION);
+        check(regen.getDuration() == Abilities.DURATION - 1, "a fresh effect does not heal at once");
+        for (int i = 0; i < 123; i++) q.getEffect(MobEffects.REGENERATION).tickServer(q.level(), q, () -> {});
+        int low = q.getEffect(MobEffects.REGENERATION).getDuration();
+        Abilities.update(q, 20);
+        int renewed = q.getEffect(MobEffects.REGENERATION).getDuration();
+        check(renewed > low && renewed % 50 == low % 50 && renewed > 220, "renewed from " + low + " to " + renewed + " keeping the phase");
+
+        // warden hearts never heal or kill
+        q = abilityPlayer("AbWarden", Items.SCULK_CATALYST);
+        q.setHealth(24);
+        put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
+        Abilities.update(q, 20);
+        check(q.getMaxHealth() == 20 && q.getHealth() <= 24 && q.isAlive(), "removing the hearts keeps the player alive");
+        q.setHealth(3);
+        put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SCULK_CATALYST));
+        Abilities.update(q, 30);
+        check(q.getHealth() == 3 && q.getMaxHealth() == 24, "adding the hearts does not heal");
+        var zombie = new net.minecraft.world.entity.monster.zombie.Zombie(q.level());
+        zombie.setPos(9.5, 100, 8.5);
+        zombie.hurtServer(q.level(), q.damageSources().playerAttack(q), 1);
+        var slow = zombie.getEffect(MobEffects.SLOWNESS);
+        check(slow != null && slow.getAmplifier() == 1 && slow.getDuration() == 40, "warden: what you hit gets Slowness II for 2 s");
+
+        // blaze
+        ServerPlayer plain = abilityPlayer("AbPlain", null);
+        q = abilityPlayer("AbBlaze", Items.BLAZE_ROD);
+        loaded(plain);
+        loaded(q);
+        check(plain.hurtServer(plain.level(), plain.damageSources().fall(), 5) && plain.getHealth() == 15, "without the ability a fall hurts");
+        check(!q.hurtServer(q.level(), q.damageSources().fall(), 5) && q.getHealth() == 20, "blaze: no fall damage");
+        var ball = new net.minecraft.world.entity.projectile.hurtingprojectile.SmallFireball(net.minecraft.world.entity.EntityTypes.SMALL_FIREBALL, q.level());
+        check(!q.hurtServer(q.level(), q.damageSources().fireball(ball, null), 5) && q.getHealth() == 20 && ball.isRemoved(),
+                "blaze: a small fireball is removed and does nothing");
+
+        // lapis: orbs only, and only what is left after Mending
+        q = abilityPlayer("AbLapis", Items.LAPIS_BLOCK);
+        check(Abilities.orbXp(q, 10, 0.0) == 20 && Abilities.orbXp(q, 10, 0.5) == 10 && Abilities.orbXp(plain, 10, 0.0) == 10, "lapis: 15% double");
+        Ability.LAPIS.config().addProperty("chance", 1.0);
+        orb(q, 7);
+        check(q.totalExperience == 14, "lapis: a touched orb gives double (" + q.totalExperience + ")");
+        ItemStack pick = enchanted(Items.IRON_PICKAXE, net.minecraft.world.item.enchantment.Enchantments.MENDING, 1);
+        pick.setDamageValue(100);
+        q.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, pick);
+        orb(q, 7);
+        check(pick.getDamageValue() == 86 && q.totalExperience == 14, "lapis: Mending is not boosted (damage " + pick.getDamageValue() + ")");
+        Ability.LAPIS.config().addProperty("chance", 0.15);
+
+        // spider: sliding down a wall resets the fall, only for clients that climb
+        q = abilityPlayer("AbSpider", Items.SPIDER_EYE);
+        q.horizontalCollision = true;
+        q.fallDistance = 12;
+        Abilities.holdWall(q, false);
+        boolean kept = q.fallDistance == 12;
+        Abilities.holdWall(q, true);
+        check(kept && q.fallDistance == 0, "spider: no fall while holding a wall (with the mod)");
+
+        // squid night vision in water only
+        q = abilityPlayer("AbSquid", Items.GLOW_INK_SAC);
+        var pos = net.minecraft.core.BlockPos.containing(8.5, 100, 8.5);
+        q.level().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
+        fluids(q);
+        Abilities.update(q, 100);
+        boolean wet = q.hasEffect(MobEffects.NIGHT_VISION);
+        q.level().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        fluids(q);
+        Abilities.update(q, 120);
+        boolean grace = q.hasEffect(MobEffects.NIGHT_VISION);
+        Abilities.update(q, 200);
+        check(wet && grace && !q.hasEffect(MobEffects.NIGHT_VISION), "squid: night vision in the water, short grace, then gone");
+
+        // the window: one item stays in the slot, comes back, and storing food does not fill it
+        q = newPlayer("AbMenu");
+        bag = ModItems.backpack();
+        q.getInventory().setItem(10, new ItemStack(Items.SWEET_BERRIES, 5));
+        BackpackMenu m = openBag(q, bag);
+        var before = census(q);
+        m.quickMoveStack(q, playerMenuSlot(q, m, 10));
+        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).isEmpty() && BackpackData.read(bag).get(0).getCount() == 5,
+                "on the storage page shift-click just stores the food");
+        m.quickMoveStack(q, 0);
+        m.showPage(1);
+        int from = -1;
+        for (int i = 0; i < q.getInventory().getContainerSize(); i++) if (q.getInventory().getItem(i).is(Items.SWEET_BERRIES)) from = i;
+        m.clicked(playerMenuSlot(q, m, from), 0, ContainerInput.QUICK_MOVE, q);
+        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).getCount() == 1 && q.getInventory().getItem(from).getCount() == 4
+                && BackpackData.read(bag).get(0).isEmpty(), "on the upgrades page shift-click installs exactly one");
+        m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
+        check(m.getCarried().is(Items.SWEET_BERRIES) && m.getCarried().getCount() == 1 && census(q).equals(before), "and it can be taken back");
+        m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
+        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).getCount() == 1 && census(q).equals(before), "or put back by clicking");
+        q.closeContainer();
+    }
+
+    private static void fluids(ServerPlayer q) {
+        try {
+            call(q, net.minecraft.world.entity.Entity.class, "updateFluidInteraction");
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void loaded(ServerPlayer q) {
+        q.connection.handleAcceptPlayerLoad(new net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket());
+    }
+
+    private static void orb(ServerPlayer q, int value) {
+        var orb = new net.minecraft.world.entity.ExperienceOrb(q.level(), q.getX(), q.getY(), q.getZ(), value);
+        q.takeXpDelay = 0;
+        orb.playerTouch(q);
+    }
 
     // ---- 0.4.1 bug pass regressions ----
 
@@ -1673,7 +1867,7 @@ public class ServerTest implements ModInitializer {
             m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
             m.clicked(0, 0, ContainerInput.PICKUP, q);
             check(m.getCarried().getCount() == 3 && BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).isEmpty() && BackpackData.read(bag).get(0).isEmpty(),
-                    tag + "the ability slot is locked and the page's fillers take nothing");
+                    tag + "the ability slot refuses what gives no ability and the page's fillers take nothing");
             m.setCarried(ItemStack.EMPTY);
             check(!m.handleWheel(q, m.containerId, 1) && !m.scrollBy(1), tag + "no scrolling on the upgrades page");
             m.clicked(BackpackView.U_SWITCH + Upgrade.TOTEM.ordinal(), 0, ContainerInput.PICKUP, q);

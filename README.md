@@ -12,7 +12,7 @@ One backpack, many skins. Wear it on your back, open it with a key or a button, 
 - **One item, many looks.** Open the backpack, press **Look**, pick a skin (8 built in) and optionally give it a name. The skin shows on your back for everyone.
 - **Wear it:** right click with it in hand (when the back slot is free; Shift + right click opens it instead, and with a backpack already worn right click opens the carried one). It goes in its own back slot, so it does not compete with armor, an elytra or the offhand. Also the **wear button** in its window and, with the mod, a **W** button next to the inventory.
 - **Opens with** right click (see above), `/backpack` (opens the worn one, or the first carried; `/backpack wear`, `/backpack takeoff`), and, with the mod, a key (Controls > LumenBackpacks, **unbound by default**: no mod of ours claims a default key, pick one yourself) or the backpack button next to your inventory.
-- **Inside:** 27, 54, 81 or 108 slots of storage (server config, default 54; the window shows 5 rows and scrolls), **3 tool slots**, **5 upgrade slots** (see Upgrades) and an **ability slot** (reserved, locked for now). Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
+- **Inside:** 27, 54, 81 or 108 slots of storage (server config, default 54; the window shows 5 rows and scrolls), **3 tool slots**, **5 upgrade slots** (see Upgrades) and an **ability slot** (see Abilities). Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
 - **Removing a mod:** items of a removed mod that sit inside a backpack disappear (as in a shulker box); the backpack and everything else stay. Back up the world first.
 - **Data limit:** a backpack holds at most 1 MB of item data. Normal items never get close (108 shulkers of enchanted tools are about 0.12 MB); hundreds of custom heads or long books are refused.
 - **One per player** (see below).
@@ -47,6 +47,25 @@ Options (all in `config/lumenbackpacks.json`, under `powers`):
 - `lumenbackpacks:enderchest`: `button` (true), `shiftKey` (true), `useEnderChestMod` (true).
 - `lumenbackpacks:totem`: `useShulkers` (true), `looseFirst` (true; false = shulker boxes first), `notify` (true).
 - `lumenbackpacks:autoswitch`: `blocks` (true), `weapons` (true), `returnToPrevious` (true), `returnDelayTicks` (30), `minDurability` (5), `preferSilkTouchAndFortune` (true), `pauseWhenSneaking` (false).
+
+## Abilities
+The upgrades page also has the **ability slot**: leave ONE of these items in it and wear the backpack. The item stays there (it is not used up) and you get it back by taking it out. Only a **worn** backpack gives its ability, one at a time. Shift-click puts the item there only while the upgrades page is shown.
+
+| Item (default) | Ability | What it does |
+|---|---|---|
+| Sweet berries | Fox | +10% speed and Jump Boost I |
+| Spider eye | Spider | Climb walls by walking into them (**needs the mod on your game**); sliding down is not a fall |
+| Blaze rod | Blaze | No fall damage; small fireballs that hit you vanish |
+| Golden carrot | Bat | Night Vision |
+| Glow ink sac | Squid | Water Breathing, and Night Vision while in water |
+| Magma cream | Magma cube | Fire Resistance |
+| Block of quartz | Quartz | Haste I |
+| Eye of ender | Enderman | +1 block of reach (blocks and mobs) |
+| Block of lapis | Lapis | 15% chance that an XP orb gives double (only what is left after Mending; commands are not affected) |
+| Dragon's breath | Dragon | Regeneration I and Strength I |
+| Sculk catalyst | Warden | +2 hearts (they come empty); what you hit in melee gets Slowness II for 2 s |
+
+Nothing is permanent: the effects are short and renewed, and they end when the item or the backpack comes off, on death and on leaving. Effects from potions, beacons or commands are never removed or weakened. After logging in again the Warden hearts come back empty. Config: `abilities.<fox|spider|...>` with `enabled`, `item` and, where it applies, `speedBonus`, `extraReach`, `chance`, `extraHealth`, `slownessSeconds`.
 
 ## AutoSwitch
 - **Mining:** it switches only to something better than what you hold: first what gets the drops, then Silk Touch / Fortune on the blocks of the tags `lumenbackpacks:autoswitch_silk` / `autoswitch_fortune` (data packs can edit them), then speed (Efficiency included). **Attacking:** the sword or axe with the most damage per second against that mob. A mace, trident or spear in hand is never swapped away; nor is a totem.

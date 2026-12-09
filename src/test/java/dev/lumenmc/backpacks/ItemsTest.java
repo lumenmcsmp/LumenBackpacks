@@ -92,6 +92,29 @@ class ItemsTest {
     }
 
     @Test
+    void theAbilitySlotTakesOneItemPerAbilityAndNothingElse() {
+        for (var a : dev.lumenmc.backpacks.ability.Ability.values()) {
+            ItemStack item = new ItemStack(a.item(), 5);
+            assertEquals(a, dev.lumenmc.backpacks.ability.Ability.of(item), a.id());
+            assertTrue(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, item), a.id());
+            assertEquals(1, BackpackRules.maxStack(BackpackLayout.ABILITY_SLOT, item));
+        }
+        assertEquals(Items.SWEET_BERRIES, dev.lumenmc.backpacks.ability.Ability.FOX.item());
+        assertEquals(Items.SCULK_CATALYST, dev.lumenmc.backpacks.ability.Ability.WARDEN.item());
+        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.DIRT)));
+        var cfg = dev.lumenmc.backpacks.ability.Ability.FOX.config();
+        cfg.addProperty("item", "minecraft:apple");
+        assertTrue(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.APPLE)), "the item is configurable");
+        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES)));
+        cfg.addProperty("item", "nope:nothing");
+        assertEquals(Items.SWEET_BERRIES, dev.lumenmc.backpacks.ability.Ability.FOX.item(), "a bad id falls back to the default");
+        cfg.addProperty("enabled", false);
+        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES)));
+        cfg.addProperty("enabled", true);
+        cfg.addProperty("item", "minecraft:sweet_berries");
+    }
+
+    @Test
     void recipeResultsAreExactlyTheStacksTheCodeBuilds() throws Exception {
         var ops = RegistryOps.create(JsonOps.INSTANCE, net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
         for (String id : List.of("backpack", "power_magnet", "power_autofeed", "power_enderchest", "power_totem", "power_autoswitch")) {
