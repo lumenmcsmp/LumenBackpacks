@@ -2,7 +2,6 @@ package dev.lumenmc.backpacks;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.lumenmc.backpacks.ability.Ability;
 import dev.lumenmc.backpacks.api.Backpacks;
 import dev.lumenmc.backpacks.api.Upgrade;
 import dev.lumenmc.backpacks.power.Powers;
@@ -195,7 +194,6 @@ class GemsTest {
         items.set(0, new ItemStack(Items.DIAMOND, 2));
         BackpackData.write(bag, items);
         for (Upgrade u : Upgrade.values()) assertFalse(Powers.isOn(bag, u.id()), u + " starts off");
-        for (Ability a : Ability.values()) assertFalse(Powers.isOn(bag, a.stateId()), a + " starts off");
         assertTrue(Backpacks.upgrades(bag).isEmpty());
         for (Upgrade u : Upgrade.values()) {
             Powers.setOn(bag, u.id(), true);
@@ -204,13 +202,6 @@ class GemsTest {
             assertEquals(java.util.EnumSet.of(u), Backpacks.upgrades(bag));
             Powers.setOn(bag, u.id(), false);
             assertFalse(Powers.isOn(bag, u.id()), u + " off again");
-        }
-        for (Ability a : Ability.values()) {
-            Powers.setOn(bag, a.stateId(), true);
-            assertTrue(Powers.isOn(bag, a.stateId()), a + " on");
-            for (Upgrade u : Upgrade.values()) assertFalse(Powers.isOn(bag, u.id()), "an ability never turns a power on");
-            Powers.setOn(bag, a.stateId(), false);
-            assertFalse(Powers.isOn(bag, a.stateId()));
         }
         assertEquals(2, BackpackData.read(bag).get(0).getCount());
         assertTrue(BackpackData.powerState(bag).isEmpty(), "off is the default: nothing stored once everything is off");
@@ -221,10 +212,8 @@ class GemsTest {
         ItemStack bag = ModItems.backpack();
         int base = BackpackTooltip.lines(bag, 5).size();
         Powers.setOn(bag, Upgrade.MAGNET.id(), true);
-        Powers.setOn(bag, Ability.FOX.stateId(), true);
-        assertEquals(base + 2, BackpackTooltip.lines(bag, 5).size());
+        assertEquals(base + 1, BackpackTooltip.lines(bag, 5).size());
         Powers.setOn(bag, Upgrade.MAGNET.id(), false);
-        Powers.setOn(bag, Ability.FOX.stateId(), false);
         assertEquals(base, BackpackTooltip.lines(bag, 5).size());
     }
 

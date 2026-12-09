@@ -55,7 +55,7 @@
   "lumenbackpacks.power.autoswitch.tip": "Elige la mejor herramienta o arma por vos",
   "lumenbackpacks.tooltip.upgrade": "Poder: %1$s",
   "lumenbackpacks.ui.upgrades": "Poderes",
-  "lumenbackpacks.ui.upgrades.tip": "Interruptores de los poderes y las habilidades, todos apagados hasta que los prendas",
+  "lumenbackpacks.ui.upgrades.tip": "Interruptores de los poderes y la ranura de habilidad",
   "lumenbackpacks.ui.back": "Volver al almacén",
   "lumenbackpacks.msg.totem": "Tótem repuesto (quedan %1$s)",
   "lumenbackpacks.msg.one_only": "Solo podés tener una mochila: guardá o soltá la tuya primero",
@@ -149,7 +149,8 @@
   "lumenbackpacks.power.enderchest": "Cofre del Ender",
   "lumenbackpacks.power.totem": "Tótem",
   "lumenbackpacks.power.autoswitch": "AutoSwitch",
-  "lumenbackpacks.ui.toggles": "Poderes y habilidades",
-  "lumenbackpacks.ui.toggles.tip": "Hacé click en uno para prenderlo o apagarlo; todos arrancan apagados.",
-  "lumenbackpacks.ui.toggles.tip2": "Funcionan mientras tenés la mochila puesta."
+  "lumenbackpacks.ui.ability": "Habilidad",
+  "lumenbackpacks.ui.ability.tip": "Dejá un ítem en la ranura de abajo; funciona con la mochila puesta",
+  "lumenbackpacks.ui.ability.on": "Habilidad: %1$s",
+  "lumenbackpacks.ui.ability.entry": "%1$s: %2$s"
 }

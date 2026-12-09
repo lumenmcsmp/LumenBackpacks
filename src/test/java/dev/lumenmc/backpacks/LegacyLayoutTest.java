@@ -152,7 +152,7 @@ class LegacyLayoutTest {
     }
 
     @Test
-    void theOldAbilityItemMovesToStorageAndAnOddItemInAGemSlotToo() {
+    void theAbilityItemStaysInSlot117AndAnOddItemInAGemSlotMovesToStorage() {
         ItemStack[] raw = slots(120);
         raw[0] = new ItemStack(Items.DIAMOND);
         raw[BackpackLayout.ABILITY_SLOT] = new ItemStack(Items.SWEET_BERRIES);
@@ -160,8 +160,8 @@ class LegacyLayoutTest {
         raw[Upgrade.TOTEM.slot()] = Gems.legacy("totem");
         var read = BackpackData.read(layoutTwo(raw));
         assertEquals(3, total(read), "the gem is gone, the other two survive");
-        assertTrue(read.get(BackpackLayout.ABILITY_SLOT).isEmpty() && read.get(Upgrade.MAGNET.slot()).isEmpty());
-        assertTrue(read.subList(0, 108).stream().anyMatch(i -> i.is(Items.SWEET_BERRIES)));
+        assertTrue(read.get(BackpackLayout.ABILITY_SLOT).is(Items.SWEET_BERRIES), "slot 117 is untouched");
+        assertTrue(read.get(Upgrade.MAGNET.slot()).isEmpty());
         assertTrue(read.subList(0, 108).stream().anyMatch(i -> i.is(Items.EMERALD)));
     }
 

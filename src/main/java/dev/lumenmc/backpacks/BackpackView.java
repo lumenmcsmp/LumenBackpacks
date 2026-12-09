@@ -59,11 +59,11 @@ public final class BackpackView implements Container {
     }
     /**
      * Powers page, view slots. Row 0: straw bed, filters, the five power switches ({@link #U_POWER}, in {@code Upgrade} order), the ender
-     * chest button (five-tool chest window only), the heading. Row 1 (from cell 11) and row 2: the eleven ability switches
-     * ({@link #U_ABILITY}, in {@code Ability} order). Cells 9 and 10 hold tool slots 4 and 5 in the old control row shape. The last cells
-     * of the page ({@link #U_LEFTOVER} downwards) give back what a backpack of an older version left in a retired slot and could not move.
+     * chest button (five-tool chest window only), the ability label. Row 1: tool slots 4 and 5 in the old control row shape (cells 9, 10)
+     * and the ability slot ({@link #U_ABILITY}, a real slot: one vanilla item gives its ability). The last cells ({@link #U_LEFTOVER}
+     * downwards) give back what a backpack of an older version left in a retired slot (108, 112..116) and could not move.
      */
-    public static final int U_BED = 0, U_FILTERS = 1, U_POWER = 2, U_HEADER = 8, U_ABILITY = 11, U_LEFTOVER = 26, LEFTOVER_CELLS = 5;
+    public static final int U_BED = 0, U_FILTERS = 1, U_POWER = 2, U_ABILITY_LABEL = 8, U_ABILITY = 17, U_LEFTOVER = 26, LEFTOVER_CELLS = 5;
     /** Powers page (five-tool chest window), view slot of the ender chest button. */
     public static final int U_ENDER = 7;
     /** Powers page, view slots of tool slots 4 and 5 (left of the abilities, old control row shape only). */
@@ -148,6 +148,7 @@ public final class BackpackView implements Container {
             if (page == 2) return -1; // the filters page has no real slots
             if (toolSlot && mode == MODE_CLASSIC && view >= U_TOOL && view < U_TOOL + BackpackLayout.TOOL_SLOTS - BackpackLayout.BASE_TOOL_SLOTS)
                 return BackpackLayout.toolSlot(BackpackLayout.BASE_TOOL_SLOTS + view - U_TOOL);
+            if (view == U_ABILITY) return BackpackLayout.ABILITY_SLOT;
             int k = U_LEFTOVER - view;
             if (k >= 0 && k < leftovers.length) return leftovers[k];
             return -1;

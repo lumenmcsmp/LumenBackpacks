@@ -84,7 +84,7 @@ class ItemsTest {
     @Test
     void theRetiredSlotsAcceptNothingAndStorageStillTakesItems() {
         ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
-        for (int slot : new int[]{108, 112, 113, 114, 115, 116, BackpackLayout.ABILITY_SLOT, BackpackLayout.TOTAL}) {
+        for (int slot : new int[]{108, 112, 113, 114, 115, 116, BackpackLayout.TOTAL}) {
             assertFalse(BackpackRules.canPlace(slot, pick), "slot " + slot + " is retired");
             assertFalse(BackpackRules.canPlace(slot, new ItemStack(Items.SWEET_BERRIES)), "slot " + slot + " is retired");
             assertFalse(BackpackRules.canPlace(slot, Gems.legacy("magnet")), "slot " + slot + " is retired");
@@ -93,13 +93,27 @@ class ItemsTest {
     }
 
     @Test
-    void everyAbilityAndPowerHasAnIconAndNoItemOfItsOwn() {
+    void theAbilitySlotStillTakesOneItemPerAbilityAndNothingElse() {
         for (var a : dev.lumenmc.backpacks.ability.Ability.values()) {
-            assertNotEquals(Items.AIR, a.icon(), a.id());
-            assertEquals("lumenbackpacks:ability_" + a.id(), a.stateId().toString());
+            ItemStack item = new ItemStack(a.item(), 5);
+            assertEquals(a, dev.lumenmc.backpacks.ability.Ability.of(item), a.id());
+            assertTrue(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, item), a.id());
+            assertEquals(1, BackpackRules.maxStack(BackpackLayout.ABILITY_SLOT, item));
         }
-        assertEquals(Items.SWEET_BERRIES, dev.lumenmc.backpacks.ability.Ability.FOX.icon());
-        assertEquals(Items.SCULK_CATALYST, dev.lumenmc.backpacks.ability.Ability.WARDEN.icon());
+        assertEquals(Items.SWEET_BERRIES, dev.lumenmc.backpacks.ability.Ability.FOX.item());
+        assertEquals(Items.SCULK_CATALYST, dev.lumenmc.backpacks.ability.Ability.WARDEN.item());
+        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.DIRT)));
+        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, Gems.legacy("magnet")), "a gem never goes in");
+        var cfg = dev.lumenmc.backpacks.ability.Ability.FOX.config();
+        cfg.addProperty("item", "minecraft:apple");
+        assertTrue(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.APPLE)), "the item is configurable");
+        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES)));
+        cfg.addProperty("item", "nope:nothing");
+        assertEquals(Items.SWEET_BERRIES, dev.lumenmc.backpacks.ability.Ability.FOX.item(), "a bad id falls back to the default");
+        cfg.addProperty("enabled", false);
+        assertFalse(BackpackRules.canPlace(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES)));
+        cfg.addProperty("enabled", true);
+        cfg.addProperty("item", "minecraft:sweet_berries");
         for (Upgrade u : Upgrade.values()) assertNotEquals(Items.AIR, u.icon(), u.name());
     }
 

@@ -3,7 +3,6 @@ package dev.lumenmc.backpacks;
 import dev.lumenmc.backpacks.api.Upgrade;
 import dev.lumenmc.backpacks.power.AutoSwitch;
 import dev.lumenmc.backpacks.power.EnderChestPower;
-import dev.lumenmc.backpacks.ability.Ability;
 import dev.lumenmc.backpacks.power.PowerRegistry;
 import dev.lumenmc.backpacks.power.Powers;
 import dev.lumenmc.backpacks.skin.Skins;
@@ -237,11 +236,6 @@ public final class BackpackAccess {
     /** The powers page's switch of a power: turns it on or off for the open backpack (all start off). False when the server turned it off. */
     public static boolean toggleUpgrade(ServerPlayer player, Upgrade upgrade) {
         return toggle(player, upgrade.id(), upgrade.nameKey(), PowerRegistry.isEnabled(upgrade.id()));
-    }
-
-    /** The same for an ability. */
-    public static boolean toggleAbility(ServerPlayer player, Ability ability) {
-        return toggle(player, ability.stateId(), ability.nameKey(), ability.enabled());
     }
 
     private static boolean toggle(ServerPlayer player, Identifier id, String nameKey, boolean serverAllows) {

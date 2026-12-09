@@ -55,7 +55,7 @@
   "lumenbackpacks.power.autoswitch.tip": "Picks the best tool or weapon for you",
   "lumenbackpacks.tooltip.upgrade": "Power: %1$s",
   "lumenbackpacks.ui.upgrades": "Powers",
-  "lumenbackpacks.ui.upgrades.tip": "Switches for the powers and the abilities, all off until you turn them on",
+  "lumenbackpacks.ui.upgrades.tip": "Switches for the powers, and the ability slot",
   "lumenbackpacks.ui.back": "Back to storage",
   "lumenbackpacks.msg.totem": "Totem refilled (%1$s left)",
   "lumenbackpacks.msg.one_only": "You can only have one backpack: store or drop yours first",
@@ -149,7 +149,8 @@
   "lumenbackpacks.power.enderchest": "Ender Chest",
   "lumenbackpacks.power.totem": "Totem",
   "lumenbackpacks.power.autoswitch": "AutoSwitch",
-  "lumenbackpacks.ui.toggles": "Powers and abilities",
-  "lumenbackpacks.ui.toggles.tip": "Click one to switch it on or off; they all start off.",
-  "lumenbackpacks.ui.toggles.tip2": "They work while you wear the backpack."
+  "lumenbackpacks.ui.ability": "Ability",
+  "lumenbackpacks.ui.ability.tip": "Leave an item in the slot below; it works while the backpack is worn",
+  "lumenbackpacks.ui.ability.on": "Ability: %1$s",
+  "lumenbackpacks.ui.ability.entry": "%1$s: %2$s"
 }

@@ -13,10 +13,10 @@ Old backpacks (layouts 1 and 2) are converted by `read`.
 | 108 | `POWER_SLOT` (deprecated) | retired power slot of layout 2 | nothing |
 | 109..111 | `TOOL_SLOT`, `BASE_TOOL_SLOTS` = 3 | tools 1..3 | `BackpackRules.isTool`, one item |
 | 112..116 | `UPGRADE_SLOT`, `UPGRADE_SLOTS` = 5 | **retired in 0.14.0**: the five gem slots (`api.Upgrade#slot()`); powers are switches now | nothing |
-| 117 | `ABILITY_SLOT` | **retired in 0.14.0**: the ability slot; abilities are switches now | nothing |
+| 117 | `ABILITY_SLOT` | ability (`ability.Ability`; `ability.Abilities.active(player)` says which one runs); unchanged in 0.14.0 | one item of an enabled ability |
 | 118..119 | `EXTRA_TOOL_SLOT` | tools 4 and 5 (`BackpackLayout.toolSlot(n)`) | `BackpackRules.isTool`, one item |
 
-The saved layout did not change (`TOTAL` is still 120, no index moved). The retired slots are emptied by `read`: an old power gem is
+The saved layout did not change (`TOTAL` is still 120, no index moved). The retired slots (108, 112..116) are emptied by `read`: an old power gem is
 deleted (see "Old gems" below) and any other item is moved to the first free storage slot (or stays when the storage is full; the
 powers page of the window gives it back).
 
@@ -25,21 +25,20 @@ powers page of the window gives it back).
 
 Constants are inlined by the Java compiler: recompile against 0.5.0, and stop using index 108 as "the power".
 
-## Powers and abilities (switches, 0.14.0)
-Powers and abilities have no item any more: each is a per-player switch stored in the backpack's `custom_data`
+## Powers (switches, 0.14.0)
+Powers have no item any more (abilities still do): each power is a per-player switch stored in the backpack's `custom_data`
 (`lumenbackpacks_state`, one sub-tag per id, only the ON state is stored: everything starts OFF).
 ```java
 EnumSet<Upgrade> Backpacks.upgrades(ItemStack bag);              // the powers switched ON (whether the server allows them or not)
 boolean          Backpacks.isActive(ServerPlayer p, Upgrade u);  // worn + server config + the player's switch
-boolean          Powers.isOn(ItemStack bag, Identifier id);      // id = Upgrade.id() or Ability.stateId()
+boolean          Powers.isOn(ItemStack bag, Identifier id);      // id = Upgrade.id()
 void             Powers.setOn(ItemStack bag, Identifier id, boolean on);
-Set<Ability>     Abilities.active(ServerPlayer p);               // any number, worn backpack only
+Ability          Abilities.active(ServerPlayer p);               // the ability of slot 117 (worn backpack), or null
 List<ItemStack>  Backpacks.tools(ItemStack bag);                 // copies of the 5 tool slots, empties included
 Upgrade.slot() (retired slot number), kind(), id(), icon(), Upgrade.atSlot(index)
 Set<Identifier>  PowerTicker.activePowers(ServerPlayer p);       // what is running right now
 ```
-Removed: `ModItems.power(..)`, `ModItems.isPower(..)`, `ModItems.POWER_*`, `Upgrade.accepts/of`, `BackpackData.upgradeItem`, `Ability.of(stack)`,
-`Ability.item()` (now `icon()`), `BackpackPower.accepts`, `PowerRegistry.forItem`, `PowerContext.powerItem`. Third-party powers
+Removed: `ModItems.power(..)`, `ModItems.isPower(..)`, `ModItems.POWER_*`, `Upgrade.accepts/of`, `BackpackData.upgradeItem`, `BackpackPower.accepts`, `PowerRegistry.forItem`, `PowerContext.powerItem`. Third-party powers
 registered through `PowerRegistry.register` now run when the player's switch for their id is on (`Powers.setOn(bag, id, true)`).
 
 ## Old gems

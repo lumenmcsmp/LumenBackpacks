@@ -34,7 +34,7 @@ public final class BackpackData {
     /**
      * A fresh list of {@link BackpackLayout#TOTAL} copies of the stored stacks, converted to the current layout (saved by the next
      * write): layout 1 (no marker) power/tool at 45/46 move out of the storage. The retired power slots (108, the five old gem slots
-     * 112..116 and the old ability slot 117) are emptied into free storage slots. Old power gems ({@link Gems}) are dropped wherever
+     * 112..116) are emptied into free storage slots. Old power gems ({@link Gems}) are dropped wherever
      * they are, shulker boxes and bundles inside included, and nothing else changes. Nothing else is ever lost.
      */
     public static NonNullList<ItemStack> read(ItemStack backpack) {
@@ -64,7 +64,7 @@ public final class BackpackData {
 
     /**
      * The retired slots hold nothing any more: what a backpack of an older version left in one (a developers' item in 108, a vanilla
-     * ability item in 117, anything in a gem slot) goes to the first free storage slot. With the storage completely full it stays
+     * anything in a gem slot) goes to the first free storage slot. With the storage completely full it stays
      * where it is, and the upgrades page of the window offers it back.
      */
     @SuppressWarnings("deprecation")
@@ -83,7 +83,7 @@ public final class BackpackData {
 
     /** The retired slots, in the order the window offers their leftovers back. */
     @SuppressWarnings("deprecation")
-    public static final int[] RETIRED = {BackpackLayout.POWER_SLOT, BackpackLayout.ABILITY_SLOT, BackpackLayout.UPGRADE_SLOT,
+    public static final int[] RETIRED = {BackpackLayout.POWER_SLOT, BackpackLayout.UPGRADE_SLOT,
             BackpackLayout.UPGRADE_SLOT + 1, BackpackLayout.UPGRADE_SLOT + 2, BackpackLayout.UPGRADE_SLOT + 3, BackpackLayout.UPGRADE_SLOT + 4};
 
     /** Layout 1 never stored anything past its tool slot (46): a stack beyond it proves the list is layout 2 whatever the marker says. */

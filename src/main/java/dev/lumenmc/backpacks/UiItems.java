@@ -169,10 +169,20 @@ final class UiItems {
                 : make(Items.HOPPER, text(lang, "lumenbackpacks.ui.filters"), text(lang, "lumenbackpacks.ui.filters.tip"));
     }
 
-    /** The heading of the powers page: what the switches are and that they all start off. */
-    static ItemStack togglesHeader(String lang) {
-        return make(Items.NETHER_STAR, text(lang, "lumenbackpacks.ui.toggles"), text(lang, "lumenbackpacks.ui.toggles.tip"),
-                text(lang, "lumenbackpacks.ui.toggles.tip2"));
+    /** What the ability slot does now or, when empty, which item gives which ability. */
+    static ItemStack abilityLabel(String lang, ItemStack current) {
+        Ability a = Ability.of(current);
+        Item pane = Items.STAINED_GLASS_PANE.purple();
+        if (a != null) {
+            return make(pane, text(lang, "lumenbackpacks.ui.ability.on", text(lang, a.nameKey())), text(lang, a.tipKey()),
+                    text(lang, "lumenbackpacks.ui.ability.tip"));
+        }
+        java.util.List<Component> lore = new java.util.ArrayList<>();
+        lore.add(text(lang, "lumenbackpacks.ui.ability.tip"));
+        for (Ability each : Ability.values()) {
+            if (each.enabled()) lore.add(text(lang, "lumenbackpacks.ui.ability.entry", new ItemStack(each.item()).getHoverName(), text(lang, each.nameKey())));
+        }
+        return make(pane, text(lang, "lumenbackpacks.ui.ability"), lore.toArray(Component[]::new));
     }
 
     static ItemStack disabled(String lang) {
@@ -210,10 +220,6 @@ final class UiItems {
 
     static ItemStack powerToggle(String lang, dev.lumenmc.backpacks.api.Upgrade u, boolean on, boolean serverOff) {
         return toggle(lang, u.icon(), text(lang, u.nameKey()), text(lang, u.tipKey()), on, serverOff);
-    }
-
-    static ItemStack abilityToggle(String lang, Ability a, boolean on, boolean serverOff) {
-        return toggle(lang, a.icon(), text(lang, a.nameKey()), text(lang, a.tipKey()), on, serverOff);
     }
 
     static ItemStack filters(String lang) {

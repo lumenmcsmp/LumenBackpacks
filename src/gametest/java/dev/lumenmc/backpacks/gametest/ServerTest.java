@@ -739,18 +739,14 @@ public class ServerTest implements ModInitializer {
 
     // ---- 0.7.0 abilities ----
 
-    private ServerPlayer abilityPlayer(String name, Ability ability) {
+    private ServerPlayer abilityPlayer(String name, Item item) {
         ServerPlayer q = newPlayer(name);
         q.setPos(8.5, 100, 8.5);
         ItemStack bag = ModItems.backpack();
         WornBackpack.set(q, bag);
-        if (ability != null) abilitySwitch(bag, ability, true);
+        if (item != null) put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(item));
         Abilities.update(q, 10);
         return q;
-    }
-
-    private static void abilitySwitch(ItemStack bag, Ability a, boolean on) {
-        dev.lumenmc.backpacks.power.Powers.setOn(bag, a.stateId(), on);
     }
 
     private static boolean hasModifier(ServerPlayer q, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> a, String id) {
@@ -765,12 +761,9 @@ public class ServerTest implements ModInitializer {
     }
 
     private void abilities() {
-        // nothing is on by default
-        ServerPlayer none = abilityPlayer("AbDefault", null);
-        check(Abilities.active(none).isEmpty() && clean(none), "abilities all start off");
-        // every ability starts from its switch and leaves nothing behind
+        // every ability starts with its item and leaves nothing behind
         for (Ability a : Ability.values()) {
-            ServerPlayer q = abilityPlayer("Ab" + a.id(), a);
+            ServerPlayer q = abilityPlayer("Ab" + a.id(), a.item());
             boolean on = switch (a) {
                 case FOX -> !q.hasEffect(MobEffects.JUMP_BOOST) && q.getActiveEffects().size() == 1 && q.getEffect(MobEffects.SPEED) != null && q.getEffect(MobEffects.SPEED).getAmplifier() == 1
                         && !hasModifier(q, Attributes.MOVEMENT_SPEED, "ability_speed");
@@ -782,38 +775,23 @@ public class ServerTest implements ModInitializer {
                 case ENDERMAN -> q.getAttributeValue(Attributes.BLOCK_INTERACTION_RANGE) == q.getAttributeBaseValue(Attributes.BLOCK_INTERACTION_RANGE) + 1
                         && hasModifier(q, Attributes.ENTITY_INTERACTION_RANGE, "ability_entity_reach");
                 case WARDEN -> q.getMaxHealth() == 24 && q.getHealth() == 20;
-                case SPIDER, BLAZE, LAPIS -> true;
+                case SPIDER, BLAZE, LAPIS -> Abilities.active(q) == a;
             };
-            check(on && Abilities.active(q).equals(java.util.Set.of(a)), "ability " + a.id() + " works when its switch is on in a worn backpack");
-            // the server config can turn it off for everybody
-            a.config().addProperty("enabled", false);
-            check(Abilities.active(q).isEmpty(), "ability " + a.id() + ": off in the server config means off");
-            a.config().addProperty("enabled", true);
-            abilitySwitch(WornBackpack.get(q), a, false);
+            check(on, "ability " + a.id() + " works with its item in a worn backpack");
+            put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
             Abilities.update(q, 20);
-            check(Abilities.active(q).isEmpty() && clean(q), "ability " + a.id() + ": switching it off leaves nothing");
+            check(Abilities.active(q) == null && clean(q), "ability " + a.id() + ": taking the item out leaves nothing");
         }
-        // abilities add up: several on at once
-        ServerPlayer multi = abilityPlayer("AbMulti", Ability.FOX);
-        abilitySwitch(WornBackpack.get(multi), Ability.QUARTZ, true);
-        abilitySwitch(WornBackpack.get(multi), Ability.BAT, true);
-        Abilities.update(multi, 20);
-        check(Abilities.active(multi).size() == 3 && multi.hasEffect(MobEffects.SPEED) && multi.hasEffect(MobEffects.HASTE) && multi.hasEffect(MobEffects.NIGHT_VISION),
-                "several abilities run at the same time");
-        abilitySwitch(WornBackpack.get(multi), Ability.QUARTZ, false);
-        Abilities.update(multi, 30);
-        check(Abilities.active(multi).size() == 2 && !multi.hasEffect(MobEffects.HASTE) && multi.hasEffect(MobEffects.SPEED), "switching one off leaves the others");
-        Abilities.stop(multi);
 
-        ServerPlayer q = abilityPlayer("AbOff", Ability.FOX);
+        ServerPlayer q = abilityPlayer("AbOff", Items.SWEET_BERRIES);
         ItemStack bag = WornBackpack.take(q);
         Abilities.update(q, 20);
         check(clean(q), "taking the backpack off ends the ability");
         q.getInventory().setItem(9, bag);
         Abilities.update(q, 30);
-        check(Abilities.active(q).isEmpty() && clean(q), "a carried backpack gives no ability");
+        check(Abilities.active(q) == null && clean(q), "a carried backpack gives no ability");
 
-        q = abilityPlayer("AbStop", Ability.DRAGON);
+        q = abilityPlayer("AbStop", Items.DRAGON_BREATH);
         Abilities.stop(q);
         check(clean(q), "leaving or stopping removes what the ability gave");
 
@@ -823,12 +801,11 @@ public class ServerTest implements ModInitializer {
         q.addEffect(new MobEffectInstance(MobEffects.HASTE, 3600, 1));
         bag = ModItems.backpack();
         WornBackpack.set(q, bag);
-        abilitySwitch(bag, Ability.BAT, true);
+        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.GOLDEN_CARROT));
         Abilities.update(q, 10);
-        abilitySwitch(bag, Ability.BAT, false);
-        abilitySwitch(bag, Ability.QUARTZ, true);
+        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.QUARTZ_BLOCK));
         Abilities.update(q, 20);
-        abilitySwitch(bag, Ability.QUARTZ, false);
+        put(bag, BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
         Abilities.update(q, 30);
         var nv = q.getEffect(MobEffects.NIGHT_VISION);
         var haste = q.getEffect(MobEffects.HASTE);
@@ -840,17 +817,17 @@ public class ServerTest implements ModInitializer {
         q.addEffect(new MobEffectInstance(MobEffects.SPEED, 3600, 0));
         bag = ModItems.backpack();
         WornBackpack.set(q, bag);
-        abilitySwitch(bag, Ability.FOX, true);
+        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES));
         Abilities.update(q, 10);
         var fast = q.getEffect(MobEffects.SPEED);
         check(fast.getAmplifier() == 1 && !fast.isVisible(), "fox: Speed II over a weaker potion");
-        abilitySwitch(bag, Ability.FOX, false);
+        put(bag, BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
         Abilities.update(q, 20);
         fast = q.getEffect(MobEffects.SPEED);
         check(fast != null && fast.getAmplifier() == 0 && fast.isVisible() && fast.getDuration() == 3600, "fox: the weaker potion is given back");
 
         // renewal: always long enough not to blink, and Regeneration keeps its rhythm
-        q = abilityPlayer("AbRegen", Ability.DRAGON);
+        q = abilityPlayer("AbRegen", Items.DRAGON_BREATH);
         var regen = q.getEffect(MobEffects.REGENERATION);
         check(regen.getDuration() == Abilities.DURATION - 1, "a fresh effect does not heal at once");
         for (int i = 0; i < 123; i++) q.getEffect(MobEffects.REGENERATION).tickServer(q.level(), q, () -> {});
@@ -860,13 +837,13 @@ public class ServerTest implements ModInitializer {
         check(renewed > low && renewed % 50 == low % 50 && renewed > 220, "renewed from " + low + " to " + renewed + " keeping the phase");
 
         // warden hearts never heal or kill
-        q = abilityPlayer("AbWarden", Ability.WARDEN);
+        q = abilityPlayer("AbWarden", Items.SCULK_CATALYST);
         q.setHealth(24);
-        abilitySwitch(WornBackpack.get(q), Ability.WARDEN, false);
+        put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
         Abilities.update(q, 20);
         check(q.getMaxHealth() == 20 && q.getHealth() <= 24 && q.isAlive(), "removing the hearts keeps the player alive");
         q.setHealth(3);
-        abilitySwitch(WornBackpack.get(q), Ability.WARDEN, true);
+        put(WornBackpack.get(q), BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SCULK_CATALYST));
         Abilities.update(q, 30);
         check(q.getHealth() == 3 && q.getMaxHealth() == 24, "adding the hearts does not heal");
         var zombie = new net.minecraft.world.entity.monster.zombie.Zombie(q.level());
@@ -877,7 +854,7 @@ public class ServerTest implements ModInitializer {
 
         // blaze
         ServerPlayer plain = abilityPlayer("AbPlain", null);
-        q = abilityPlayer("AbBlaze", Ability.BLAZE);
+        q = abilityPlayer("AbBlaze", Items.BLAZE_ROD);
         loaded(plain);
         loaded(q);
         check(plain.hurtServer(plain.level(), plain.damageSources().fall(), 5) && plain.getHealth() == 15, "without the ability a fall hurts");
@@ -887,7 +864,7 @@ public class ServerTest implements ModInitializer {
                 "blaze: a small fireball is removed and does nothing");
 
         // lapis: orbs only, and only what is left after Mending
-        q = abilityPlayer("AbLapis", Ability.LAPIS);
+        q = abilityPlayer("AbLapis", Items.LAPIS_BLOCK);
         check(Abilities.orbXp(q, 10, 0.0) == 20 && Abilities.orbXp(q, 10, 0.5) == 10 && Abilities.orbXp(plain, 10, 0.0) == 10, "lapis: 15% double");
         Ability.LAPIS.config().addProperty("chance", 1.0);
         orb(q, 7);
@@ -900,7 +877,7 @@ public class ServerTest implements ModInitializer {
         Ability.LAPIS.config().addProperty("chance", 0.15);
 
         // spider: sliding down a wall resets the fall, only for clients that climb
-        q = abilityPlayer("AbSpider", Ability.SPIDER);
+        q = abilityPlayer("AbSpider", Items.SPIDER_EYE);
         q.horizontalCollision = true;
         q.fallDistance = 12;
         Abilities.holdWall(q, false);
@@ -909,7 +886,7 @@ public class ServerTest implements ModInitializer {
         check(kept && q.fallDistance == 0, "spider: no fall while holding a wall (with the mod)");
 
         // squid night vision in water only
-        q = abilityPlayer("AbSquid", Ability.SQUID);
+        q = abilityPlayer("AbSquid", Items.GLOW_INK_SAC);
         var pos = net.minecraft.core.BlockPos.containing(8.5, 100, 8.5);
         q.level().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
         fluids(q);
@@ -923,7 +900,7 @@ public class ServerTest implements ModInitializer {
         check(wet && grace && !q.hasEffect(MobEffects.NIGHT_VISION), "squid: night vision in the water, short grace, then gone");
 
         lookIcon();
-        // the window: the ability switches. Food is plain storage, nothing fills a retired slot
+        // the window: one item stays in the slot, comes back, and storing food does not fill it
         q = newPlayer("AbMenu");
         bag = ModItems.backpack();
         q.getInventory().setItem(10, new ItemStack(Items.SWEET_BERRIES, 5));
@@ -931,34 +908,18 @@ public class ServerTest implements ModInitializer {
         var before = census(q);
         m.quickMoveStack(q, playerMenuSlot(q, m, 10));
         check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).isEmpty() && BackpackData.read(bag).get(0).getCount() == 5,
-                "shift-click on the storage page just stores the food");
+                "on the storage page shift-click just stores the food");
         m.quickMoveStack(q, 0);
         m.showPage(1);
         int from = -1;
         for (int i = 0; i < q.getInventory().getContainerSize(); i++) if (q.getInventory().getItem(i).is(Items.SWEET_BERRIES)) from = i;
         m.clicked(playerMenuSlot(q, m, from), 0, ContainerInput.QUICK_MOVE, q);
-        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).isEmpty() && BackpackData.read(bag).get(0).getCount() == 5 && q.getInventory().getItem(from).isEmpty()
-                && census(q).equals(before), "on the powers page shift-click stores it too: no ability slot any more");
-        for (Ability a : Ability.values()) {
-            int cell = BackpackView.U_ABILITY + a.ordinal();
-            var shown = m.getSlot(cell).getItem();
-            check(shown.is(a.icon()) && ModItems.isUiFiller(shown) && !m.abilityOn(a) && shown.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) == null,
-                    "ability " + a.id() + ": the switch starts off (no glint)");
-            m.clicked(cell, 0, ContainerInput.PICKUP, q);
-            shown = m.getSlot(cell).getItem();
-            check(m.abilityOn(a) && Boolean.TRUE.equals(shown.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE)) && shown.getHoverName().getString().contains("ON"),
-                    "ability " + a.id() + ": a click turns it on");
-            check(m.getCarried().isEmpty() && census(q).equals(before), "ability " + a.id() + ": a click takes nothing");
-        }
-        check(BackpackLayout.TOTAL == BackpackData.read(bag).size() && java.util.Arrays.stream(Ability.values()).allMatch(m::abilityOn), "all eleven are on, independent of the powers");
-        check(Backpacks.upgrades(bag).isEmpty(), "abilities never turn a power on");
-        Ability.FOX.config().addProperty("enabled", false);
-        m.refreshUi();
-        check(m.getSlot(BackpackView.U_ABILITY + Ability.FOX.ordinal()).getItem().is(Items.BARRIER)
-                && !BackpackAccess.toggleAbility(q, Ability.FOX) && m.abilityOn(Ability.FOX), "an ability the server turned off shows a barrier and cannot be toggled");
-        Ability.FOX.config().addProperty("enabled", true);
-        m.clicked(BackpackView.U_ABILITY + Ability.FOX.ordinal(), 0, ContainerInput.PICKUP, q);
-        check(!m.abilityOn(Ability.FOX), "and works again once the server allows it");
+        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).getCount() == 1 && q.getInventory().getItem(from).getCount() == 4
+                && BackpackData.read(bag).get(0).isEmpty(), "on the upgrades page shift-click installs exactly one");
+        m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
+        check(m.getCarried().is(Items.SWEET_BERRIES) && m.getCarried().getCount() == 1 && census(q).equals(before), "and it can be taken back");
+        m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
+        check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).getCount() == 1 && census(q).equals(before), "or put back by clicking");
         q.closeContainer();
     }
 
@@ -2422,11 +2383,8 @@ public class ServerTest implements ModInitializer {
                 mapped &= ModItems.isUiFiller(cell.getItem()) && cell.getItem().is(u.icon()) && cell.getContainerSlot() >= 1000 && !m.upgradeOn(u)
                         && cell.getItem().get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE) == null && cell.getItem().getHoverName().getString().contains("OFF");
             }
-            for (Ability a : Ability.values()) {
-                var cell = m.getSlot(BackpackView.U_ABILITY + a.ordinal());
-                mapped &= ModItems.isUiFiller(cell.getItem()) && cell.getItem().is(a.icon()) && cell.getContainerSlot() >= 1000 && !m.abilityOn(a);
-            }
-            check(mapped, tag + "five power and eleven ability switches, all off, none a real slot");
+            mapped &= m.getSlot(BackpackView.U_ABILITY).getContainerSlot() == BackpackLayout.ABILITY_SLOT;
+            check(mapped, tag + "five power switches, all off, none a real slot; the ability slot (117) is still real");
             // MouseTweaks protects the rows of our window that hold a button marked lumenbackpacks_ui: keep one in every row
             check(everyRowMarked(m), tag + "powers page: every row has a marked button");
             m.clicked(0, 0, ContainerInput.PICKUP, q);
@@ -2487,7 +2445,6 @@ public class ServerTest implements ModInitializer {
         var all = BackpackData.read(full);
         for (int i = 0; i < 108; i++) all.set(i, new ItemStack(Items.STONE, 64));
         all.set(108, new ItemStack(Items.BEACON));
-        all.set(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES));
         BackpackData.write(full, all);
         m = openBag(q, full);
         m.showPage(1);
@@ -2495,9 +2452,6 @@ public class ServerTest implements ModInitializer {
         check(m.getCarried().is(Items.BEACON) && BackpackData.read(full).get(108).isEmpty(), "the retired power slot gives its leftover back");
         m.clicked(BackpackView.U_LEFTOVER, 0, ContainerInput.PICKUP, q);
         check(m.getCarried().is(Items.BEACON) && BackpackData.read(full).get(108).isEmpty(), "and takes nothing back");
-        m.setCarried(ItemStack.EMPTY);
-        m.clicked(BackpackView.U_LEFTOVER - 1, 0, ContainerInput.PICKUP, q);
-        check(m.getCarried().is(Items.SWEET_BERRIES) && BackpackData.read(full).get(BackpackLayout.ABILITY_SLOT).isEmpty(), "the old ability slot gives its item back too");
         m.setCarried(ItemStack.EMPTY);
         q.closeContainer();
     }
@@ -2651,8 +2605,7 @@ public class ServerTest implements ModInitializer {
         BackpackMenu m = openBag(o, berriesBag);
         var shown = exact(BackpackData.read(berriesBag));
         check(shown.equals(noGems(openBefore)), "gems: opening the window shows everything but the gems; the ability item is not lost " + shown + " vs " + noGems(openBefore));
-        check(BackpackData.read(berriesBag).get(BackpackLayout.ABILITY_SLOT).isEmpty()
-                && BackpackData.read(berriesBag).subList(0, 108).stream().anyMatch(i -> i.is(Items.SWEET_BERRIES)), "gems: the old ability item moved to a free storage slot");
+        check(BackpackData.read(berriesBag).get(BackpackLayout.ABILITY_SLOT).is(Items.SWEET_BERRIES), "gems: the vanilla ability item stays in slot 117, untouched");
         o.closeContainer();
         check(!Gems.has(berriesBag) && exact(rawOf(berriesBag)).equals(noGems(openBefore)), "gems: closing saved the backpack clean, nothing else changed");
 

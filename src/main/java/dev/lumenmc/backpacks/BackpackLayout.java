@@ -12,11 +12,11 @@ import net.minecraft.world.item.ItemStack;
  * <li>{@code 109..111} the first three tool slots (the other two are {@code 118..119});</li>
  * <li>{@code 112..116} retired (0.14.0): the five gem slots of the powers. Powers are per-player switches now and the gems are deleted
  * wherever they turn up ({@link Gems});</li>
- * <li>{@code 117} retired (0.14.0): the ability slot. Abilities are switches too; a vanilla item left there is moved to free storage;</li>
+ * <li>{@code 117} the ability slot: one vanilla item that gives its {@code ability.Ability} while the backpack is worn (unchanged);</li>
  * <li>{@code 118..119} tool slots 4 and 5.</li>
  * </ul>
  * The indexes are fixed, so growing the storage never moves anything, and the retired slots stay in the saved layout ({@link #TOTAL} is
- * still 120) so no saved index changes. They accept nothing; what an older version left in one is moved out by {@code BackpackData#read}.
+ * still 120) so no saved index changes. They accept nothing; what an older version left in one (108, 112..116) is moved out by {@code BackpackData#read}.
  * The chest window shows at most {@link #VISIBLE_ROWS} storage rows (+ one control row); the rest is reached by scrolling. In this code
  * "visible" always means what the window shows now, "total"/"effective" means what the backpack holds.
  * Layout 1 (0.1 - 0.3, power/tool at 45/46) and layout 2 (0.4, power at 108) are converted by {@link BackpackData#read}.

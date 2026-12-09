@@ -56,7 +56,7 @@ public final class BackpackTooltip {
             }
             if (totals.size() > shown) out.add(gray("lumenbackpacks.tooltip.more", MORE, true, totals.size() - shown));
         }
-        // the switches that are on (all start off): one line per power, one per ability
+        // the powers switched on (all start off), then the ability of the ability slot
         ItemStack bag = backpack;
         for (Upgrade u : Upgrade.values()) {
             if (!Powers.isOn(bag, u.id())) continue;
@@ -64,8 +64,8 @@ public final class BackpackTooltip {
                             Component.translatableWithFallback(u.nameKey(), u.englishName()))
                     .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA)));
         }
-        for (Ability ability : Ability.values()) {
-            if (!Powers.isOn(bag, ability.stateId())) continue;
+        Ability ability = Ability.of(items.get(BackpackLayout.ABILITY_SLOT));
+        if (ability != null) {
             out.add(Component.translatableWithFallback("lumenbackpacks.tooltip.ability", ABILITY,
                             Component.translatableWithFallback(ability.nameKey(), ability.englishName()))
                     .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.LIGHT_PURPLE)));

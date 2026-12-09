@@ -12,12 +12,12 @@ One backpack, many skins. Wear it on your back, open it with a key or a button, 
 - **One item, many looks.** Open the backpack, press **Look**, pick a skin (17 built in: 8 colours plus dragon, enderman, fox, netherite, creeper, bee, wolf, warden and bat; only cosmetic) and optionally give it a name. The skin shows on your back for everyone.
 - **Wear it:** right click with it in hand (when the back slot is free; Shift + right click opens it instead, and with a backpack already worn right click opens the carried one). It goes in its own back slot, so it does not compete with armor, an elytra or the offhand. Also the **wear button** in its window and, with the mod, a **W** button next to the inventory.
 - **Opens with** right click (see above), `/backpack` (opens the worn one, or the first carried; `/backpack wear`, `/backpack takeoff`), and, with the mod, a key (Controls > LumenBackpacks, **unbound by default**: no mod of ours claims a default key, pick one yourself) or the backpack button next to your inventory.
-- **Inside:** 27, 54, 81 or 108 slots of storage (server config, default 108; the window shows 5 rows and scrolls), **5 tool slots**, **switches for 5 powers and 11 abilities** (no items, see Powers and Abilities). Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
+- **Inside:** 27, 54, 81 or 108 slots of storage (server config, default 108; the window shows 5 rows and scrolls), **5 tool slots**, **switches for the 5 powers** (no items, see Powers) and an **ability slot** (see Abilities). Shulker boxes go inside and keep working; backpacks never go inside backpacks, shulkers or bundles (not even a shulker that holds a backpack).
 - **Removing a mod:** items of a removed mod that sit inside a backpack disappear (as in a shulker box); the backpack and everything else stay. Back up the world first.
 - **Data limit:** a backpack holds at most 1 MB of item data. Normal items never get close (108 shulkers of enchanted tools are about 0.12 MB); hundreds of custom heads or long books are refused.
 - **One per player** (see below).
 - **Safe:** every change is saved on the spot, nothing is ever lost or duplicated. If you die the worn backpack drops as an item with everything in it (an item that fire, cactus and explosions cannot destroy, though it despawns like any drop; `keepInventory` is respected).
-- **Tooltip** (item lore, rebuilt on every change) lists the biggest item totals and the powers and abilities that are on.
+- **Tooltip** (item lore, rebuilt on every change) lists the biggest item totals, the powers that are on and the ability.
 - **Recipe:** 6 leather, 1 string, 1 chest (data pack file `data/lumenbackpacks/recipe/backpack.json`, replace it freely).
 - Translations: en_us, es_ar (server messages follow the player's game language).
 
@@ -54,7 +54,7 @@ Open the backpack and press **Powers** (the book): one switch per power, all **O
 | Ender Chest | Button **Ender chest** in the backpack window (a vanilla ender chest item) and **Shift + the open key** open your own ender chest (follows LumenEnderChest's rules when that mod is installed) |
 | AutoSwitch | Puts the best tool (mining) or sword/axe (attacking) of your hotbar and the **5 tool slots** in your hand, and puts things back when you stop (see AutoSwitch) |
 
-**The old gems are gone (0.14.0).** The power items of 0.13 and older no longer exist: no item, no recipe, no model, no texture. Any old gem found anywhere (the old power slots of a backpack, inventory, cursor, ender chest, chests and other containers, shulker boxes and bundles, backpacks inside any of them, items on the ground) is **deleted silently** and nothing else is touched: a container with gems loses only the gems, every other item stays in its own slot. Players are checked when they join and twice a second; a container is checked when its chunk loads and when a player opens it. Old backpacks keep the same saved layout (120 slots, no index moved); the retired slots accept nothing. A vanilla item left in the old ability slot is moved to the first free storage slot (or stays in the slot, and the powers page gives it back). Old on/off states are not kept: everything starts off.
+**The old gems are gone (0.14.0).** The power items of 0.13 and older no longer exist: no item, no recipe, no model, no texture. Any old gem found anywhere (the old power slots of a backpack, inventory, cursor, ender chest, chests and other containers, shulker boxes and bundles, backpacks inside any of them, items on the ground) is **deleted silently** and nothing else is touched: a container with gems loses only the gems, every other item stays in its own slot. Players are checked when they join and twice a second; a container is checked when its chunk loads and when a player opens it. Old backpacks keep the same saved layout (120 slots, no index moved); the retired slots accept nothing. The ability slot (117) is NOT retired and is untouched. Old on/off states are not kept: everything starts off.
 
 Optional: LumenEnderChest. The totem power needs no other mod; with the standalone LumenTotemRefill also installed nothing is refilled twice (both only fill an empty offhand).
 
@@ -66,9 +66,9 @@ Options (all in `config/lumenbackpacks.json`, under `powers`):
 - `lumenbackpacks:autoswitch`: `blocks` (true), `weapons` (true), `returnToPrevious` (true), `returnDelayTicks` (30), `minDurability` (5), `preferSilkTouchAndFortune` (true), `pauseWhenSneaking` (false).
 
 ## Abilities
-Below the powers, the powers page has eleven **ability switches**, all OFF until you turn them on (since 0.14.0 no item is needed: the ability slot is retired). Any number can be on at once, and only a **worn** backpack gives them. Click a switch to flip it. The server can turn any of them off (`abilities.<id>.enabled`).
+The powers page also has the **ability slot**: leave ONE of these items in it and wear the backpack. The item stays there (it is not used up) and you get it back by taking it out. Only a **worn** backpack gives its ability, one at a time. Shift-click puts the item there only while the powers page is shown. (Abilities are NOT switches: they work as in 0.13.)
 
-| Switch icon | Ability | What it does |
+| Item (default) | Ability | What it does |
 |---|---|---|
 | Sweet berries | Fox | Speed II |
 | Spider eye | Spider | Climb walls by walking into them (**needs the mod on your game**); sliding down is not a fall |
@@ -82,7 +82,7 @@ Below the powers, the powers page has eleven **ability switches**, all OFF until
 | Dragon's breath | Dragon | Regeneration I and Strength I |
 | Sculk catalyst | Warden | +2 hearts (they come empty); what you hit in melee gets Slowness II for 2 s |
 
-Nothing is permanent: the effects are short and renewed, and they end when the switch goes off or the backpack comes off, on death and on leaving. Effects from potions, beacons or commands are never removed or weakened. After logging in again the Warden hearts come back empty. Config: `abilities.<fox|spider|...>` with `enabled` (an old `item` entry is ignored) and, where it applies, `extraReach`, `chance`, `extraHealth`, `slownessSeconds`.
+Nothing is permanent: the effects are short and renewed, and they end when the item or the backpack comes off, on death and on leaving. Effects from potions, beacons or commands are never removed or weakened. After logging in again the Warden hearts come back empty. Config: `abilities.<fox|spider|...>` with `enabled`, `item` and, where it applies, `extraReach`, `chance`, `extraHealth`, `slownessSeconds`.
 
 ## AutoSwitch
 - **Mining:** it switches only to something better than what you hold: first what gets the drops, then Silk Touch / Fortune on the blocks of the tags `lumenbackpacks:autoswitch_silk` / `autoswitch_fortune` (data packs can edit them), then speed (Efficiency included). **Attacking:** the sword or axe with the most damage per second against that mob. A mace, trident or spear in hand is never swapped away; nor is a totem.
@@ -106,7 +106,7 @@ Nothing is registered (no Item, MenuType, DataComponentType, block, block entity
 |---|---|---|
 | Backpack item | custom icon per skin, name and tooltip in your language | a **chest** named "Backpack" with a lore summary of what is inside (English text; Spanish text comes only from the mod's lang file) |
 | Window | the same chest window plus a **Look** button (skin picker, name) to its right | the vanilla chest window: up to 5 storage rows, then a **control row** at the bottom (scroll with its up/down buttons) |
-| Control row | same | look (click: next skin, right click: previous), wear / take off, **one scroll button** (click: a row down, right click: a row up, Shift-click: the end), **5 tool slots**, **Powers** / Back (right click on Back: the other page). The powers page holds the switches, the straw bed button and the ender chest button. Labels follow the player's game language (the server picks English or Spanish). `fiveToolRow: false` brings back the 0.12 row (3 tools, scroll up / down, ender in the row) |
+| Control row | same | look (click: next skin, right click: previous), wear / take off, **one scroll button** (click: a row down, right click: a row up, Shift-click: the end), **5 tool slots**, **Powers** / Back (right click on Back: the other page). The powers page holds the switches, the ability slot, the straw bed button and the ender chest button. Labels follow the player's game language (the server picks English or Spanish). `fiveToolRow: false` brings back the 0.12 row (3 tools, scroll up / down, ender in the row) |
 | Scrolling | mouse wheel over the window (`scroll_v3`, validated and rate limited by the server), plus the buttons | the control row buttons |
 | On your back | the skin model, for you and others | nothing is drawn (it is a chest in a hidden slot) |
 | Key / inventory buttons | yes | no: use right click with the item in hand, or `/backpack` |
@@ -140,7 +140,7 @@ The window is a vanilla chest window, so it shows at most **5 storage rows plus 
 - **With the mod:** the mouse wheel over the window scrolls too.
 - Shift-click from your inventory fills the *whole* backpack (hidden rows too); clicks, double click, drag, number keys and swap act on the real slot you see.
 - Effective size of each backpack = max(config, what its last occupied slot needs rounded up to 27). Items are never lost when the config changes.
-- Tools live at fixed slots 109..111 and 118..119 of the container; 108 and 112..117 are retired ([docs/API.md](docs/API.md)). Backpacks from older versions are converted the first time they are read: old gems are deleted, leftover vanilla items in a retired slot move to free storage. Do not downgrade the mod after that (older versions ignore the new slots and would drop them on the next change).
+- Tools live at fixed slots 109..111 and 118..119 of the container, the ability at 117; 108 and 112..116 are retired ([docs/API.md](docs/API.md)). Backpacks from older versions are converted the first time they are read: old gems are deleted, leftover vanilla items in a retired slot move to free storage. Do not downgrade the mod after that (older versions ignore the new slots and would drop them on the next change).
 
 ## Migration claim
 An offline tool can leave `<world>/lumenbackpacks/migration/<player uuid>.nbt` (compressed NBT: `version:1`, `source`, `type`, `items` = the game's ItemStack codec, flat list, `claimed:false`). When that player joins, the items go into **one** LumenBackpacks backpack of 54 slots (a skin named like `type` if it exists), worn if nothing is worn (`claimEquip`), else in the inventory (the feet when full). What does not fit in the slots goes into new shulker boxes inside it; shulker boxes already in the claim are never nested. One backpack per player: a player who already has one keeps the claim waiting, and whatever not even that holds stays in the file (`items` = what is left, `originalItems` = everything) until they have none and join again. The file is marked `claimed:true` + `claimedAt` (atomic write, **before** delivering; reverted if delivery throws) and kept as a backup. Invalid items are logged and skipped; the log lists every item count. If the server dies exactly between marking and giving, nothing is given twice: set `claimed` back to `false` by hand to retry. Traveler's Backpack converter: [tools/TRAVELERS_MIGRATION.md](tools/TRAVELERS_MIGRATION.md).

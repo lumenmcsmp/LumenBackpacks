@@ -87,10 +87,6 @@ public class BackpackMenu extends ChestMenu {
         return Powers.isOn(container.owner(), upgrade.id());
     }
 
-    /** The player's on/off switch of an ability (off until they turn it on). */
-    public boolean abilityOn(Ability ability) {
-        return Powers.isOn(container.owner(), ability.stateId());
-    }
 
     /** 0 = storage rows, 1 = upgrades page. */
     public int page() {
@@ -223,7 +219,8 @@ public class BackpackMenu extends ChestMenu {
                 .append(skin).append('|').append(worn).append('|').append(ender)
                 .append('|').append(Config.INSTANCE.strawBed.enabled).append(Config.INSTANCE.strawBed.requireHayBale);
         for (Upgrade u : Upgrade.values()) sig.append('|').append(upgradeOn(u)).append(PowerRegistry.isEnabled(u.id()));
-        for (Ability a : Ability.values()) sig.append('|').append(abilityOn(a)).append(a.enabled());
+        sig.append('|').append(ItemStack.hashItemAndComponents(container.getItem(BackpackLayout.ABILITY_SLOT)));
+        for (Ability a : Ability.values()) sig.append(a.enabled());
         sig.append('|').append(BackpackData.tag(bag, BackpackFilters.KEY).hashCode()).append(Config.INSTANCE.overflow.enabled).append(Config.INSTANCE.voidItems.enabled);
         if (sig.toString().equals(uiSignature)) return;
         uiSignature = sig.toString();
@@ -258,12 +255,9 @@ public class BackpackMenu extends ChestMenu {
             return;
         }
         view.setFiller(BackpackView.U_FILTERS, UiItems.filters(lang));
-        view.setFiller(BackpackView.U_HEADER, UiItems.togglesHeader(lang));
+        view.setFiller(BackpackView.U_ABILITY_LABEL, UiItems.abilityLabel(lang, container.getItem(BackpackLayout.ABILITY_SLOT)));
         for (Upgrade u : Upgrade.values()) {
             view.setFiller(BackpackView.U_POWER + u.ordinal(), UiItems.powerToggle(lang, u, upgradeOn(u), !PowerRegistry.isEnabled(u.id())));
-        }
-        for (Ability a : Ability.values()) {
-            view.setFiller(BackpackView.U_ABILITY + a.ordinal(), UiItems.abilityToggle(lang, a, abilityOn(a), !a.enabled()));
         }
         if (Config.INSTANCE.strawBed.enabled) view.setFiller(BackpackView.U_BED, UiItems.strawBed(lang, Config.INSTANCE.strawBed.requireHayBale));
         if (mode == BackpackView.MODE_ROW) view.setFiller(BackpackView.U_ENDER, UiItems.ender(lang, ender));
@@ -375,14 +369,9 @@ public class BackpackMenu extends ChestMenu {
                 return;
             }
             int u = slot - BackpackView.U_POWER;
-            int a = slot - BackpackView.U_ABILITY;
             if (view.page() == 1 && u >= 0 && u < Upgrade.values().length) {
                 if (BackpackAccess.toggleUpgrade(owner, Upgrade.values()[u])) click(upgradeOn(Upgrade.values()[u]));
                 else sound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value(), 0.8f); // the server turned it off
-            }
-            else if (view.page() == 1 && a >= 0 && a < Ability.values().length) {
-                if (BackpackAccess.toggleAbility(owner, Ability.values()[a])) click(abilityOn(Ability.values()[a]));
-                else sound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BASS.value(), 0.8f);
             }
             else if (view.page() == 1 && slot == BackpackView.U_ENDER && view.mode() == BackpackView.MODE_ROW) {
                 if (worn() && owner != null && EnderChestPower.available(owner)) BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
@@ -450,6 +439,15 @@ public class BackpackMenu extends ChestMenu {
         if (index < controlEnd) {
             if (!moveItemStackTo(stack, controlEnd, slots.size(), true)) return ItemStack.EMPTY;
         } else {
+            // vanilla items: only on the upgrades page, or storing food would fill the ability slot by itself. Returning EMPTY stops
+            // vanilla from calling again, so the rest of the stack stays in the inventory.
+            if (view.page() == 1 && Ability.of(stack) != null && container.getItem(BackpackLayout.ABILITY_SLOT).isEmpty()
+                    && BackpackSize.fits(container.getItems(), BackpackLayout.ABILITY_SLOT, stack)) {
+                container.setItem(BackpackLayout.ABILITY_SLOT, stack.split(1));
+                if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
+                else slot.setChanged();
+                return ItemStack.EMPTY;
+            }
             if (!stack.isEmpty()) insertIntoStorage(stack);
             if (stack.getCount() == copy.getCount()) return ItemStack.EMPTY;
         }
