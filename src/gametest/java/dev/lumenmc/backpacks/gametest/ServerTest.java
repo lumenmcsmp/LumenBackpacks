@@ -2132,6 +2132,8 @@ public class ServerTest implements ModInitializer {
             Config.INSTANCE.storageSlots = round == 2 ? 108 : savedSlots; // round 2: a 108-slot backpack, scrolling, a config change mid-run
             inv.clearContent();
             ItemStack target = bag;
+            final int theRound = round;
+            dev.lumenmc.backpacks.WideUi.wants = pl -> theRound == 1; // round 1 is the wide window: every row at once
             if (round == 0) {
                 BackpackAccess.openWorn(p);
             } else {
@@ -2143,6 +2145,8 @@ public class ServerTest implements ModInitializer {
             }
             BackpackMenu m = menu();
             check(m != null, "fuzz round " + round + ": menu open");
+            if (round == 1) check(m.data().wide() && m.getType() == net.minecraft.world.inventory.MenuType.GENERIC_9x6 && m.maxScroll() == 0
+                    && m.visibleStorageSlots() == m.totalStorageSlots() && m.slots.size() == m.totalStorageSlots() + 9 + 36, "fuzz round 1: the wide window shows every row, no scrolling");
             if (round == 2) {
                 check(m.totalStorageSlots() == 108 && m.maxScroll() == 7, "fuzz round 2: a 108-slot backpack (45 shown, scrolls 7 rows)");
                 m.serverContainer().setItem(100, new ItemStack(Items.EMERALD, 12));
@@ -2186,7 +2190,7 @@ public class ServerTest implements ModInitializer {
                         }
                     }
                 }
-                if (rnd.nextInt(30) == 0) m.showPage(1 - m.page());
+                if (rnd.nextInt(30) == 0) m.showPage(rnd.nextInt(3));
                 if (m.maxScroll() > 0 && rnd.nextInt(10) == 0) {
                     switch (rnd.nextInt(5)) {
                         case 0 -> m.scrollBy(1);

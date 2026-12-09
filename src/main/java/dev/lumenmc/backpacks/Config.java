@@ -55,6 +55,9 @@ public final class Config {
         public boolean requireHayBale = false;
     }
 
+    /** Clients with the mod may get the wide window (all rows at once, no scrolling) when they ask for it. */
+    public boolean wideWindow = true;
+
     /** "Save in backpack": what does not fit your inventory goes into the worn backpack. */
     public Overflow overflow = new Overflow();
 

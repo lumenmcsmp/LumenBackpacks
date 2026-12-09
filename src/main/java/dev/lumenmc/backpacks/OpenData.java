@@ -12,8 +12,9 @@ import net.minecraft.resources.Identifier;
  * @param worn        the backpack is worn (so the window offers "take off"), not carried
  * @param skin        the skin shown now
  * @param name        the custom name ("" when none)
+ * @param wide        the wide window: every storage row at once, no scrolling (only for clients with the mod, see {@link WideUi})
  */
-public record OpenData(int size, boolean powerSlot, boolean toolSlot, int lockedSlot, boolean worn, Identifier skin, String name) {
+public record OpenData(int size, boolean powerSlot, boolean toolSlot, int lockedSlot, boolean worn, Identifier skin, String name, boolean wide) {
     /** Storage slots the backpack holds. */
     public int totalStorageSlots() {
         return size;
@@ -21,7 +22,7 @@ public record OpenData(int size, boolean powerSlot, boolean toolSlot, int locked
 
     /** Storage rows the window shows at once. */
     public int visibleRows() {
-        return BackpackLayout.visibleRows(size);
+        return wide ? size / BackpackLayout.COLUMNS : BackpackLayout.visibleRows(size);
     }
 
     /** Storage slots the window shows at once (menu slots 0..n-1). */

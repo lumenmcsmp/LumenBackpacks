@@ -91,12 +91,23 @@ public final class LumenBackpacksClient implements ClientModInitializer {
                 Minecraft.getInstance().setScreenAndShow(new ToolWheelScreen(payload.tools(), toolKey));
             }
         }));
+        // the wide window: announced just before the open packet, then told which page it shows
+        ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.WidePayload.TYPE,
+                (payload, ctx) -> ctx.client().execute(() -> WideClient.announce(payload.storageRows())));
+        ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.WidePagePayload.TYPE,
+                (payload, ctx) -> ctx.client().execute(() -> WideClient.page(Minecraft.getInstance(), payload.containerId(), payload.page())));
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            if (ClientPlayNetworking.canSend(dev.lumenmc.backpacks.net.WidePref.TYPE)) {
+                ClientPlayNetworking.send(new dev.lumenmc.backpacks.net.WidePref(ClientConfig.get().wideWindow));
+            }
+        });
         ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.ClimbPayload.TYPE,
                 (payload, ctx) -> ctx.client().execute(() -> ClientClimb.active = payload.climb()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientSkins.clear();
             ClientClimb.active = false;
             opened = null;
+            WideClient.reset();
         });
 
         ModelLayerRegistry.registerModelLayer(BackpackLayer.MODEL, BackpackModel::createLayer);

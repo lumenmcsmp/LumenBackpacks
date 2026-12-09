@@ -74,10 +74,12 @@ public final class BackpackAccess {
         boolean worn = ref instanceof BackpackRef.Worn;
         OpenData data = new OpenData(BackpackLayout.effectiveSize(cfg.storageSlots, container.getItems()), cfg.powerSlot, cfg.toolSlot,
                 ref instanceof BackpackRef.InSlot s ? s.slot() : -1, worn, skin == null ? LumenBackpacks.id("forest") : skin,
-                customName(stack));
-        // a plain vanilla chest window: every client can show it
+                customName(stack), WideUi.wants.test(player));
+        // a plain vanilla chest window: every client can show it (clients with the mod and the option get all rows at once)
+        if (data.wide()) WideUi.announce(player, data.visibleRows() + 1);
         player.openMenu(new SimpleMenuProvider((id, inv, p) -> new BackpackMenu(id, inv, data, container, ref), stack.getHoverName()));
         boolean open = player.containerMenu instanceof BackpackMenu;
+        if (data.wide() && !open) WideUi.announce(player, 0);
         // clients that have the mod add their own buttons on top of the vanilla window
         if (open && ServerPlayNetworking.canSend(player, OpenedPayload.TYPE)) {
             ServerPlayNetworking.send(player, new OpenedPayload(player.containerMenu.containerId, worn, data.skin(), data.name()));

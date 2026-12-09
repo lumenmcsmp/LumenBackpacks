@@ -34,6 +34,9 @@ Both work with the **worn** backpack only, for survival players, and have a swit
 - **Void** (off by default): an item you pick up whose type is on your Void list is discarded. No trash can, nothing is kept. An empty list never discards anything, not even as a black list.
 - **Filters page**: open it with a right click on the book of the control row (or the hopper button on the upgrades page). Each function has its switch (green ON / red OFF), a white/black list button and ghost item slots: click with an item on the cursor to add its type, click with an empty cursor to remove it. Ghosts are vanilla items marked in `custom_data` and can never be taken out. The lists live in the backpack's `custom_data`.
 
+## Wide window
+With the mod on the client (and the server not turning it off with `wideWindow: false`), the backpack opens as its own screen: all storage rows at once, **12 columns x 9 rows** by default (108 slots fit exactly), the control buttons stacked in one column at the right. Change it in `config/lumenbackpacks-client.json`: `wideWindow` (`false` = the scrolling chest), `wideColumns` (6 to 18, default 12), `wideRows` (default 9); if the rows or your screen height do not hold the whole backpack, more columns are used. Players without the mod see the vanilla scrolling chest window, unchanged.
+
 ## Tool belt wheel
 With the mod on the client: assign **Tool belt wheel** in Controls (no default key), hold it, move the mouse towards one of the five tool slots and release. The tool goes to your main hand and what you held waits in that slot. The server validates it (worn backpack, tool slots on, no window open). Without the mod, AutoSwitch picks tools for you as before.
 
@@ -124,6 +127,7 @@ Things the server does so the chest does not behave like a chest: placing it is 
 | `strawBed` | see below | Straw bed button: `enabled` (`true`), `cooldownSeconds` (`10`, per player), `requireHayBale` (`false`; when `true` a use takes 1 hay bale from the open backpack or the inventory, only if the player really goes to sleep) |
 | `overflow` | `{enabled: true}` | Global switch of Save in backpack: when `false` nobody's pickups go to the backpack |
 | `voidItems` | `{enabled: true, notify: false}` | Global switch of Void; `notify` shows an action bar notice of what was discarded |
+| `wideWindow` | `true` | Let clients with the mod open the wide window (see below) |
 | `powers` | `{}` | One section per power with its own options (filled in by each power) |
 
 Client: `config/lumenbackpacks-client.json` (`showInventoryButton`, `showWornBackpacks`).

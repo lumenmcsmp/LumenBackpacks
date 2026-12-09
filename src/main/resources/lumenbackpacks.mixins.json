@@ -32,7 +32,8 @@
   "client": [
     "AbstractContainerScreenAccessor",
     "AvatarRendererMixin",
-    "ClimbMixin"
+    "ClimbMixin",
+    "WideMenuTypeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

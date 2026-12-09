@@ -46,7 +46,7 @@ public class BackpackMenu extends ChestMenu {
     private int scrollsInWindow;
 
     public BackpackMenu(int id, Inventory inventory, OpenData data, StackContainer container, BackpackRef ref) {
-        super(typeFor(data.visibleRows() + 1), id, inventory, new BackpackView(container, data), data.visibleRows() + 1);
+        super(data.wide() ? MenuType.GENERIC_9x6 : typeFor(data.visibleRows() + 1), id, inventory, new BackpackView(container, data), data.visibleRows() + 1);
         this.data = data;
         this.container = container;
         this.ref = ref;
@@ -97,6 +97,7 @@ public class BackpackMenu extends ChestMenu {
     public boolean showPage(int page) {
         if (!view.setPage(page)) return false;
         remapped();
+        if (owner != null && data.wide()) WideUi.page(owner, containerId, page);
         return true;
     }
 

@@ -68,7 +68,7 @@ public final class BackpackView implements Container {
     }
 
     public int maxScroll() {
-        return BackpackLayout.maxScroll(total);
+        return Math.max(0, total / BackpackLayout.COLUMNS - visible / BackpackLayout.COLUMNS);
     }
 
     /** 0 = storage, 1 = upgrades, 2 = filters. */

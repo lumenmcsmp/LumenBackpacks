@@ -22,6 +22,9 @@ public final class Net {
         PayloadTypeRegistry.serverboundPlay().register(ToolBeltRequest.TYPE, ToolBeltRequest.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ToolBeltPick.TYPE, ToolBeltPick.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ToolBeltPayload.TYPE, ToolBeltPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(WidePref.TYPE, WidePref.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(WidePayload.TYPE, WidePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(WidePagePayload.TYPE, WidePagePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SkinsPayload.TYPE, SkinsPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenedPayload.TYPE, OpenedPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ClimbPayload.TYPE, ClimbPayload.CODEC);
@@ -45,6 +48,8 @@ public final class Net {
         ServerPlayNetworking.registerGlobalReceiver(ToolBeltRequest.TYPE, (p, ctx) -> ctx.server().execute(() -> sendToolBelt(ctx.player())));
         ServerPlayNetworking.registerGlobalReceiver(ToolBeltPick.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> dev.lumenmc.backpacks.power.AutoSwitch.takeTool(ctx.player(), p.slot())));
+        ServerPlayNetworking.registerGlobalReceiver(WidePref.TYPE, (p, ctx) -> ctx.server().execute(() -> dev.lumenmc.backpacks.WideUi.prefer(ctx.player(), p.wide())));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> dev.lumenmc.backpacks.WideUi.forget(handler.getPlayer()));
         ServerPlayNetworking.registerGlobalReceiver(WearRequest.TYPE, (p, ctx) ->
                 ctx.server().execute(() -> BackpackAccess.toggleWear(ctx.player())));
         ServerPlayNetworking.registerGlobalReceiver(AppearanceRequest.TYPE, (p, ctx) ->
