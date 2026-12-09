@@ -98,8 +98,11 @@ public final class FoodRules {
     /**
      * The best candidate to eat now, or null. Candidates must already be {@link #edible}. A reserved item is skipped when eating it would
      * use up the last one the player has (counted over every candidate).
+     *
+     * <p>Nothing is wasted when possible: the best food (prefer list, then order) among those whose nutrition fits in {@code room} (the
+     * missing hunger points); when none fits, the smallest one.
      */
-    public static Candidate choose(List<Candidate> all, Settings cfg) {
+    public static Candidate choose(List<Candidate> all, Settings cfg, int room) {
         Map<Item, Integer> totals = new HashMap<>();
         for (Candidate c : all) totals.merge(c.stack().getItem(), c.stack().getCount(), Integer::sum);
         List<Candidate> ok = new ArrayList<>();
@@ -116,7 +119,9 @@ public final class FoodRules {
             case CHEAPEST -> Comparator.comparingInt((Candidate c) -> food(c).nutrition());
             case SLOT -> (a, b) -> 0;
         };
-        ok.sort(byPrefer.thenComparing(byOrder)); // stable: ties keep backpack order
+        Comparator<Candidate> best = byPrefer.thenComparing(byOrder);
+        Comparator<Candidate> byFit = Comparator.comparingInt(c -> food(c).nutrition() <= room ? 0 : food(c).nutrition());
+        ok.sort(byFit.thenComparing(best)); // stable: ties keep backpack order
         return ok.isEmpty() ? null : ok.get(0);
     }
 

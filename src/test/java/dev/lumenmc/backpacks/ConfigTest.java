@@ -31,6 +31,23 @@ class ConfigTest {
     }
 
     @Test
+    void oldAutofeedThresholdMovesOnceAndOtherValuesStay() {
+        for (int[] c : new int[][]{{14, 19}, {10, 10}, {18, 18}}) {
+            Config cfg = new Config();
+            JsonObject feed = new JsonObject();
+            feed.addProperty("hungerThreshold", c[0]);
+            feed.addProperty("message", true);
+            cfg.powers.put("lumenbackpacks:autofeed", feed);
+            cfg.fix();
+            assertEquals(c[1], feed.get("hungerThreshold").getAsInt());
+            assertTrue(feed.get("message").getAsBoolean(), "other values are untouched");
+            feed.addProperty("hungerThreshold", 14);
+            cfg.fix();
+            assertEquals(14, feed.get("hungerThreshold").getAsInt(), "chosen again after the upgrade: kept");
+        }
+    }
+
+    @Test
     void powerConfigKeepsUserValuesAndAddsMissingDefaults() {
         Config c = new Config();
         JsonObject user = new JsonObject();

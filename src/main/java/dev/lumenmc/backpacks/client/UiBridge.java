@@ -36,7 +36,7 @@ public final class UiBridge {
         }
     }
 
-    /** The "Look" button: the skin picker with LumenUI, else the next skin. */
+    /** The look icon: the skin picker with LumenUI, else the next skin. */
     public static void openLook(Screen from, BackpackLook look) {
         if (hasLumenUi()) {
             UiCalls.openSkinScreen(from, look);

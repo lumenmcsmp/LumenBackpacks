@@ -40,17 +40,14 @@ public final class LumenBackpacksClient implements ClientModInitializer {
 
     private static Opened opened;
 
-    /** Adds the "Look" button to the announced backpack window (any chest screen with that container id). */
+    /** Adds the mouse wheel scrolling to the announced backpack window (any chest screen with that container id). */
     private static void decorate(net.minecraft.client.gui.screens.Screen screen) {
         Opened o = opened;
         if (o == null || !(screen instanceof AbstractContainerScreen<?> acs) || !(acs.getMenu() instanceof ChestMenu)
                 || acs.getMenu().containerId != o.containerId()) return;
         AbstractContainerScreenAccessor win = (AbstractContainerScreenAccessor) screen;
-        Button look = Button.builder(Component.translatable("lumenbackpacks.button.look"), b -> UiBridge.openLook(screen, o.look()))
-                .size(70, 20).tooltip(Tooltip.create(Component.translatable("lumenbackpacks.button.look.tip"))).build();
-        UiBridge.addScreenButton(screen, "lumenbackpacks:look", "lumenbackpacks.button.look", look,
-                () -> new int[]{win.lumenbackpacks$leftPos() + win.lumenbackpacks$imageWidth() + 4, win.lumenbackpacks$topPos()});
-        // mouse wheel over the window scrolls the backpack rows (server validated); other clients use the control row buttons
+        // mouse wheel over the window scrolls the backpack rows (server validated); other clients use the control row buttons.
+        // The look picker opens from the control row icon (OpenLookPayload).
         net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseScroll(screen).register((sc, mx, my, dx, dy) -> {
             if (dy == 0 || !ClientPlayNetworking.canSend(ScrollRequest.TYPE)) return true;
             int l = win.lumenbackpacks$leftPos(), t = win.lumenbackpacks$topPos();
@@ -79,6 +76,13 @@ public final class LumenBackpacksClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(OpenedPayload.TYPE, (payload, ctx) -> ctx.client().execute(() -> {
             opened = new Opened(payload.containerId(), new BackpackLook(payload.skin(), payload.name()));
             if (Minecraft.getInstance().gui.screen() != null) decorate(Minecraft.getInstance().gui.screen());
+        }));
+        ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.OpenLookPayload.TYPE, (payload, ctx) -> ctx.client().execute(() -> {
+            var screen = Minecraft.getInstance().gui.screen();
+            if (!(screen instanceof AbstractContainerScreen<?> acs) || acs.getMenu().containerId != payload.containerId()) return;
+            BackpackLook look = new BackpackLook(payload.skin(), payload.name());
+            UiBridge.openLook(screen, look);
+            opened = new Opened(payload.containerId(), look); // so coming back to the window keeps its wheel scrolling
         }));
         ClientPlayNetworking.registerGlobalReceiver(dev.lumenmc.backpacks.net.ClimbPayload.TYPE,
                 (payload, ctx) -> ctx.client().execute(() -> ClientClimb.active = payload.climb()));

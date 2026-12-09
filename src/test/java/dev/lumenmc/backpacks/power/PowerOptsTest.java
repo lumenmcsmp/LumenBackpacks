@@ -45,7 +45,8 @@ class PowerOptsTest {
         }
         JsonObject m = PowerRegistry.defaultsOf(new MagnetPower());
         assertEquals(6.0, m.get("radius").getAsDouble(), "magnet radius defaults to 6 blocks");
-        assertEquals(14, PowerRegistry.defaultsOf(new AutofeedPower()).get("hungerThreshold").getAsInt(), "autofeed eats at 14/20 or below");
+        assertEquals(19, PowerRegistry.defaultsOf(new AutofeedPower()).get("hungerThreshold").getAsInt(), "autofeed eats whenever not full");
+        assertFalse(PowerRegistry.defaultsOf(new AutofeedPower()).get("message").getAsBoolean(), "autofeed is quiet by default");
     }
 
     @Test

@@ -269,7 +269,7 @@ public class BackpackMenu extends ChestMenu {
             return;
         }
         switch (slot - storage) {
-            case BackpackView.C_SKIN -> BackpackAccess.cycleSkin(owner, button == 1 ? -1 : 1);
+            case BackpackView.C_SKIN -> BackpackAccess.look(owner, button == 1 ? -1 : 1);
             case BackpackView.C_WEAR -> BackpackAccess.toggleWear(owner);
             case BackpackView.C_UP -> scrollBy(-step(button, input));
             case BackpackView.C_DOWN -> scrollBy(step(button, input));

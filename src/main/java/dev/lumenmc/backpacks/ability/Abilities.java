@@ -4,6 +4,7 @@ import dev.lumenmc.backpacks.BackpackData;
 import dev.lumenmc.backpacks.BackpackLayout;
 import dev.lumenmc.backpacks.LumenBackpacks;
 import dev.lumenmc.backpacks.WornBackpack;
+import dev.lumenmc.backpacks.mixin.MobEffectInstanceAccessor;
 import dev.lumenmc.backpacks.net.ClimbPayload;
 import dev.lumenmc.backpacks.power.Opts;
 import java.util.HashMap;
@@ -110,22 +111,25 @@ public final class Abilities {
     /** Brings effects, attributes and the climb flag in line with the active ability. Public so the headless test can drive it. */
     public static void update(ServerPlayer p, int now) {
         Ability a = active(p);
-        Map<Holder<MobEffect>, Boolean> wanted = new LinkedHashMap<>();
+        Map<Holder<MobEffect>, Integer> wanted = new LinkedHashMap<>();
         if (a != null) {
             switch (a) {
-                case FOX -> wanted.put(MobEffects.JUMP_BOOST, true);
-                case BAT -> wanted.put(MobEffects.NIGHT_VISION, true);
+                case FOX -> {
+                    wanted.put(MobEffects.SPEED, amplifier(MobEffects.SPEED));
+                    wanted.put(MobEffects.JUMP_BOOST, amplifier(MobEffects.JUMP_BOOST));
+                }
+                case BAT -> wanted.put(MobEffects.NIGHT_VISION, amplifier(MobEffects.NIGHT_VISION));
                 case SQUID -> {
-                    wanted.put(MobEffects.WATER_BREATHING, true);
+                    wanted.put(MobEffects.WATER_BREATHING, amplifier(MobEffects.WATER_BREATHING));
                     if (p.isInWater()) LAST_WET.put(p.getUUID(), now);
                     Integer wet = LAST_WET.get(p.getUUID());
-                    if (wet != null && now - wet <= WET_GRACE) wanted.put(MobEffects.NIGHT_VISION, true);
+                    if (wet != null && now - wet <= WET_GRACE) wanted.put(MobEffects.NIGHT_VISION, amplifier(MobEffects.NIGHT_VISION));
                 }
-                case MAGMA_CUBE -> wanted.put(MobEffects.FIRE_RESISTANCE, true);
-                case QUARTZ -> wanted.put(MobEffects.HASTE, true);
+                case MAGMA_CUBE -> wanted.put(MobEffects.FIRE_RESISTANCE, amplifier(MobEffects.FIRE_RESISTANCE));
+                case QUARTZ -> wanted.put(MobEffects.HASTE, amplifier(MobEffects.HASTE));
                 case DRAGON -> {
-                    wanted.put(MobEffects.REGENERATION, true);
-                    wanted.put(MobEffects.STRENGTH, true);
+                    wanted.put(MobEffects.REGENERATION, amplifier(MobEffects.REGENERATION));
+                    wanted.put(MobEffects.STRENGTH, amplifier(MobEffects.STRENGTH));
                 }
                 default -> {}
             }
@@ -157,37 +161,45 @@ public final class Abilities {
 
     // ---- effects ----
 
-    private static boolean isOurs(MobEffectInstance e) {
-        return e.isAmbient() && !e.isVisible() && !e.isInfiniteDuration() && e.getDuration() <= DURATION && e.getAmplifier() == 0;
+    /** The level we give each effect at (0 = I): Speed II for the fox, level I for the rest. */
+    private static int amplifier(Holder<MobEffect> effect) {
+        return effect.equals(MobEffects.SPEED) ? 1 : 0;
+    }
+
+    private static boolean isOurs(Holder<MobEffect> effect, MobEffectInstance e) {
+        return e.isAmbient() && !e.isVisible() && !e.isInfiniteDuration() && e.getDuration() <= DURATION && e.getAmplifier() == amplifier(effect);
     }
 
     private static MobEffectInstance instance(Holder<MobEffect> effect, int duration) {
-        return new MobEffectInstance(effect, duration, 0, true, false, true);
+        return new MobEffectInstance(effect, duration, amplifier(effect), true, false, true);
     }
 
     private static void give(ServerPlayer p, Holder<MobEffect> effect) {
         MobEffectInstance now = p.getEffect(effect);
         // one tick short of a multiple of 50: putting the item in again and again never heals at once
         if (now == null) p.addEffect(instance(effect, DURATION - 1));
-        else if (isOurs(now)) {
+        else if (isOurs(effect, now)) {
             if (now.getDuration() < REFRESH) p.addEffect(instance(effect, now.getDuration() + RENEW));
-        } else if (now.getAmplifier() == 0 && now.endsWithin(220)) {
-            p.addEffect(instance(effect, DURATION - 1)); // a potion about to run out: take over before night vision blinks
+        } else if (now.getAmplifier() < amplifier(effect) || now.getAmplifier() == amplifier(effect) && now.endsWithin(220)) {
+            // a weaker one (vanilla keeps it hidden underneath, see removeOurs) or a potion about to run out: take over
+            p.addEffect(instance(effect, DURATION - 1));
         } // anything else (potion, beacon, command) is at least as good: leave it alone
     }
 
     private static void removeOurs(ServerPlayer p, Holder<MobEffect> effect) {
         MobEffectInstance now = p.getEffect(effect);
-        if (now != null && isOurs(now)) p.removeEffect(effect);
+        if (now == null || !isOurs(effect, now)) return;
+        MobEffectInstance under = ((MobEffectInstanceAccessor) now).lumenbackpacks$hidden();
+        p.removeEffect(effect); // takes the weaker effect waiting underneath with it, so put that back
+        if (under != null) p.addEffect(under);
     }
 
     // ---- attributes ----
 
     private static void attributes(ServerPlayer p, @Nullable Ability a) {
-        double speed = a == Ability.FOX ? Opts.num(a.config(), "speedBonus", 0.1, 0, 1) : 0;
         double reach = a == Ability.ENDERMAN ? Opts.num(a.config(), "extraReach", 1, 0, 8) : 0;
         double health = a == Ability.WARDEN ? Opts.num(a.config(), "extraHealth", 4, 0, 20) : 0;
-        modifier(p, Attributes.MOVEMENT_SPEED, SPEED, speed, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        modifier(p, Attributes.MOVEMENT_SPEED, SPEED, 0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL); // the +10% of 0.7.x
         modifier(p, Attributes.BLOCK_INTERACTION_RANGE, BLOCK_REACH, reach, AttributeModifier.Operation.ADD_VALUE);
         modifier(p, Attributes.ENTITY_INTERACTION_RANGE, ENTITY_REACH, reach, AttributeModifier.Operation.ADD_VALUE);
         // extra max health never heals; when it goes away vanilla only trims health above the old maximum

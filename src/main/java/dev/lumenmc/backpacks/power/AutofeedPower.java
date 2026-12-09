@@ -40,7 +40,7 @@ public final class AutofeedPower implements BackpackPower {
     @Override
     public JsonObject defaultConfig() {
         JsonObject o = new JsonObject();
-        o.addProperty("hungerThreshold", 14); // eats when food level <= this (20 = full)
+        o.addProperty("hungerThreshold", 19); // eats when food level <= this (19 = whenever not full)
         o.addProperty("cooldownSeconds", 3);
         o.addProperty("order", "saturation"); // saturation | cheapest | slot
         o.add("prefer", Opts.array()); // item ids eaten first, in this order
@@ -49,7 +49,7 @@ public final class AutofeedPower implements BackpackPower {
         o.add("reserve", Opts.array()); // item ids never eaten down to the last one
         o.addProperty("allowGoldenApples", false);
         o.addProperty("useShulkers", true);
-        o.addProperty("message", true);
+        o.addProperty("message", false);
         return o;
     }
 
@@ -64,7 +64,7 @@ public final class AutofeedPower implements BackpackPower {
         ServerPlayer p = ctx.player();
         JsonObject cfg = ctx.config();
         if (!p.isAlive() || p.isSpectator() || p.getAbilities().invulnerable) return false;
-        if (p.getFoodData().getFoodLevel() > Opts.integer(cfg, "hungerThreshold", 14, 0, 20)) return false;
+        if (p.getFoodData().getFoodLevel() > Opts.integer(cfg, "hungerThreshold", 19, 0, 19)) return false;
         ServerLevel level = p.level();
         long now = level.getGameTime();
         long last = ctx.state().getLong(LAST_MEAL, Long.MIN_VALUE / 2);
@@ -84,7 +84,7 @@ public final class AutofeedPower implements BackpackPower {
                 if (FoodRules.edible(s, rules)) found.add(new FoodRules.Candidate(s, v, i));
             }
         }
-        FoodRules.Candidate pick = FoodRules.choose(found, rules);
+        FoodRules.Candidate pick = FoodRules.choose(found, rules, 20 - p.getFoodData().getFoodLevel());
         if (pick == null) return false;
         ItemStack sample = pick.stack().copyWithCount(1);
         List<ItemStack> taken = views.get(pick.viewIndex()).extract(s -> ItemStack.isSameItemSameComponents(s, sample), 1);
@@ -94,7 +94,7 @@ public final class AutofeedPower implements BackpackPower {
         Component name = meal.getHoverName();
         ItemStack left = meal.finishUsingItem(level, p); // vanilla: effects, nutrition, stats, use remainder (bowl...)
         if (!left.isEmpty()) p.handleExtraItemsCreatedOnUse(left);
-        if (Opts.bool(cfg, "message", true)) BackpackAccess.msg(p, "lumenbackpacks.msg.autofeed", name.getString());
+        if (Opts.bool(cfg, "message", false)) BackpackAccess.msg(p, "lumenbackpacks.msg.autofeed", name.getString());
         return true;
     }
 }

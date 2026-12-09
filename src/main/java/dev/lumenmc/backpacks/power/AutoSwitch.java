@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -28,6 +29,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
@@ -57,18 +59,45 @@ public final class AutoSwitch {
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
 
+    /** The player picked another slot during a hotbar switch: going back to the tool's slot leads to the slot they had before. */
+    private static final class Choice {
+        final ServerPlayer player;
+        final int tool, back;
+        final Item item;
+        long holdUntil; // while they keep mining/attacking, their choice is respected: no switching
+        boolean jump; // the tool slot was selected again: go back once vanilla has applied it
+
+        Choice(ServerPlayer player, int tool, int back, long holdUntil) {
+            this.player = player;
+            this.tool = tool;
+            this.back = back;
+            this.item = player.getInventory().getItem(tool).getItem();
+            this.holdUntil = holdUntil;
+        }
+    }
+
+    private static final Map<UUID, Choice> OVERRIDES = new HashMap<>();
+
     private AutoSwitch() {}
 
     public static void init() {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (!OVERRIDES.isEmpty()) for (Choice o : new ArrayList<>(OVERRIDES.values())) jumpBack(o.player);
             if (SESSIONS.isEmpty()) return;
             for (Session s : new ArrayList<>(SESSIONS.values())) tick(s.player, server.getTickCount());
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> restore(handler.getPlayer()));
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> finish(handler.getPlayer()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            finish(handler.getPlayer());
+            OVERRIDES.remove(handler.getPlayer().getUUID());
+        });
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (entity instanceof ServerPlayer p) OVERRIDES.remove(p.getUUID());
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) finish(p);
             SESSIONS.clear();
+            OVERRIDES.clear();
         });
     }
 
@@ -93,7 +122,7 @@ public final class AutoSwitch {
             touch(p);
             return;
         }
-        if (!SESSIONS.containsKey(p.getUUID()) && !wants(p)) return;
+        if (held(p) || !SESSIONS.containsKey(p.getUUID()) && !wants(p)) return;
         JsonObject cfg = config();
         if (!Opts.bool(cfg, "blocks", true)) return;
         boolean enchants = Opts.bool(cfg, "preferSilkTouchAndFortune", true);
@@ -111,7 +140,7 @@ public final class AutoSwitch {
     /** The player is about to hit the entity. */
     public static void onAttack(ServerPlayer p, net.minecraft.world.entity.Entity target) {
         if (!(target instanceof LivingEntity living) || target instanceof ArmorStand) return;
-        if (!SESSIONS.containsKey(p.getUUID()) && !wants(p)) return;
+        if (held(p) || !SESSIONS.containsKey(p.getUUID()) && !wants(p)) return;
         JsonObject cfg = config();
         if (!Opts.bool(cfg, "weapons", true)) return;
         int min = Opts.integer(cfg, "minDurability", 5, 0, 10_000);
@@ -186,6 +215,7 @@ public final class AutoSwitch {
         } else {
             if (s.previousSlot < 0) s.previousSlot = hand;
             s.selected = hotbar;
+            OVERRIDES.remove(p.getUUID()); // a new switch replaces what was remembered
             select(p, hotbar);
         }
     }
@@ -216,7 +246,7 @@ public final class AutoSwitch {
         if (mode.lumenbackpacks$destroying() || mode.lumenbackpacks$delayedDestroy()) s.lastUse = now;
         CompoundTag note = BackpackData.swap(WornBackpack.get(p));
         boolean broke = !note.isEmpty() && p.getInventory().getItem(note.getIntOr("hand", 0)).isEmpty();
-        if (broke || now - s.lastUse >= Opts.integer(config(), "returnDelayTicks", 30, 1, 1200) || now < s.lastUse) finish(p);
+        if (broke || now - s.lastUse >= delay() || now < s.lastUse) finish(p);
     }
 
     /** Ends the session: the exchange is undone and (config) the previous hotbar slot selected again. */
@@ -230,11 +260,54 @@ public final class AutoSwitch {
         if (p.getMainHandItem() != before) sync(p);
     }
 
-    /** The player picked another slot: undo the exchange first and do not move their selection afterwards. */
+    /**
+     * The player picked another slot (called before vanilla applies it): undo the exchange and leave them where they chose. After a
+     * hotbar switch the tool's slot is remembered, and selecting it again leads back to the previous slot (on the next tick).
+     */
     public static void onSlotChange(ServerPlayer p, int slot) {
-        if (slot == p.getInventory().getSelectedSlot()) return; // the client confirming our own choice
+        int current = p.getInventory().getSelectedSlot();
+        if (slot == current) return; // the client confirming our own choice
         restore(p);
-        SESSIONS.remove(p.getUUID());
+        Choice o = OVERRIDES.get(p.getUUID());
+        if (o != null) o.jump = slot == o.tool;
+        Session s = SESSIONS.remove(p.getUUID());
+        if (s != null && s.previousSlot >= 0 && current == s.selected && slot != s.previousSlot && Opts.bool(config(), "returnToPrevious", true)) {
+            OVERRIDES.put(p.getUUID(), new Choice(p, s.selected, s.previousSlot, p.level().getServer().getTickCount() + delay()));
+        }
+    }
+
+    /** Selects the previous slot again when the player went back to the tool's slot. Public for the headless test. */
+    public static void jumpBack(ServerPlayer p) {
+        Choice o = OVERRIDES.get(p.getUUID());
+        if (o == null || !o.jump) return;
+        o.jump = false;
+        if (p.getInventory().getSelectedSlot() != o.tool) return;
+        OVERRIDES.remove(p.getUUID());
+        // the tool left that slot (the player reorganised): forget about it
+        if (!p.isAlive() || p.containerMenu != p.inventoryMenu || !p.getInventory().getItem(o.tool).is(o.item)) return;
+        ItemStack before = p.getMainHandItem();
+        select(p, o.back);
+        if (p.getMainHandItem() != before) sync(p);
+    }
+
+    /** True while the player's own choice of slot is being respected (they have not stopped mining/attacking since). */
+    private static boolean held(ServerPlayer p) {
+        Choice o = OVERRIDES.get(p.getUUID());
+        if (o == null) return false;
+        long now = p.level().getServer().getTickCount();
+        if (now >= o.holdUntil) return false;
+        o.holdUntil = now + delay();
+        return true;
+    }
+
+    private static int delay() {
+        return Opts.integer(config(), "returnDelayTicks", 30, 1, 1200);
+    }
+
+    /** Lets the headless test pretend the player stopped for a while. */
+    public static void release(ServerPlayer p) {
+        Choice o = OVERRIDES.get(p.getUUID());
+        if (o != null) o.holdUntil = 0;
     }
 
     /** Undoes a pending exchange without moving the hotbar selection (used right before the player touches the inventory). */

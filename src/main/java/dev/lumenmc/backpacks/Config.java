@@ -43,6 +43,9 @@ public final class Config {
     /** One section per ability of the ability slot: {@code enabled}, the {@code item} that gives it and its numbers. */
     public Map<String, JsonObject> abilities = new LinkedHashMap<>();
 
+    /** Which one-time upgrades of old defaults have already run (do not edit). */
+    public int configVersion;
+
     private static Path path() {
         return FabricLoader.getInstance().getConfigDir().resolve("lumenbackpacks.json");
     }
@@ -86,6 +89,14 @@ public final class Config {
         powers.values().removeIf(v -> v == null);
         if (abilities == null) abilities = new LinkedHashMap<>();
         abilities.values().removeIf(v -> v == null);
+        if (configVersion < 1) {
+            // 0.8.0: autofeed eats whenever the player can. Only the old default (14) moves; a chosen value stays.
+            JsonObject feed = powers.get("lumenbackpacks:autofeed");
+            if (feed != null && feed.get("hungerThreshold") instanceof com.google.gson.JsonPrimitive t && t.isNumber() && t.getAsDouble() == 14) {
+                feed.addProperty("hungerThreshold", 19);
+            }
+            configVersion = 1;
+        }
     }
 
     /**

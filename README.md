@@ -34,7 +34,7 @@ Open the backpack and press **Upgrades**: five slots, each one takes only its ow
 | Item | Upgrade | Default recipe |
 |---|---|---|
 | Magnet Power | Pulls dropped items within 6 blocks to you; they go to your inventory with the normal pickup (respects pickup delay and who an item is reserved for, ignores what you threw yourself, never pulls what does not fit) | redstone, iron ingots |
-| Autofeed Power | When food is 14/20 or lower, eats one food item from the backpack and its shulker boxes with the vanilla eating code (effects, remainders like bowls). Never eats pufferfish, spider eyes, rotten flesh, chorus fruit or anything with bad effects; golden apples only if enabled; can reserve the last of chosen foods | gold, bread, golden carrot |
+| Autofeed Power | Whenever you are not full, eats one food item (the best that fits the missing hunger, else the smallest) from the backpack and its shulker boxes with the vanilla eating code (effects, remainders like bowls). Never eats pufferfish, spider eyes, rotten flesh, chorus fruit or anything with bad effects; golden apples only if enabled; can reserve the last of chosen foods | gold, bread, golden carrot |
 | Ender Chest Power | Button **Ender chest** in the backpack window (a vanilla ender chest item) and **Shift + the open key** open your own ender chest (follows LumenEnderChest's rules when that mod is installed) | obsidian, ender pearls, ender chest |
 | Totem Power | After a totem saves you, the next one goes to your **offhand** (only if it is empty): from your inventory, the shulker boxes in it, the backpack and the shulker boxes in the backpack. Stacks of boxes are left alone | gold, emeralds, totem |
 | AutoSwitch Power | Puts the best tool (mining) or sword/axe (attacking) of your hotbar and the **3 tool slots** in your hand, and puts things back when you stop (see AutoSwitch) | redstone, comparator, iron pickaxe, axe, shovel and ingot |
@@ -43,7 +43,7 @@ Recipes are data pack files (`data/lumenbackpacks/recipe/power_*.json`), replace
 
 Options (all in `config/lumenbackpacks.json`, under `powers`):
 - `lumenbackpacks:magnet`: `radius` (6), `maxItems` per pass (24), `pullSpeed` (0.5), `ignoreOwnDrops` (true), `pauseWhenSneaking` (false).
-- `lumenbackpacks:autofeed`: `hungerThreshold` (14), `cooldownSeconds` (3), `order` (`saturation` | `cheapest` | `slot`), `prefer` (item ids eaten first), `blacklist`, `reserve` (never eat the last one), `allowGoldenApples` (false), `useShulkers` (true), `message` (true).
+- `lumenbackpacks:autofeed`: `hungerThreshold` (19), `cooldownSeconds` (3), `order` (`saturation` | `cheapest` | `slot`), `prefer` (item ids eaten first), `blacklist`, `reserve` (never eat the last one), `allowGoldenApples` (false), `useShulkers` (true), `message` (false).
 - `lumenbackpacks:enderchest`: `button` (true), `shiftKey` (true), `useEnderChestMod` (true).
 - `lumenbackpacks:totem`: `useShulkers` (true), `looseFirst` (true; false = shulker boxes first), `notify` (true).
 - `lumenbackpacks:autoswitch`: `blocks` (true), `weapons` (true), `returnToPrevious` (true), `returnDelayTicks` (30), `minDurability` (5), `preferSilkTouchAndFortune` (true), `pauseWhenSneaking` (false).
@@ -53,7 +53,7 @@ The upgrades page also has the **ability slot**: leave ONE of these items in it 
 
 | Item (default) | Ability | What it does |
 |---|---|---|
-| Sweet berries | Fox | +10% speed and Jump Boost I |
+| Sweet berries | Fox | Speed II and Jump Boost I |
 | Spider eye | Spider | Climb walls by walking into them (**needs the mod on your game**); sliding down is not a fall |
 | Blaze rod | Blaze | No fall damage; small fireballs that hit you vanish |
 | Golden carrot | Bat | Night Vision |
@@ -65,7 +65,7 @@ The upgrades page also has the **ability slot**: leave ONE of these items in it 
 | Dragon's breath | Dragon | Regeneration I and Strength I |
 | Sculk catalyst | Warden | +2 hearts (they come empty); what you hit in melee gets Slowness II for 2 s |
 
-Nothing is permanent: the effects are short and renewed, and they end when the item or the backpack comes off, on death and on leaving. Effects from potions, beacons or commands are never removed or weakened. After logging in again the Warden hearts come back empty. Config: `abilities.<fox|spider|...>` with `enabled`, `item` and, where it applies, `speedBonus`, `extraReach`, `chance`, `extraHealth`, `slownessSeconds`.
+Nothing is permanent: the effects are short and renewed, and they end when the item or the backpack comes off, on death and on leaving. Effects from potions, beacons or commands are never removed or weakened. After logging in again the Warden hearts come back empty. Config: `abilities.<fox|spider|...>` with `enabled`, `item` and, where it applies, `extraReach`, `chance`, `extraHealth`, `slownessSeconds`.
 
 ## AutoSwitch
 - **Mining:** it switches only to something better than what you hold: first what gets the drops, then Silk Touch / Fortune on the blocks of the tags `lumenbackpacks:autoswitch_silk` / `autoswitch_fortune` (data packs can edit them), then speed (Efficiency included). **Attacking:** the sword or axe with the most damage per second against that mob. A mace, trident or spear in hand is never swapped away; nor is a totem.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+- The look button at the right of the window is gone: the look icon of the control row opens the skin and name picker (clients with the mod; others keep cycling skins). New optional channel `lumenbackpacks:open_look_v1`.
+- AutoSwitch: changing slot during a hotbar switch keeps your choice; selecting the tool's slot again takes you to the slot you had before.
+- Fox: Speed II instead of +10% speed (Jump Boost I stays). `speedBonus` is no longer used.
+- Autofeed: eats whenever you are not full, picking food that does not waste. `hungerThreshold` default 19 (an old 14 is upgraded once), `message` default false.
+
 ## 0.7.3
 - A claim file with `overflow:"chest"` puts what does not fit into chests above the player instead of keeping it waiting.
 

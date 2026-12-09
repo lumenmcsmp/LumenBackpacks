@@ -347,7 +347,8 @@ public class ServerTest implements ModInitializer {
         for (Ability a : Ability.values()) {
             ServerPlayer q = abilityPlayer("Ab" + a.id(), a.item());
             boolean on = switch (a) {
-                case FOX -> q.hasEffect(MobEffects.JUMP_BOOST) && hasModifier(q, Attributes.MOVEMENT_SPEED, "ability_speed");
+                case FOX -> q.hasEffect(MobEffects.JUMP_BOOST) && q.getEffect(MobEffects.SPEED) != null && q.getEffect(MobEffects.SPEED).getAmplifier() == 1
+                        && !hasModifier(q, Attributes.MOVEMENT_SPEED, "ability_speed");
                 case BAT -> q.hasEffect(MobEffects.NIGHT_VISION);
                 case SQUID -> q.hasEffect(MobEffects.WATER_BREATHING) && !q.hasEffect(MobEffects.NIGHT_VISION);
                 case MAGMA_CUBE -> q.hasEffect(MobEffects.FIRE_RESISTANCE);
@@ -392,6 +393,20 @@ public class ServerTest implements ModInitializer {
         var haste = q.getEffect(MobEffects.HASTE);
         check(nv != null && nv.getDuration() == 3600 && nv.isVisible() && haste != null && haste.getAmplifier() == 1 && haste.getDuration() == 3600,
                 "potion effects (same or stronger) are left exactly as they were");
+
+        // fox: Speed II over a Speed I potion, which comes back afterwards
+        q = newPlayer("AbFoxPotion");
+        q.addEffect(new MobEffectInstance(MobEffects.SPEED, 3600, 0));
+        bag = ModItems.backpack();
+        WornBackpack.set(q, bag);
+        put(bag, BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES));
+        Abilities.update(q, 10);
+        var fast = q.getEffect(MobEffects.SPEED);
+        check(fast.getAmplifier() == 1 && !fast.isVisible(), "fox: Speed II over a weaker potion");
+        put(bag, BackpackLayout.ABILITY_SLOT, ItemStack.EMPTY);
+        Abilities.update(q, 20);
+        fast = q.getEffect(MobEffects.SPEED);
+        check(fast != null && fast.getAmplifier() == 0 && fast.isVisible() && fast.getDuration() == 3600, "fox: the weaker potion is given back");
 
         // renewal: always long enough not to blink, and Regeneration keeps its rhythm
         q = abilityPlayer("AbRegen", Items.DRAGON_BREATH);
@@ -466,6 +481,7 @@ public class ServerTest implements ModInitializer {
         Abilities.update(q, 200);
         check(wet && grace && !q.hasEffect(MobEffects.NIGHT_VISION), "squid: night vision in the water, short grace, then gone");
 
+        lookIcon();
         // the window: one item stays in the slot, comes back, and storing food does not fill it
         q = newPlayer("AbMenu");
         bag = ModItems.backpack();
@@ -486,6 +502,23 @@ public class ServerTest implements ModInitializer {
         check(m.getCarried().is(Items.SWEET_BERRIES) && m.getCarried().getCount() == 1 && census(q).equals(before), "and it can be taken back");
         m.clicked(BackpackView.U_ABILITY, 0, ContainerInput.PICKUP, q);
         check(BackpackData.read(bag).get(BackpackLayout.ABILITY_SLOT).getCount() == 1 && census(q).equals(before), "or put back by clicking");
+        q.closeContainer();
+    }
+
+    /** The control row's look icon: the picker for clients with the mod, the next skin for the rest. */
+    private void lookIcon() {
+        ServerPlayer q = newPlayer("Looker");
+        ItemStack bag = ModItems.backpack();
+        BackpackMenu m = openBag(q, bag);
+        var before = BackpackData.skin(bag);
+        m.clicked(m.controlStart() + BackpackView.C_SKIN, 0, ContainerInput.PICKUP, q);
+        var cycled = BackpackData.skin(bag);
+        check(!java.util.Objects.equals(before, cycled) && m.getCarried().isEmpty(), "look icon: vanilla clients cycle skins");
+        var real = BackpackAccess.lookPicker;
+        BackpackAccess.lookPicker = pl -> true;
+        m.clicked(m.controlStart() + BackpackView.C_SKIN, 0, ContainerInput.PICKUP, q);
+        BackpackAccess.lookPicker = real;
+        check(java.util.Objects.equals(cycled, BackpackData.skin(bag)) && q.containerMenu == m, "look icon: mod clients get the picker, nothing cycles");
         q.closeContainer();
     }
 
@@ -1502,13 +1535,34 @@ public class ServerTest implements ModInitializer {
         PowerTicker.update(q, 20);
         check(q.getFoodData().getFoodLevel() == 20 && countAll(qbag, "minecraft:cooked_beef") == 6 && countAll(qbag, "minecraft:bread") == 4,
                 "autofeed: does not eat with a full stomach");
-        q.getFoodData().setFoodLevel(15);
-        PowerTicker.update(q, 40);
-        check(q.getFoodData().getFoodLevel() == 15 && countAll(qbag, "minecraft:cooked_beef") == 6, "autofeed: 15/20 is above the default threshold of 14");
-        q.getFoodData().setFoodLevel(14);
-        PowerTicker.update(q, 60);
+        q.getFoodData().setFoodLevel(12);
+        PowerTicker.update(q, 600);
         check(q.getFoodData().getFoodLevel() == 20 && countAll(qbag, "minecraft:cooked_beef") == 5 && countAll(qbag, "minecraft:bread") == 4,
-                "autofeed: eats at the threshold, best saturation first, from a shulker inside the backpack (vanilla nutrition)");
+                "autofeed: 8 missing, the steak in a shulker inside the backpack fits best");
+        q.getFoodData().setFoodLevel(15);
+        PowerTicker.update(q, 620);
+        check(q.getFoodData().getFoodLevel() == 20 && countAll(qbag, "minecraft:cooked_beef") == 5 && countAll(qbag, "minecraft:bread") == 3,
+                "autofeed: 5 missing, bread fits and the steak is saved");
+        q.getFoodData().setFoodLevel(19);
+        PowerTicker.update(q, 640);
+        check(q.getFoodData().getFoodLevel() == 20 && countAll(qbag, "minecraft:bread") == 2 && countAll(qbag, "minecraft:cooked_beef") == 5,
+                "autofeed: eats at 19; nothing fits, so the smallest");
+        // only the shulker has food
+        put(qbag, 3, ItemStack.EMPTY);
+        var dyed = new ItemStack(Items.DYED_SHULKER_BOX.red());
+        dyed.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.COOKIE, 3))));
+        put(qbag, 4, dyed);
+        q.getFoodData().setFoodLevel(10);
+        PowerTicker.update(q, 660);
+        check(q.getFoodData().getFoodLevel() == 12 && countAll(qbag, "minecraft:cookie") == 2, "autofeed: eats from a (dyed) shulker when only it has food");
+        // the shulker's food fits better than the loose one
+        put(qbag, 3, new ItemStack(Items.COOKED_BEEF, 2));
+        q.getFoodData().setFoodLevel(18);
+        PowerTicker.update(q, 680);
+        check(q.getFoodData().getFoodLevel() == 20 && countAll(qbag, "minecraft:cookie") == 1 && countAll(qbag, "minecraft:cooked_beef") == 2,
+                "autofeed: the shulker's food is chosen when it fits and the loose one does not");
+        put(qbag, 3, new ItemStack(Items.BREAD, 4));
+        put(qbag, 4, box);
         check(countAll(qbag, "minecraft:rotten_flesh") == 5 && countAll(qbag, "minecraft:pufferfish") == 2 && countAll(qbag, "minecraft:golden_apple") == 2,
                 "autofeed: never touches rotten flesh, pufferfish or golden apples");
         // cooldown
@@ -2314,6 +2368,72 @@ public class ServerTest implements ModInitializer {
                 && toolAt(bag, 1) == Items.IRON_SHOVEL && toolAt(bag, 2) == Items.DIAMOND_SWORD && BackpackData.swap(bag).isEmpty();
     }
 
+    private static void carried(ServerPlayer q, int slot) {
+        q.connection.handleSetCarriedItem(new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(slot));
+        AutoSwitch.jumpBack(q); // what the end of the tick does
+    }
+
+    /** 0.8.0: changing slot during a switch stays; going back to the tool's slot leads to the previous one. */
+    private void slotMemory(ServerPlayer q, ItemStack bag) {
+        var stone = net.minecraft.world.level.block.Blocks.STONE;
+        var dirt = net.minecraft.world.level.block.Blocks.DIRT;
+        var inv = q.getInventory();
+        AutoSwitch.finish(q);
+        AutoSwitch.release(q);
+        inv.clearContent();
+        inv.setSelectedSlot(0);
+        inv.setItem(0, new ItemStack(Items.DIRT, 64));
+        inv.setItem(3, new ItemStack(Items.NETHERITE_PICKAXE));
+        var all = census(q);
+        mine(q, stone, true);
+        carried(q, 5);
+        check(inv.getSelectedSlot() == 5, "memory: stays where the player chose");
+        mine(q, stone, true);
+        check(inv.getSelectedSlot() == 5, "memory: no re-switching while they keep mining");
+        AutoSwitch.finish(q);
+        carried(q, 6);
+        check(inv.getSelectedSlot() == 6, "memory: other slots are normal");
+        carried(q, 3);
+        check(inv.getSelectedSlot() == 0, "memory: the tool's slot leads back to the previous one");
+        carried(q, 3);
+        check(inv.getSelectedSlot() == 3, "memory: only once");
+        carried(q, 0);
+        // hotbar switch followed by a backpack tool in the same slot
+        mine(q, stone, true);
+        mine(q, dirt, true);
+        check(inv.getSelectedSlot() == 3 && q.getMainHandItem().is(Items.IRON_SHOVEL), "memory: backpack shovel on the pickaxe's slot");
+        carried(q, 5);
+        check(inv.getItem(3).is(Items.NETHERITE_PICKAXE) && toolAt(bag, 1) == Items.IRON_SHOVEL, "memory: the shovel goes back first");
+        carried(q, 3);
+        check(inv.getSelectedSlot() == 0 && census(q).equals(all), "memory: and back to the previous slot");
+        // a backpack-only exchange has no previous slot: nothing to remember
+        AutoSwitch.release(q);
+        mine(q, dirt, true);
+        carried(q, 5);
+        carried(q, 0);
+        check(inv.getSelectedSlot() == 0 && inv.getItem(0).is(Items.DIRT) && census(q).equals(all), "memory: backpack exchange just returns");
+        // the tool moved away from its slot: forgotten
+        mine(q, stone, true);
+        carried(q, 5);
+        inv.setItem(3, new ItemStack(Items.APPLE));
+        carried(q, 3);
+        check(inv.getSelectedSlot() == 3, "memory: no jump when the tool is not there any more");
+        inv.setItem(3, new ItemStack(Items.NETHERITE_PICKAXE));
+        AutoSwitch.release(q);
+        // death forgets
+        inv.setSelectedSlot(0);
+        mine(q, stone, true);
+        carried(q, 5);
+        server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, true, server);
+        q.die(q.damageSources().generic());
+        server.overworld().getGameRules().set(net.minecraft.world.level.gamerules.GameRules.KEEP_INVENTORY, false, server);
+        q.setHealth(20);
+        carried(q, 3);
+        check(inv.getSelectedSlot() == 3, "memory: forgotten on death");
+        inv.setSelectedSlot(0);
+        inv.setItem(3, ItemStack.EMPTY);
+    }
+
     private void autoSwitch() throws Exception {
         var stone = net.minecraft.world.level.block.Blocks.STONE;
         var dirt = net.minecraft.world.level.block.Blocks.DIRT;
@@ -2507,6 +2627,7 @@ public class ServerTest implements ModInitializer {
         AutoSwitch.finish(q);
         check(ok && census(q).equals(start) && BackpackData.swap(bag).isEmpty(), "switch: 600 random events, item totals never change");
 
+        slotMemory(q, bag);
         // dying: the exchange is undone before anything drops
         inv.clearContent();
         inv.setSelectedSlot(0);

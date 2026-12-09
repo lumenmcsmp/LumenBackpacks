@@ -24,7 +24,8 @@
     "ServerPlayerMixin",
     "PacketListenerMixin",
     "PlayerListMixin",
-    "ExperienceOrbMixin"
+    "ExperienceOrbMixin",
+    "MobEffectInstanceAccessor"
   ],
   "client": [
     "AbstractContainerScreenAccessor",

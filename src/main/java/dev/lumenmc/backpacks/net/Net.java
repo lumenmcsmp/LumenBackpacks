@@ -22,6 +22,7 @@ public final class Net {
         PayloadTypeRegistry.clientboundPlay().register(SkinsPayload.TYPE, SkinsPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OpenedPayload.TYPE, OpenedPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(ClimbPayload.TYPE, ClimbPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(OpenLookPayload.TYPE, OpenLookPayload.CODEC);
         // optional channels: only clients that declared them (the mod installed) are ever sent anything
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> sendSkins(handler.getPlayer()));
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {

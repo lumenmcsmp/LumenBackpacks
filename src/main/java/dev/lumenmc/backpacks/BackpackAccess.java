@@ -202,6 +202,22 @@ public final class BackpackAccess {
         return next != null && setAppearance(player, next, customName(stack));
     }
 
+    /** Whether this player's client can show the look picker. Replaceable by the headless test. */
+    public static java.util.function.Predicate<ServerPlayer> lookPicker =
+            p -> net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(p, dev.lumenmc.backpacks.net.OpenLookPayload.TYPE);
+
+    /** The look icon of the window: the picker for clients with the mod, the next skin ({@code step}) for the rest. */
+    public static boolean look(ServerPlayer player, int step) {
+        BackpackMenu menu = openMenu(player);
+        if (menu == null) return false;
+        if (!lookPicker.test(player)) return cycleSkin(player, step);
+        ItemStack stack = menu.serverContainer().owner();
+        Identifier skin = Skins.effective(BackpackData.skin(stack));
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, new dev.lumenmc.backpacks.net.OpenLookPayload(
+                menu.containerId, skin == null ? LumenBackpacks.id("forest") : skin, customName(stack)));
+        return true;
+    }
+
     // ---- powers ----
 
     /** Action of {@code PowerRequest}: open the ender chest (worn backpack with that upgrade only). */
