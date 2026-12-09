@@ -55,11 +55,48 @@ class WideLayoutTest {
     }
 
     @Test
-    void controlColumnStacksAtTheRightOfTheGrid() {
+    void controlButtonsAreGroupedAndScrollUpIsHidden() {
         WideLayout l = new WideLayout(108, 12, 0);
+        assertEquals(1, l.controlCols());
+        assertFalse(l.control(2).active(), "the wide window never scrolls on the server: no scroll-up button");
         for (int k = 0; k < 9; k++) {
+            if (k == 2) continue;
+            assertTrue(l.control(k).active());
             assertEquals(WideLayout.LEFT + 12 * 18 + WideLayout.GAP, l.control(k).x());
-            assertEquals(WideLayout.TOP + k * 18, l.control(k).y());
         }
+        // order: look, wear | tools | capacity, pages, ender; a small gap between groups
+        assertTrue(l.control(0).y() < l.control(1).y() && l.control(1).y() < l.control(3).y() && l.control(5).y() < l.control(7).y()
+                && l.control(7).y() < l.control(6).y() && l.control(6).y() < l.control(8).y());
+        assertEquals(l.control(1).y() + 18 + WideLayout.GROUP_GAP, l.control(3).y());
+        assertEquals(l.control(5).y() + 18 + WideLayout.GROUP_GAP, l.control(7).y());
+        assertEquals(2, l.groupDividers().length);
+        assertTrue(l.control(8).y() + 16 <= l.height());
+    }
+
+    @Test
+    void aShortScreenShowsFewerRowsAndScrollsOnTheClient() {
+        int cols = WideLayout.chooseCols(12, 9, 108, 200);
+        WideLayout l = new WideLayout(108, cols, 0).fitted(200);
+        assertTrue(l.visibleRows() >= WideLayout.MIN_ROWS && l.visibleRows() < l.gridRows(), "rows " + l.visibleRows() + " of " + l.gridRows());
+        assertTrue(l.height() <= 220, "the window fits a 200 px screen: " + l.height());
+        assertEquals(2, l.controlCols(), "short windows use two button columns");
+        noOverlapInside(l, 108);
+        int shown = 0;
+        for (int i = 0; i < 108; i++) if (l.storage(i).active()) shown++;
+        assertEquals(l.visibleRows() * cols, shown);
+        WideLayout down = l.withScroll(99);
+        assertEquals(l.maxScroll(), down.scroll(), "scroll is clamped");
+        assertTrue(down.storage(107).active() && !down.storage(0).active());
+        assertEquals(WideLayout.TOP + (l.visibleRows() - 1) * 18, down.storage(107).y(), "the last row sits at the bottom of the view");
+        noOverlapInside(down, 108);
+        assertEquals(0, down.withPage(1).scroll(), "other pages never scroll");
+    }
+
+    @Test
+    void aTallScreenKeepsEveryRowAndNineRowsTall() {
+        WideLayout l = new WideLayout(108, 12, 0).fitted(1080 / 3);
+        assertEquals(9, l.visibleRows());
+        assertEquals(0, l.maxScroll());
+        assertEquals(1, l.controlCols());
     }
 }

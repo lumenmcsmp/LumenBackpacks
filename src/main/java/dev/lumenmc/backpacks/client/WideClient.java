@@ -37,7 +37,7 @@ public final class WideClient {
         int storage = (rows - 1) * 9;
         ClientConfig c = ClientConfig.get();
         int cols = WideLayout.chooseCols(c.wideColumns, c.wideRows, storage, mc.getWindow().getGuiScaledHeight());
-        WideMenu menu = WideMenu.create(containerId, inv, rows, new WideLayout(storage, cols, 0));
+        WideMenu menu = WideMenu.create(containerId, inv, rows, new WideLayout(storage, cols, 0).fitted(mc.getWindow().getGuiScaledHeight()));
         Screen screen = new WideBackpackScreen(menu, inv, title);
         mc.player.containerMenu = menu;
         mc.gui.setScreen(screen);

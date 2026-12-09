@@ -58,7 +58,19 @@ final class WideMenu extends ChestMenu {
 
     /** Lays the slots out for another page (swaps the slot objects; the items live in the containers, so nothing moves). */
     void showPage(int page) {
-        layout = layout.withPage(page);
+        relayout(layout.withPage(page));
+    }
+
+    /** Scrolls the visible rows of the storage page (client only; the menu and its items are untouched). */
+    boolean scrollRows(int delta) {
+        WideLayout next = layout.withScroll(layout.scroll() + delta);
+        if (layout.page() != 0 || next.scroll() == layout.scroll()) return false;
+        relayout(next);
+        return true;
+    }
+
+    private void relayout(WideLayout next) {
+        layout = next;
         for (int i = 0; i < slots.size(); i++) {
             Slot old = slots.get(i);
             Slot fresh = new WideSlot(old.container, old.getContainerSlot(), layout.of(i));
