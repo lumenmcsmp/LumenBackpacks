@@ -1227,6 +1227,32 @@ public class ServerTest implements ModInitializer {
         check(net.minecraft.nbt.NbtIo.readCompressed(f, net.minecraft.nbt.NbtAccounter.unlimitedHeap()).getListOrEmpty("originalItems").size() == 3001,
                 "overflow: the file still holds the full original list");
 
+        // 3b. overflow:"chest": the rest goes into chests above the player, nothing waits
+        ServerPlayer c = freshPlayer("ClaimChest");
+        List<ItemStack> boxes = new java.util.ArrayList<>();
+        for (int i = 0; i < 114; i++) {
+            ItemStack box = new ItemStack(Items.SHULKER_BOX);
+            box.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(new ItemStack(Items.SAND, 64))));
+            boxes.add(box);
+        }
+        var spillTag = claimTag(1, "fox", boxes, false);
+        spillTag.putString("overflow", "chest");
+        f = claimFile(spillTag);
+        out = dev.lumenmc.backpacks.MigrationClaim.claim(c, f, dev.lumenmc.backpacks.MigrationClaim::deliver);
+        int inChests = 0, chests = 0;
+        var from = c.blockPosition();
+        for (var pos : net.minecraft.core.BlockPos.betweenClosed(from.offset(-4, 1, -4), from.offset(4, 6, 4))) {
+            if (c.level().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest) {
+                chests++;
+                for (int i = 0; i < chest.getContainerSize(); i++) inChests += chest.getItem(i).getCount();
+            }
+        }
+        check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && fileClaimed(f) && backpacksOwned(c) == 1
+                && countAll(WornBackpack.get(c), "minecraft:shulker_box") == 54 && inChests == 60 && chests == 3,
+                "overflow chest: 54 in the backpack, 60 in three chests above (" + inChests + " in " + chests + ")");
+        check(dev.lumenmc.backpacks.MigrationClaim.claim(c, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.ALREADY_CLAIMED,
+                "overflow chest: nothing is delivered twice");
+
         // 4. corrupt file, wrong version, bad items
         ServerPlayer d = freshPlayer("ClaimD");
         java.nio.file.Path bad = java.nio.file.Files.createTempDirectory("lbclaim").resolve("x.nbt");

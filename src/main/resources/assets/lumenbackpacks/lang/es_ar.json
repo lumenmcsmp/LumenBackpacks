@@ -77,6 +77,7 @@
   "lumenbackpacks.msg.totem": "Tótem repuesto (quedan %1$s)",
   "lumenbackpacks.msg.one_only": "Solo podés tener una mochila: guardá o soltá la tuya primero",
   "lumenbackpacks.msg.claim_waiting": "El contenido de tu mochila vieja te está esperando. Guardá o soltá tu mochila y volvé a entrar para recibirlo",
+  "lumenbackpacks.msg.claim_chest": "%1$s stack(s) no entraron: están en el/los cofre(s) arriba tuyo, en %2$s",
   "lumenbackpacks.msg.claim_more": "Quedan %1$s mochila(s) esperando: guardá esta y volvé a entrar",
   "lumenbackpacks.ui.ability.on": "Habilidad: %1$s",
   "lumenbackpacks.ui.ability.entry": "%1$s: %2$s",

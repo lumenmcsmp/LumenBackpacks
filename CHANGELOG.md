@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.3
+- A claim file with `overflow:"chest"` puts what does not fit into chests above the player instead of keeping it waiting.
+
 ## 0.7.2 - leftover Traveler's bonuses
 - Traveler's Backpack saved its ability bonuses (reach, armor, speed) in the player data, where they stayed after removing it. They are now removed when the player joins (only while that mod is not installed).
 

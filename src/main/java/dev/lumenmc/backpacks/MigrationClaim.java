@@ -24,7 +24,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -41,6 +44,8 @@ import net.minecraft.world.level.storage.LevelResource;
  * goes into new shulker boxes inside it) and delivered; the file is kept as a backup with {@code claimed:true}. A player may only get one
  * backpack: with one already, the claim waits; what not even shulker boxes can hold
  * stays in the file ({@code items} = what is left, {@code originalItems} = the full list, {@code claimed:false}) until they have none.
+ * With {@code overflow:"chest"} in the file the overflow is not kept: it goes into chests placed just above the player (or, with no room,
+ * on the ground without despawning).
  *
  * <p>Safety: the file is marked claimed (atomic write) BEFORE anything is given, and un-marked again if the delivery throws, so a
  * restart in the middle can never hand it out twice (worst case after a hard crash: marked but not given; the log lists every item
@@ -179,6 +184,11 @@ public final class MigrationClaim {
         }
         List<ItemStack> waiting = new ArrayList<>(backpacks.subList(1, backpacks.size()));
         List<ItemStack> now = new ArrayList<>(backpacks.subList(0, 1));
+        List<ItemStack> spill = new ArrayList<>();
+        if ("chest".equals(root.getStringOr("overflow", ""))) {
+            for (ItemStack bag : waiting) for (ItemStack s : BackpackData.read(bag)) if (!s.isEmpty()) spill.add(s.copy());
+            waiting.clear();
+        }
 
         // mark first (atomic), give second, revert when giving fails
         CompoundTag before = root.copy();
@@ -211,6 +221,8 @@ public final class MigrationClaim {
             player.sendSystemMessage(Component.literal(Lang.tr(player.clientInformation().language(), "lumenbackpacks.msg.claim_failed")), false);
             return new Outcome(Result.FAILED, 0, 0, skipped);
         }
+        // after the delivery the claim is never un-marked again: this cannot throw
+        if (!spill.isEmpty()) spillIntoChests(player, spill);
         LumenBackpacks.LOGGER.info("Migration claim for {} delivered ({} backpack(s), {} waiting in the file)", who, now.size(), waiting.size());
         String language = player.clientInformation().language();
         player.sendSystemMessage(Component.literal(Lang.tr(language, "lumenbackpacks.msg.claim_done", now.size())), false);
@@ -355,6 +367,42 @@ public final class MigrationClaim {
         }
         player.getInventory().setChanged();
         if (dropped) player.sendSystemMessage(Component.literal(Lang.tr(player.clientInformation().language(), "lumenbackpacks.msg.claim_dropped")), false);
+    }
+
+    /** Chests two blocks above the player's feet (and around that spot), filled in order; what finds no chest is dropped at their feet. */
+    private static void spillIntoChests(ServerPlayer player, List<ItemStack> spill) {
+        var level = player.level();
+        var base = player.blockPosition().above(2);
+        int next = 0;
+        List<String> placed = new ArrayList<>();
+        try {
+            for (int dy = 0; dy <= 3 && next < spill.size(); dy += 2) {
+                List<BlockPos> ring = new ArrayList<>();
+                for (BlockPos p : BlockPos.betweenClosed(base.offset(-3, dy, -3), base.offset(3, dy, 3))) ring.add(p.immutable());
+                BlockPos middle = base.above(dy);
+                ring.sort(java.util.Comparator.comparingDouble(p -> p.distSqr(middle))); // straight above first
+                for (BlockPos pos : ring) {
+                    if (next >= spill.size()) break;
+                    if (level.isOutsideBuildHeight(pos) || !level.getWorldBorder().isWithinBounds(pos) || !level.getBlockState(pos).canBeReplaced()
+                            || !level.getFluidState(pos).isEmpty() || level.getBlockState(pos.above()).isRedstoneConductor(level, pos.above())) continue;
+                    BlockPos at = pos;
+                    if (!level.setBlockAndUpdate(at, Blocks.CHEST.defaultBlockState()) || !(level.getBlockEntity(at) instanceof ChestBlockEntity chest)) continue;
+                    for (int slot = 0; slot < chest.getContainerSize() && next < spill.size(); slot++) chest.setItem(slot, spill.get(next++).copy());
+                    chest.setChanged();
+                    placed.add(at.toShortString());
+                }
+            }
+        } catch (Throwable t) {
+            LumenBackpacks.LOGGER.error("Migration: placing overflow chests for {} failed, dropping the rest", player.getGameProfile().name(), t);
+        }
+        for (; next < spill.size(); next++) {
+            var e = new net.minecraft.world.entity.item.ItemEntity(level, player.getX(), player.getY(), player.getZ(), spill.get(next).copy());
+            e.setUnlimitedLifetime();
+            if (!level.addFreshEntity(e)) LumenBackpacks.LOGGER.error("Could not drop a claimed stack at {}'s feet: {}", player.getGameProfile().name(), spill.get(next));
+        }
+        LumenBackpacks.LOGGER.info("Migration: {} overflow stack(s) for {}, chests at {}", spill.size(), player.getGameProfile().name(), placed);
+        String first = placed.isEmpty() ? player.blockPosition().toShortString() : placed.get(0);
+        player.sendSystemMessage(Component.literal(Lang.tr(player.clientInformation().language(), "lumenbackpacks.msg.claim_chest", spill.size(), first)), false);
     }
 
     private static void write(Path file, CompoundTag root) throws IOException {
