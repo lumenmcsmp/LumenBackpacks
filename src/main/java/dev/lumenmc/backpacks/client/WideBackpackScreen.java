@@ -103,7 +103,7 @@ final class WideBackpackScreen extends AbstractContainerScreen<WideMenu> {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-        if (menu.layout().page() == 0 && scrollY != 0 && menu.scrollRows(scrollY > 0 ? -1 : 1)) return true;
+        if (menu.layout().page() == 0 && scrollY != 0 && !ScrollYield.itemWantsTheWheel(this) && menu.scrollRows(scrollY > 0 ? -1 : 1)) return true;
         return super.mouseScrolled(mx, my, scrollX, scrollY);
     }
 }

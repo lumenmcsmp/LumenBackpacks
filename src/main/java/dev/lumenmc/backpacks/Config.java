@@ -90,6 +90,8 @@ public final class Config {
         public boolean enabled = true;
         /** Sources each tank holds (1 use = 1 source placed or picked up). */
         public int capacity = 64;
+        /** Water tanks per backpack, 1 or 2: with 2 the water tank holds twice {@link #capacity} (two tanks of water, like Traveler's Backpack). Lava stays one tank. */
+        public int waterTanks = 1;
         /** Creative players place sources without using up the tank. */
         public boolean creativeFree = true;
     }
@@ -144,6 +146,8 @@ public final class Config {
         if (bucket == null) bucket = new Bucket();
         if (bucket.capacity < 1) bucket.capacity = 1;
         if (bucket.capacity > 100000) bucket.capacity = 100000;
+        if (bucket.waterTanks < 1) bucket.waterTanks = 1;
+        if (bucket.waterTanks > 2) bucket.waterTanks = 2;
         if (overflow == null) overflow = new Overflow();
         if (voidItems == null) voidItems = new VoidItems();
         if (strawBed.cooldownSeconds < 0) strawBed.cooldownSeconds = 0;

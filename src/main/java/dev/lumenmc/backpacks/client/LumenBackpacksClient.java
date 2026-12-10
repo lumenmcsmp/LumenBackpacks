@@ -57,7 +57,7 @@ public final class LumenBackpacksClient implements ClientModInitializer {
         // mouse wheel over the window scrolls the backpack rows (server validated); other clients use the control row buttons.
         // The look picker opens from the control row icon (OpenLookPayload).
         net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseScroll(screen).register((sc, mx, my, dx, dy) -> {
-            if (dy == 0 || !ClientPlayNetworking.canSend(ScrollRequest.TYPE)) return true;
+            if (dy == 0 || !ClientPlayNetworking.canSend(ScrollRequest.TYPE) || ScrollYield.itemWantsTheWheel(acs)) return true;
             int l = win.lumenbackpacks$leftPos(), t = win.lumenbackpacks$topPos();
             if (mx < l || mx > l + win.lumenbackpacks$imageWidth() || my < t || my > t + win.lumenbackpacks$imageHeight()) return true;
             ClientPlayNetworking.send(new ScrollRequest(o.containerId(), dy > 0 ? -1 : 1));

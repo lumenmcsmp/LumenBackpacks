@@ -18,4 +18,7 @@ public interface AbstractContainerScreenAccessor {
 
     @Accessor("topPos")
     int lumenbackpacks$topPos();
+
+    @Accessor("hoveredSlot")
+    net.minecraft.world.inventory.Slot lumenbackpacks$hoveredSlot();
 }

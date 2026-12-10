@@ -77,7 +77,7 @@ public final class BucketUse {
             BackpackBucket.setMode(bucket, next);
             ItemStack bag = backpackOf(p);
             BackpackBucket.refreshLore(bucket, bag);
-            BackpackAccess.msg(p, "lumenbackpacks.bucket.msg.mode", name(p, next), bag.isEmpty() ? 0 : Tanks.get(bag, next), Tanks.capacity());
+            BackpackAccess.msg(p, "lumenbackpacks.bucket.msg.mode", name(p, next), bag.isEmpty() ? 0 : Tanks.get(bag, next), Tanks.capacity(next));
             return;
         }
         ItemStack bag = backpackOf(p);
@@ -113,7 +113,7 @@ public final class BucketUse {
     private static void pickUp(ServerPlayer p, Level level, ItemStack bucket, ItemStack bag, BlockPos pos, BlockState state,
                                Tanks.Fluid kind, Direction face) {
         if (!level.mayInteract(p, pos) || !p.mayUseItemAt(pos, face, bucket)) return;
-        if (Tanks.get(bag, kind) >= Tanks.capacity()) {
+        if (Tanks.get(bag, kind) >= Tanks.capacity(kind)) {
             BackpackAccess.msg(p, "lumenbackpacks.bucket.msg.full", name(p, kind));
             return;
         }
@@ -152,7 +152,7 @@ public final class BucketUse {
     private static void changed(ServerPlayer p, ItemStack bucket, ItemStack bag, Tanks.Fluid kind) {
         BackpackData.refreshLore(bag);
         BackpackBucket.refreshLore(bucket, bag);
-        BackpackAccess.msg(p, "lumenbackpacks.bucket.msg.tank", name(p, kind), Tanks.get(bag, kind), Tanks.capacity());
+        BackpackAccess.msg(p, "lumenbackpacks.bucket.msg.tank", name(p, kind), Tanks.get(bag, kind), Tanks.capacity(kind));
     }
 
     private static String name(ServerPlayer p, Tanks.Fluid f) {

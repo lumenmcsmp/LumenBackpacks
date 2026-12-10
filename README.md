@@ -35,7 +35,7 @@ Both work with the **worn** backpack only, for survival players, and have a swit
 - **Filters page**: open it with a right click on the book of the control row (or the hopper button on the powers page). Each function has its switch (green ON / red OFF), a white/black list button and ghost item slots: click with an item on the cursor to add its type, click with an empty cursor to remove it. Ghosts are vanilla items marked in `custom_data` and can never be taken out. The lists live in the backpack's `custom_data`.
 
 ## Backpack bucket and tanks
-The backpack carries two tanks, **water** and **lava**, 64 sources each (`bucket.capacity` in the config). They are used through the **Backpack Bucket**, a vanilla bucket with data, so players without the mod see a renamed bucket.
+The backpack carries two tanks, **water** and **lava**, 64 sources each (`bucket.capacity` in the config). Optionally the server gives water **two tanks** (`bucket.waterTanks: 2`, so 128 sources of water; lava stays at one). They are used through the **Backpack Bucket**, a vanilla bucket with data, so players without the mod see a renamed bucket.
 - **Recipe:** 2 iron ingots, 2 leather, 1 bucket, 1 ender pearl (`data/lumenbackpacks/recipe/backpack_bucket.json`).
 - **Right click on a water or lava source:** picks it up into the matching tank (1 source = 1 use). A full tank refuses.
 - **Right click anywhere else:** places one source of the bucket's mode and uses one up. An empty tank does nothing: pick up a source to refill it.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1
+- **Fix:** with Easy Shulker Boxes installed, the mouse wheel over a shulker box (or a bundle) in the backpack window scrolled the backpack instead of choosing what to take out of the box. The wheel now goes to the box under the mouse or on the cursor; everywhere else it still scrolls (chest window and wide window).
+- **Tanks:** optional second water tank, `bucket.waterTanks` = 1 (default) or 2 (water holds 2 x `capacity`). Lava stays one tank. Going back to 1 caps what a backpack holds.
+- Tests: two water tanks, back to one.
+
 ## 0.15.0 - backpack bucket and tanks
 - **New:** a water tank and a lava tank on every backpack (64 sources each, `bucket.capacity`), used through the **Backpack Bucket** (a vanilla bucket with data; recipe 2 iron, 2 leather, 1 bucket, 1 ender pearl). Right click on a source picks it up into its tank (1 source = 1 use, a full tank refuses); right click elsewhere places one source and uses one (empty = nothing); Shift + right click switches water / lava. Draws from the worn backpack, or the first carried. Tooltips show the amounts; es_ar and en_us.
 - The bucket is shielded from vanilla traps: no milking, no cauldron, no dispenser pickup; dropped, it survives fire and lava like the backpack.

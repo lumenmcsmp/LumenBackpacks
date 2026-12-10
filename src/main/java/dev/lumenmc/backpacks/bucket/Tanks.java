@@ -39,20 +39,26 @@ public final class Tanks {
 
     private Tanks() {}
 
+    /** One tank's size. */
     public static int capacity() {
         return Math.max(1, Config.INSTANCE.bucket.capacity);
     }
 
+    /** What the tank of this liquid holds in all: water is {@code waterTanks} (1 or 2) tanks, lava one. */
+    public static int capacity(Fluid f) {
+        return f == Fluid.WATER ? capacity() * Math.max(1, Math.min(2, Config.INSTANCE.bucket.waterTanks)) : capacity();
+    }
+
     public static int get(ItemStack backpack, Fluid f) {
         CustomData d = backpack.get(DataComponents.CUSTOM_DATA);
-        return d == null ? 0 : Math.max(0, Math.min(capacity(), d.copyTag().getIntOr(f.key(), 0)));
+        return d == null ? 0 : Math.max(0, Math.min(capacity(f), d.copyTag().getIntOr(f.key(), 0)));
     }
 
     /** Sets the amount (clamped to 0..capacity). Only the data changes: the caller refreshes the tooltip. */
     public static void set(ItemStack backpack, Fluid f, int amount) {
         CustomData d = backpack.get(DataComponents.CUSTOM_DATA);
         CompoundTag t = d == null ? new CompoundTag() : d.copyTag();
-        int v = Math.max(0, Math.min(capacity(), amount));
+        int v = Math.max(0, Math.min(capacity(f), amount));
         if (v == 0) t.remove(f.key());
         else t.putInt(f.key(), v);
         backpack.set(DataComponents.CUSTOM_DATA, CustomData.of(t));
@@ -61,7 +67,7 @@ public final class Tanks {
     /** Adds one source if there is room. Returns false when the tank is full. */
     public static boolean fill(ItemStack backpack, Fluid f) {
         int n = get(backpack, f);
-        if (n >= capacity()) return false;
+        if (n >= capacity(f)) return false;
         set(backpack, f, n + 1);
         return true;
     }
@@ -82,10 +88,9 @@ public final class Tanks {
         int w = get(backpack, Fluid.WATER);
         int l = get(backpack, Fluid.LAVA);
         if (w == 0 && l == 0) return;
-        int cap = capacity();
         out.add(Component.translatableWithFallback("lumenbackpacks.tooltip.tanks", TANKS,
-                        Component.translatableWithFallback(Fluid.WATER.nameKey(), Fluid.WATER.englishName()), w, cap,
-                        Component.translatableWithFallback(Fluid.LAVA.nameKey(), Fluid.LAVA.englishName()), l, cap)
+                        Component.translatableWithFallback(Fluid.WATER.nameKey(), Fluid.WATER.englishName()), w, capacity(Fluid.WATER),
+                        Component.translatableWithFallback(Fluid.LAVA.nameKey(), Fluid.LAVA.englishName()), l, capacity(Fluid.LAVA))
                 .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.DARK_AQUA)));
     }
 }

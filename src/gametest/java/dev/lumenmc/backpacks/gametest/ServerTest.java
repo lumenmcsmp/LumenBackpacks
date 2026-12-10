@@ -4039,6 +4039,21 @@ public class ServerTest implements ModInitializer {
         dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
         check(dev.lumenmc.backpacks.bucket.BackpackBucket.mode(bucket) == W && dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 11, "bucket: picking water while in lava mode refills water and switches the mode");
 
+        // optional second water tank: water holds twice as much, lava does not
+        Config.INSTANCE.bucket.waterTanks = 2;
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, W, 500);
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, L, 500);
+        check(dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 128 && dev.lumenmc.backpacks.bucket.Tanks.get(bag, L) == 64, "tanks: two water tanks hold 128, lava stays 64");
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, W, 100);
+        level.setBlock(spot, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState(), 3);
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).isAir() && dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 101, "tanks: with two water tanks 100 is not full");
+        Config.INSTANCE.bucket.waterTanks = 1;
+        check(dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 64, "tanks: back to one water tank, the amount is capped, never above");
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, W, 10);
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, L, 1);
+        dev.lumenmc.backpacks.bucket.BackpackBucket.setMode(bucket, W);
+
         // survives the vanilla traps
         check(net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker().interact(b, level, hand, new net.minecraft.world.entity.animal.cow.Cow(net.minecraft.world.entity.EntityTypes.COW, level), null) == net.minecraft.world.InteractionResult.FAIL, "bucket: cannot be used on a cow (it would turn into milk)");
         level.setBlock(spot, net.minecraft.world.level.block.Blocks.CAULDRON.defaultBlockState(), 3);

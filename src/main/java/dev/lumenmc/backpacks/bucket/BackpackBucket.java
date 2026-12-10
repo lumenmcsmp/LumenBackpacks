@@ -68,7 +68,7 @@ public final class BackpackBucket {
         lines.add(ModItems.grayLine("lumenbackpacks.bucket.mode", LINE_MODE,
                 Component.translatableWithFallback(mode.nameKey(), mode.englishName())));
         if (backpack != null && !backpack.isEmpty()) {
-            lines.add(ModItems.grayLine("lumenbackpacks.bucket.tank", LINE_TANK, Tanks.get(backpack, mode), Tanks.capacity()));
+            lines.add(ModItems.grayLine("lumenbackpacks.bucket.tank", LINE_TANK, Tanks.get(backpack, mode), Tanks.capacity(mode)));
         }
         lines.add(ModItems.grayLine("lumenbackpacks.bucket.help", LINE_HELP));
         lines.add(ModItems.grayLine("lumenbackpacks.bucket.switch", LINE_SWITCH));
