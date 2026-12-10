@@ -41,6 +41,7 @@ public final class BackpackData {
         NonNullList<ItemStack> items = NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
         ItemContainerContents c = backpack.get(DataComponents.CONTAINER);
         if (c != null) {
+            // `raw` is in the SAVED order (see BackpackLayout#savedIndex); only the final placement converts to the logical one
             NonNullList<ItemStack> raw = NonNullList.withSize(Math.max(BackpackLayout.TOTAL, c.size()), ItemStack.EMPTY);
             c.copyInto(raw);
             Gems.cleanList(raw); // old power gems are deleted, silently, the moment they are read (saved by the next write)
@@ -52,10 +53,10 @@ public final class BackpackData {
                 // Only a real layout 1 power/tool item moves. A missing or corrupt marker on a layout 2 backpack must never push a
                 // storage item into the power/tool slot (or over what is already there): that item stays where it is.
                 if (legacy && i == BackpackLayout.LEGACY_POWER_SLOT && ModItems.isOurs(s) && !ModItems.isBackpack(s)
-                        && raw.get(BackpackLayout.POWER_SLOT).isEmpty()) to = BackpackLayout.POWER_SLOT;
+                        && raw.get(BackpackLayout.SAVED_BASE_STORAGE).isEmpty()) to = BackpackLayout.SAVED_BASE_STORAGE;
                 else if (legacy && i == BackpackLayout.LEGACY_TOOL_SLOT && !ModItems.isOurs(s)
-                        && raw.get(BackpackLayout.TOOL_SLOT).isEmpty()) to = BackpackLayout.TOOL_SLOT;
-                if (to < items.size()) items.set(to, s);
+                        && raw.get(BackpackLayout.SAVED_BASE_STORAGE + 1).isEmpty()) to = BackpackLayout.SAVED_BASE_STORAGE + 1;
+                if (to < BackpackLayout.TOTAL) items.set(BackpackLayout.logicalIndex(to), s);
             }
             relocateRetired(items);
         }
@@ -94,8 +95,9 @@ public final class BackpackData {
 
     /** Stores the stacks (copied) on the backpack and stamps the layout version. Slots past {@link BackpackLayout#TOTAL} are ignored. */
     public static void write(ItemStack backpack, List<ItemStack> items) {
-        List<ItemStack> trimmed = items.size() > BackpackLayout.TOTAL ? items.subList(0, BackpackLayout.TOTAL) : items;
-        backpack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(trimmed));
+        NonNullList<ItemStack> saved = NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
+        for (int i = 0; i < items.size() && i < BackpackLayout.TOTAL; i++) saved.set(BackpackLayout.savedIndex(i), items.get(i));
+        backpack.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(saved));
         if (data(backpack).getIntOr(LAYOUT_KEY, 1) < BackpackLayout.LAYOUT_VERSION) edit(backpack, t -> t.putInt(LAYOUT_KEY, BackpackLayout.LAYOUT_VERSION));
         refreshLore(backpack);
     }

@@ -1,29 +1,29 @@
-# LumenBackpacks API for other mods (0.14.0)
+# LumenBackpacks API for other mods (0.16.0)
 
 Server side only. Guard every reference with `FabricLoader.getInstance().isModLoaded("lumenbackpacks")` and keep it in one class.
 Packages: `dev.lumenmc.backpacks` (data, layout, worn slot) and `dev.lumenmc.backpacks.api` (stable helpers).
 
 ## Slot indexes (layout 3)
-`BackpackData.read(bag)` returns a fresh list of `BackpackLayout.TOTAL` (120) copies; `BackpackData.write(bag, list)` saves it.
+`BackpackData.read(bag)` returns a fresh list of `BackpackLayout.TOTAL` (228) copies in the **logical** order below; `BackpackData.write(bag, list)` saves it.
 Old backpacks (layouts 1 and 2) are converted by `read`.
 
 | Index | Constant | What | Accepts |
 |---|---|---|---|
-| 0..107 | `STORAGE_MAX` = 108 | storage (effective size 27/54/81/108, `BackpackLayout.effectiveSize(bag)`) | anything that holds no backpack |
-| 108 | `POWER_SLOT` (deprecated) | retired power slot of layout 2 | nothing |
-| 109..111 | `TOOL_SLOT`, `BASE_TOOL_SLOTS` = 3 | tools 1..3 | `BackpackRules.isTool`, one item |
-| 112..116 | `UPGRADE_SLOT`, `UPGRADE_SLOTS` = 5 | **retired in 0.14.0**: the five gem slots (`api.Upgrade#slot()`); powers are switches now | nothing |
-| 117 | `ABILITY_SLOT` | ability (`ability.Ability`; `ability.Abilities.active(player)` says which one runs); unchanged in 0.14.0 | one item of an enabled ability |
-| 118..119 | `EXTRA_TOOL_SLOT` | tools 4 and 5 (`BackpackLayout.toolSlot(n)`) | `BackpackRules.isTool`, one item |
+| 0..215 | `STORAGE_MAX` = 216 | storage (effective size 27 x 1..8, `BackpackLayout.effectiveSize(bag)`) | anything that holds no backpack |
+| 216 | `POWER_SLOT` (deprecated) | retired power slot of layout 2 | nothing |
+| 217..219 | `TOOL_SLOT`, `BASE_TOOL_SLOTS` = 3 | tools 1..3 | `BackpackRules.isTool`, one item |
+| 220..224 | `UPGRADE_SLOT`, `UPGRADE_SLOTS` = 5 | **retired in 0.14.0**: the five gem slots (`api.Upgrade#slot()`); powers are switches now | nothing |
+| 225 | `ABILITY_SLOT` | ability (`ability.Ability`; `ability.Abilities.active(player)` says which one runs); unchanged in 0.14.0 | one item of an enabled ability |
+| 226..227 | `EXTRA_TOOL_SLOT` | tools 4 and 5 (`BackpackLayout.toolSlot(n)`) | `BackpackRules.isTool`, one item |
 
-The saved layout did not change (`TOTAL` is still 120, no index moved). The retired slots (108, 112..116) are emptied by `read`: an old power gem is
+Since 0.16.0 the indexes above are **logical**; the saved `minecraft:container` keeps the order of 0.15 (storage 0..107, fixed slots 108..119) and stores the added storage 108..215 at 120..227 (`BackpackLayout.savedIndex(i)` / `logicalIndex(s)`), so nothing already saved moved. Code that reads the raw component must convert; `BackpackData.read/write` already do. The retired slots (216 and 220..224) are emptied by `read`: an old power gem is
 deleted (see "Old gems" below) and any other item is moved to the first free storage slot (or stays when the storage is full; the
 powers page of the window gives it back).
 
 `BackpackRules.canPlace(index, stack)` is the single rule. If you write a backpack's slots yourself, also respect the size cap:
 `BackpackSize.fits(BackpackData.read(bag), index, stack)` (the container views below already do).
 
-Constants are inlined by the Java compiler: recompile against 0.5.0, and stop using index 108 as "the power".
+Constants are inlined by the Java compiler: recompile against 0.5.0, and stop using the old index 108 as "the power" (it is a storage slot now).
 
 ## Powers (switches, 0.14.0)
 Powers have no item any more (abilities still do): each power is a per-player switch stored in the backpack's `custom_data`

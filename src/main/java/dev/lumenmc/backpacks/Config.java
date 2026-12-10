@@ -18,7 +18,7 @@ public final class Config {
     private static boolean brokenFile;
 
     /**
-     * Storage slots per backpack: 27, 54, 81 or 108 (default 54). Other values are rounded to the nearest valid one. A backpack never
+     * Storage slots per backpack: 27 x 1..8, i.e. 27, 54, 81, 108, 135, 162, 189 or 216 (default 162). Other values are rounded to the nearest valid one. A backpack never
      * shrinks below what its items need, so lowering this never loses anything; raising it grows existing backpacks.
      */
     public int storageSlots = BackpackLayout.DEFAULT_STORAGE;
@@ -133,7 +133,7 @@ public final class Config {
     public void fix() {
         if (!BackpackLayout.isValidSize(storageSlots)) {
             int fixed = BackpackLayout.roundConfig(storageSlots);
-            LumenBackpacks.LOGGER.warn("config storageSlots={} is not 27, 54, 81 or 108: using {}", storageSlots, fixed);
+            LumenBackpacks.LOGGER.warn("config storageSlots={} is not a multiple of 27 between 27 and 216: using {}", storageSlots, fixed);
             storageSlots = fixed;
         }
         if (tooltipLines < 0) tooltipLines = 0;

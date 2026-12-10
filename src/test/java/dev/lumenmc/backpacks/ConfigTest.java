@@ -9,7 +9,7 @@ class ConfigTest {
     @Test
     void fixRepairsHandEdits() {
         Config c = new Config();
-        assertEquals(108, c.storageSlots, "default");
+        assertEquals(162, c.storageSlots, "default");
         c.storageSlots = 99;
         c.tooltipLines = -3;
         c.defaultSkin = " ";

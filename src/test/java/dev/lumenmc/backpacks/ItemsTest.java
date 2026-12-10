@@ -84,7 +84,7 @@ class ItemsTest {
     @Test
     void theRetiredSlotsAcceptNothingAndStorageStillTakesItems() {
         ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
-        for (int slot : new int[]{108, 112, 113, 114, 115, 116, BackpackLayout.TOTAL}) {
+        for (int slot : new int[]{BackpackLayout.POWER_SLOT, BackpackLayout.UPGRADE_SLOT, BackpackLayout.UPGRADE_SLOT + 1, BackpackLayout.UPGRADE_SLOT + 2, BackpackLayout.UPGRADE_SLOT + 3, BackpackLayout.UPGRADE_SLOT + 4, BackpackLayout.TOTAL}) {
             assertFalse(BackpackRules.canPlace(slot, pick), "slot " + slot + " is retired");
             assertFalse(BackpackRules.canPlace(slot, new ItemStack(Items.SWEET_BERRIES)), "slot " + slot + " is retired");
             assertFalse(BackpackRules.canPlace(slot, Gems.legacy("magnet")), "slot " + slot + " is retired");

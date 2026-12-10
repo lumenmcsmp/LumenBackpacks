@@ -18,18 +18,60 @@ class LayoutTest {
 
     @Test
     void slotNumbersAreStable() {
-        // changing these would move players' items: this test is the alarm
-        assertEquals(108, BackpackLayout.STORAGE_MAX);
-        assertEquals(109, BackpackLayout.TOOL_SLOT);
-        assertEquals(5, BackpackLayout.TOOL_SLOTS);
-        assertEquals(118, BackpackLayout.toolSlot(3));
-        assertEquals(119, BackpackLayout.toolSlot(4));
+        // the SAVED order never changes (items already in players' backpacks): this test is the alarm for it
+        assertEquals(108, BackpackLayout.SAVED_BASE_STORAGE);
+        assertEquals(120, BackpackLayout.SAVED_EXTRA_START);
+        assertEquals(109, BackpackLayout.savedIndex(BackpackLayout.TOOL_SLOT));
+        assertEquals(118, BackpackLayout.savedIndex(BackpackLayout.toolSlot(3)));
+        assertEquals(119, BackpackLayout.savedIndex(BackpackLayout.toolSlot(4)));
         assertEquals(java.util.List.of(112, 113, 114, 115, 116),
+                java.util.Arrays.stream(dev.lumenmc.backpacks.api.Upgrade.values()).map(u -> BackpackLayout.savedIndex(u.slot())).toList());
+        assertEquals(117, BackpackLayout.savedIndex(BackpackLayout.ABILITY_SLOT));
+        assertEquals(108, BackpackLayout.savedIndex(BackpackLayout.POWER_SLOT));
+        assertEquals(107, BackpackLayout.savedIndex(107));
+        assertEquals(120, BackpackLayout.savedIndex(108)); // the first slot added in 0.16
+        assertEquals(227, BackpackLayout.savedIndex(215));
+        // the logical layout the code uses
+        assertEquals(216, BackpackLayout.STORAGE_MAX);
+        assertEquals(217, BackpackLayout.TOOL_SLOT);
+        assertEquals(5, BackpackLayout.TOOL_SLOTS);
+        assertEquals(226, BackpackLayout.toolSlot(3));
+        assertEquals(227, BackpackLayout.toolSlot(4));
+        assertEquals(java.util.List.of(220, 221, 222, 223, 224),
                 java.util.Arrays.stream(dev.lumenmc.backpacks.api.Upgrade.values()).map(dev.lumenmc.backpacks.api.Upgrade::slot).toList());
         assertEquals("[MAGNET, AUTOFEED, TOTEM, ENDERCHEST, AUTOSWITCH]", java.util.Arrays.toString(dev.lumenmc.backpacks.api.Upgrade.values()));
-        assertEquals(117, BackpackLayout.ABILITY_SLOT);
-        assertEquals(120, BackpackLayout.TOTAL);
-        assertEquals(108, BackpackLayout.DEFAULT_STORAGE);
+        assertEquals(225, BackpackLayout.ABILITY_SLOT);
+        assertEquals(228, BackpackLayout.TOTAL);
+        assertEquals(162, BackpackLayout.DEFAULT_STORAGE);
+    }
+
+    @Test
+    void savedAndLogicalIndexesAreABijection() {
+        var seen = new java.util.HashSet<Integer>();
+        for (int i = 0; i < BackpackLayout.TOTAL; i++) {
+            int s = BackpackLayout.savedIndex(i);
+            assertTrue(s >= 0 && s < BackpackLayout.TOTAL && seen.add(s), "saved " + s);
+            assertEquals(i, BackpackLayout.logicalIndex(s));
+        }
+    }
+
+    @Test
+    void anItemInTheAddedStorageIsSavedAfterTheOldSlotsAndComesBack() {
+        ItemStack bag = ModItems.backpack();
+        var items = BackpackData.read(bag);
+        items.set(108, new ItemStack(Items.DIAMOND, 7));
+        items.set(215, new ItemStack(Items.APPLE, 2));
+        items.set(BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
+        BackpackData.write(bag, items);
+        var c = bag.get(net.minecraft.core.component.DataComponents.CONTAINER);
+        var saved = NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
+        c.copyInto(saved);
+        assertTrue(saved.get(120).is(Items.DIAMOND) && saved.get(227).is(Items.APPLE), "the new storage is saved after the old slots");
+        assertTrue(saved.get(109).is(Items.IRON_PICKAXE), "the first tool slot is where 0.15 had it");
+        assertTrue(saved.get(108).isEmpty(), "the retired slot stays empty");
+        var back = BackpackData.read(bag);
+        assertTrue(back.get(108).is(Items.DIAMOND) && back.get(215).is(Items.APPLE) && back.get(BackpackLayout.TOOL_SLOT).is(Items.IRON_PICKAXE));
+        assertEquals(216, BackpackLayout.effectiveSize(27, back));
     }
 
     @Test
@@ -40,9 +82,11 @@ class LayoutTest {
         assertEquals(54, BackpackLayout.roundConfig(41));
         assertEquals(54, BackpackLayout.roundConfig(54));
         assertEquals(81, BackpackLayout.roundConfig(80));
-        assertEquals(108, BackpackLayout.roundConfig(500));
-        for (int n : new int[]{27, 54, 81, 108}) assertTrue(BackpackLayout.isValidSize(n));
+        assertEquals(216, BackpackLayout.roundConfig(500));
+        assertEquals(162, BackpackLayout.roundConfig(160));
+        for (int n : new int[]{27, 54, 81, 108, 135, 162, 189, 216}) assertTrue(BackpackLayout.isValidSize(n));
         assertFalse(BackpackLayout.isValidSize(45));
+        assertFalse(BackpackLayout.isValidSize(243));
     }
 
     @Test

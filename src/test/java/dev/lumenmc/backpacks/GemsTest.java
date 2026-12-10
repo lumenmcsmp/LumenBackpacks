@@ -72,17 +72,19 @@ class GemsTest {
         items.set(107, new ItemStack(Items.APPLE, 3));
         items.set(BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
         items.set(BackpackLayout.toolSlot(4), new ItemStack(Items.IRON_AXE));
-        List<ItemStack> raw = new ArrayList<>(items);
-        for (Upgrade u : Upgrade.values()) raw.set(u.slot(), Gems.legacy(u.kind()));
-        raw.set(BackpackLayout.ABILITY_SLOT, Gems.legacy("core"));
-        raw.set(108, Gems.legacy("magnet"));
+        // the saved order (what is on disk): a backpack of 0.15 or older had its gems in the saved slots 108 and 112..117
+        List<ItemStack> raw = new ArrayList<>(java.util.Collections.nCopies(BackpackLayout.TOTAL, ItemStack.EMPTY));
+        for (int i = 0; i < items.size(); i++) raw.set(BackpackLayout.savedIndex(i), items.get(i));
+        for (Upgrade u : Upgrade.values()) raw.set(BackpackLayout.savedIndex(u.slot()), Gems.legacy(u.kind()));
+        raw.set(BackpackLayout.savedIndex(BackpackLayout.ABILITY_SLOT), Gems.legacy("core"));
+        raw.set(BackpackLayout.SAVED_BASE_STORAGE, Gems.legacy("magnet"));
         bag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(raw));
         var before = census(raw);
         assertEquals(7, before.get("GEM"));
 
         var read = BackpackData.read(bag);
         assertEquals(BackpackLayout.TOTAL, read.size());
-        for (int i = 108; i < BackpackLayout.TOTAL; i++) {
+        for (int i = BackpackLayout.STORAGE_MAX; i < BackpackLayout.TOTAL; i++) {
             if (i == BackpackLayout.TOOL_SLOT || i == BackpackLayout.toolSlot(4)) continue;
             assertTrue(read.get(i).isEmpty(), "slot " + i);
         }

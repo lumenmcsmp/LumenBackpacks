@@ -20,9 +20,9 @@ public final class ClientConfig {
 
     /** Use the wide backpack window (every row at once) on servers that offer it; off = the scrolling chest window. */
     public boolean wideWindow = true;
-    /** Columns of the wide window (6..18, default 12). More are used when the rows or the screen height do not hold the whole backpack. */
-    public int wideColumns = 12;
-    /** Rows of the wide window (default 9; 12 x 9 = 108 exactly). */
+    /** Columns of the wide window (6..18, default 18: 162 slots = 18 x 9). More are used when the rows or the screen height do not hold the whole backpack. */
+    public int wideColumns = 18;
+    /** Rows of the wide window (default 9; 18 x 9 = 162 exactly). */
     public int wideRows = 9;
 
     public static ClientConfig get() {

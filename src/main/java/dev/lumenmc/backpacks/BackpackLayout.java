@@ -4,10 +4,11 @@ import java.util.List;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Slot layout of the backpack's saved contents (the vanilla {@code minecraft:container} component, 120 slots used). Layout 3:
+ * Slot layout of the backpack's contents as the code sees it (the saved vanilla {@code minecraft:container} component is the same slots in
+ * another order, see {@link #savedIndex}). Layout 3:
  * <ul>
- * <li>{@code 0..107} storage ({@link #STORAGE_MAX}). How many of them a backpack really has is its <b>effective size</b>: 27, 54, 81
- * or 108 ({@link #effectiveSize});</li>
+ * <li>{@code 0..215} storage ({@link #STORAGE_MAX}). How many of them a backpack really has is its <b>effective size</b>: 27, 54, 81, 108, 135,
+ * 162, 189 or 216 ({@link #effectiveSize});</li>
  * <li>{@code 108} retired (the single power slot of layout 2);</li>
  * <li>{@code 109..111} the first three tool slots (the other two are {@code 118..119});</li>
  * <li>{@code 112..116} retired (0.14.0): the five gem slots of the powers. Powers are per-player switches now and the gems are deleted
@@ -26,8 +27,12 @@ public final class BackpackLayout {
     /** Storage sizes are multiples of this (three rows). */
     public static final int STEP = 27;
     public static final int STORAGE_MIN = STEP;
-    public static final int STORAGE_MAX = 108;
-    public static final int DEFAULT_STORAGE = 108;
+    public static final int STORAGE_MAX = 216;
+    public static final int DEFAULT_STORAGE = 162;
+    /** Storage slots a backpack of layout 3 (0.15 and older) had: saved indexes 0..107 never moved, the rest is saved after them. */
+    public static final int SAVED_BASE_STORAGE = 108;
+    /** First saved index of the storage past {@link #SAVED_BASE_STORAGE} (saved 108..119 stay the fixed slots of layout 3). */
+    public static final int SAVED_EXTRA_START = 120;
     /** Storage rows the vanilla chest window can show (6 rows minus the control row). */
     public static final int VISIBLE_ROWS = 5;
     /**
@@ -53,6 +58,23 @@ public final class BackpackLayout {
     public static final int LEGACY_TOOL_SLOT = 46;
     public static final int LAYOUT_VERSION = 3;
 
+    /**
+     * The code works on a <b>logical</b> layout (storage {@code 0..215} in one block, then the fixed slots, see the constants above) but the
+     * saved one never changed: storage {@code 0..107}, the fixed slots {@code 108..119} and the storage added in 0.16 at {@code 120..227}. So an
+     * older backpack reads exactly as before, and growing the storage never moves a saved item. These two convert between them.
+     */
+    public static int savedIndex(int logical) {
+        if (logical < SAVED_BASE_STORAGE) return logical;
+        if (logical < STORAGE_MAX) return logical + (SAVED_EXTRA_START - SAVED_BASE_STORAGE);
+        return logical - (STORAGE_MAX - SAVED_BASE_STORAGE);
+    }
+
+    public static int logicalIndex(int saved) {
+        if (saved < SAVED_BASE_STORAGE) return saved;
+        if (saved < SAVED_EXTRA_START) return saved + (STORAGE_MAX - SAVED_BASE_STORAGE);
+        return saved - (SAVED_EXTRA_START - SAVED_BASE_STORAGE);
+    }
+
     private BackpackLayout() {}
 
     /** Index in the saved layout of tool slot {@code n} (0..4). */
@@ -65,7 +87,7 @@ public final class BackpackLayout {
         return (slot >= TOOL_SLOT && slot < TOOL_SLOT + BASE_TOOL_SLOTS) || (slot >= EXTRA_TOOL_SLOT && slot < TOTAL);
     }
 
-    /** Nearest multiple of 27 inside 27..108 (ties go up). */
+    /** Nearest multiple of 27 inside 27..216 (ties go up). */
     public static int roundConfig(int slots) {
         int r = Math.round(slots / (float) STEP) * STEP;
         return Math.max(STORAGE_MIN, Math.min(STORAGE_MAX, r));
