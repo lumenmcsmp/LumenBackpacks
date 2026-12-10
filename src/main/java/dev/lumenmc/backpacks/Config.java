@@ -90,8 +90,8 @@ public final class Config {
         public boolean enabled = true;
         /** Sources each tank holds (1 use = 1 source placed or picked up). */
         public int capacity = 64;
-        /** Water tanks per backpack, 1 or 2: with 2 the water tank holds twice {@link #capacity} (two tanks of water, like Traveler's Backpack). Lava stays one tank. */
-        public int waterTanks = 1;
+        /** Water tanks per backpack, 1 or 2 (default 2): with 2 the water tank holds twice {@link #capacity} (two tanks of water, like Traveler's Backpack). Lava stays one tank. */
+        public int waterTanks = 2;
         /** Creative players place sources without using up the tank. */
         public boolean creativeFree = true;
     }

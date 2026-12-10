@@ -3990,6 +3990,8 @@ public class ServerTest implements ModInitializer {
         b.setPos(5.5, -60, 5.5);
         b.setXRot(90);
         var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        check(new Config().bucket.waterTanks == 2, "tanks: two water tanks by default");
+        Config.INSTANCE.bucket.waterTanks = 1; // the checks below count single tanks of 64
         ItemStack bag = ModItems.backpack();
         WornBackpack.set(b, bag);
         ItemStack bucket = dev.lumenmc.backpacks.bucket.BackpackBucket.create();
@@ -4084,6 +4086,7 @@ public class ServerTest implements ModInitializer {
         ItemStack copy = bag.copy();
         check(dev.lumenmc.backpacks.bucket.Tanks.get(copy, W) == 1 && dev.lumenmc.backpacks.bucket.Tanks.get(copy, L) == 1, "tanks: travel with the backpack stack");
         check(BackpackData.isBackpack(copy), "tanks: the backpack is still a backpack");
+        Config.INSTANCE.bucket.waterTanks = 2;
         level.setBlock(spot, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
     }
 }

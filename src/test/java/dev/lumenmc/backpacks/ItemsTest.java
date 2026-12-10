@@ -144,7 +144,7 @@ class ItemsTest {
         assertEquals(0, dev.lumenmc.backpacks.bucket.Tanks.get(bag, w));
         assertFalse(dev.lumenmc.backpacks.bucket.Tanks.use(bag, w));
         dev.lumenmc.backpacks.bucket.Tanks.set(bag, w, 9999);
-        assertEquals(dev.lumenmc.backpacks.bucket.Tanks.capacity(), dev.lumenmc.backpacks.bucket.Tanks.get(bag, w));
+        assertEquals(dev.lumenmc.backpacks.bucket.Tanks.capacity(w), dev.lumenmc.backpacks.bucket.Tanks.get(bag, w));
         assertFalse(dev.lumenmc.backpacks.bucket.Tanks.fill(bag, w));
         assertTrue(dev.lumenmc.backpacks.bucket.Tanks.use(bag, w));
         assertTrue(BackpackData.isBackpack(bag));

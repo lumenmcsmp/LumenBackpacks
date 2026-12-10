@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.2
+- Two water tanks are now the default (`bucket.waterTanks` = 2: water holds 128, lava 64). Set it to 1 for the old 64.
+
 ## 0.15.1
 - **Fix:** with Easy Shulker Boxes installed, the mouse wheel over a shulker box (or a bundle) in the backpack window scrolled the backpack instead of choosing what to take out of the box. The wheel now goes to the box under the mouse or on the cursor; everywhere else it still scrolls (chest window and wide window).
 - **Tanks:** optional second water tank, `bucket.waterTanks` = 1 (default) or 2 (water holds 2 x `capacity`). Lava stays one tank. Going back to 1 caps what a backpack holds.
