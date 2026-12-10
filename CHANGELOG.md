@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 - backpack bucket and tanks
+- **New:** a water tank and a lava tank on every backpack (64 sources each, `bucket.capacity`), used through the **Backpack Bucket** (a vanilla bucket with data; recipe 2 iron, 2 leather, 1 bucket, 1 ender pearl). Right click on a source picks it up into its tank (1 source = 1 use, a full tank refuses); right click elsewhere places one source and uses one (empty = nothing); Shift + right click switches water / lava. Draws from the worn backpack, or the first carried. Tooltips show the amounts; es_ar and en_us.
+- The bucket is shielded from vanilla traps: no milking, no cauldron, no dispenser pickup; dropped, it survives fire and lava like the backpack.
+- Config `bucket` section: `enabled`, `capacity`, `creativeFree`.
+- Tests: 22 server checks (place, pick up, full/empty tank, mode, carried backpack, switch off, cow, cauldron), tank unit tests, bucket recipe equals the code stack.
+
 ## 0.14.1 - the gem sweep can no longer hang the server
 - **Fix (critical):** the sweep of containers in newly loaded chunks and of dropped items ran INSIDE the chunk/entity load: `MinecraftServer.execute()` runs the task immediately when called from the server thread, so the "deferred" work was not deferred. Reading an unopened loot chest rolled its loot (dirty chunk, forced chunk load) and deadlocked the server thread. The load events now only queue; the queue is drained at the end of the tick, at most 64 containers and 64 items per tick, skipping anything removed or whose chunk is gone, and it never loads a chunk. Unopened loot containers (any `RandomizableContainer` with a loot table) are never read, queued or swept (the 0.14.0 hot fix in `Gems.cleanContainer` is kept as a second guard).
 - **Quieter log:** saved recipe books that still list `lumenbackpacks:power_*` (the retired gem recipes) no longer log "Tried to load unrecognized recipe" on every join; those entries are dropped silently.

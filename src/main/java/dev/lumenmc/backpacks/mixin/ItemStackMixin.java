@@ -15,6 +15,6 @@ public abstract class ItemStackMixin {
     @Inject(method = "canBeHurtBy", at = @At("HEAD"), cancellable = true)
     private void lumenbackpacks$fireProof(DamageSource source, CallbackInfoReturnable<Boolean> cir) {
         // fire, lava, cactus, explosions, lightning...: everything but /kill and the void (those bypass invulnerability anyway)
-        if (!source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && ModItems.isBackpack((ItemStack) (Object) this)) cir.setReturnValue(false);
+        if (!source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && (ModItems.isBackpack((ItemStack) (Object) this) || dev.lumenmc.backpacks.bucket.BackpackBucket.isBucket((ItemStack) (Object) this))) cir.setReturnValue(false);
     }
 }

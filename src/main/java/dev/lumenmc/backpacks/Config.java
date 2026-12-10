@@ -82,6 +82,18 @@ public final class Config {
         public boolean notify = false;
     }
 
+    /** The backpack bucket and the water and lava tanks of the backpack. */
+    public Bucket bucket = new Bucket();
+
+    public static final class Bucket {
+        /** Global switch. When false the bucket does nothing (the tanks keep their water and lava). */
+        public boolean enabled = true;
+        /** Sources each tank holds (1 use = 1 source placed or picked up). */
+        public int capacity = 64;
+        /** Creative players place sources without using up the tank. */
+        public boolean creativeFree = true;
+    }
+
     /** Which one-time upgrades of old defaults have already run (do not edit). */
     public int configVersion;
 
@@ -129,6 +141,9 @@ public final class Config {
         if (abilities == null) abilities = new LinkedHashMap<>();
         abilities.values().removeIf(v -> v == null);
         if (strawBed == null) strawBed = new StrawBed();
+        if (bucket == null) bucket = new Bucket();
+        if (bucket.capacity < 1) bucket.capacity = 1;
+        if (bucket.capacity > 100000) bucket.capacity = 100000;
         if (overflow == null) overflow = new Overflow();
         if (voidItems == null) voidItems = new VoidItems();
         if (strawBed.cooldownSeconds < 0) strawBed.cooldownSeconds = 0;

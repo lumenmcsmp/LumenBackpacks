@@ -70,6 +70,7 @@ public final class BackpackTooltip {
                             Component.translatableWithFallback(ability.nameKey(), ability.englishName()))
                     .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.LIGHT_PURPLE)));
         }
+        dev.lumenmc.backpacks.bucket.Tanks.addLines(backpack, out);
         return out;
     }
 }

@@ -51,6 +51,7 @@ public final class BackpackEvents {
                 }))
                 .then(Commands.literal("takeoff").executes(ctx -> BackpackAccess.unequip(ctx.getSource().getPlayerOrException()) ? 1 : 0))));
         guardDispenser();
+        dev.lumenmc.backpacks.bucket.BucketUse.init();
         ServerLifecycleEvents.SERVER_STARTING.register(server -> BackpackSize.use(server.registryAccess()));
         ServerLifecycleEvents.SERVER_STARTED.register(server -> Config.save()); // powers added their default options by now
     }

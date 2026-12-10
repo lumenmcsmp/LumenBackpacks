@@ -152,5 +152,18 @@
   "lumenbackpacks.ui.ability": "Ability",
   "lumenbackpacks.ui.ability.tip": "Leave an item in the slot below; it works while the backpack is worn",
   "lumenbackpacks.ui.ability.on": "Ability: %1$s",
-  "lumenbackpacks.ui.ability.entry": "%1$s: %2$s"
+  "lumenbackpacks.ui.ability.entry": "%1$s: %2$s",
+  "lumenbackpacks.fluid.water": "Water",
+  "lumenbackpacks.fluid.lava": "Lava",
+  "lumenbackpacks.tooltip.tanks": "Tanks: %1$s %2$s/%3$s, %4$s %5$s/%6$s",
+  "item.lumenbackpacks.bucket": "Backpack Bucket",
+  "lumenbackpacks.bucket.mode": "Mode: %1$s",
+  "lumenbackpacks.bucket.tank": "Backpack tank: %1$s/%2$s",
+  "lumenbackpacks.bucket.help": "Right click: place or pick up a source",
+  "lumenbackpacks.bucket.switch": "Shift + right click: switch water / lava",
+  "lumenbackpacks.bucket.msg.mode": "Bucket: %1$s (tank %2$s/%3$s)",
+  "lumenbackpacks.bucket.msg.nobackpack": "The bucket needs a backpack, worn or in your inventory",
+  "lumenbackpacks.bucket.msg.full": "The %1$s tank is full",
+  "lumenbackpacks.bucket.msg.empty": "The %1$s tank is empty: pick up a source to refill it",
+  "lumenbackpacks.bucket.msg.tank": "%1$s tank: %2$s/%3$s"
 }

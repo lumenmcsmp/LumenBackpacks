@@ -152,5 +152,18 @@
   "lumenbackpacks.ui.ability": "Habilidad",
   "lumenbackpacks.ui.ability.tip": "Dejá un ítem en la ranura de abajo; funciona con la mochila puesta",
   "lumenbackpacks.ui.ability.on": "Habilidad: %1$s",
-  "lumenbackpacks.ui.ability.entry": "%1$s: %2$s"
+  "lumenbackpacks.ui.ability.entry": "%1$s: %2$s",
+  "lumenbackpacks.fluid.water": "Agua",
+  "lumenbackpacks.fluid.lava": "Lava",
+  "lumenbackpacks.tooltip.tanks": "Tanques: %1$s %2$s/%3$s, %4$s %5$s/%6$s",
+  "item.lumenbackpacks.bucket": "Balde de mochila",
+  "lumenbackpacks.bucket.mode": "Modo: %1$s",
+  "lumenbackpacks.bucket.tank": "Tanque de la mochila: %1$s/%2$s",
+  "lumenbackpacks.bucket.help": "Clic derecho: poner o recoger una fuente",
+  "lumenbackpacks.bucket.switch": "Shift + clic derecho: cambiar agua / lava",
+  "lumenbackpacks.bucket.msg.mode": "Balde: %1$s (tanque %2$s/%3$s)",
+  "lumenbackpacks.bucket.msg.nobackpack": "El balde necesita una mochila, puesta o en tu inventario",
+  "lumenbackpacks.bucket.msg.full": "El tanque de %1$s está lleno",
+  "lumenbackpacks.bucket.msg.empty": "El tanque de %1$s está vacío: recogé una fuente para recargarlo",
+  "lumenbackpacks.bucket.msg.tank": "Tanque de %1$s: %2$s/%3$s"
 }

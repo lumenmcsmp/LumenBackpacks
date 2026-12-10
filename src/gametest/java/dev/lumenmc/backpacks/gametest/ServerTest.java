@@ -80,6 +80,7 @@ public class ServerTest implements ModInitializer {
         this.server = server;
         try {
             run();
+            bucketTests();
         } catch (Throwable t) {
             t.printStackTrace();
             failed = true;
@@ -3974,5 +3975,100 @@ public class ServerTest implements ModInitializer {
         dev.lumenmc.backpacks.WideUi.wants = pl -> false;
         dev.lumenmc.backpacks.WideUi.five = pl -> false;
         Config.INSTANCE.fiveToolRow = false;
+    }
+
+    // ---- the backpack bucket and the tanks ----
+
+    private void bucketTests() {
+        var level = server.overworld();
+        ServerPlayer b = newPlayer("Bucketeer");
+        for (int x = 2; x <= 9; x++) for (int z = 2; z <= 9; z++) {
+            level.setBlock(new net.minecraft.core.BlockPos(x, -61, z), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+            for (int y = -60; y <= -55; y++) level.setBlock(new net.minecraft.core.BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        }
+        var spot = new net.minecraft.core.BlockPos(5, -60, 5);
+        b.setPos(5.5, -60, 5.5);
+        b.setXRot(90);
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        ItemStack bag = ModItems.backpack();
+        WornBackpack.set(b, bag);
+        ItemStack bucket = dev.lumenmc.backpacks.bucket.BackpackBucket.create();
+        b.setItemInHand(hand, bucket);
+        var Tanks = dev.lumenmc.backpacks.bucket.Tanks.class;
+        var W = dev.lumenmc.backpacks.bucket.Tanks.Fluid.WATER;
+        var L = dev.lumenmc.backpacks.bucket.Tanks.Fluid.LAVA;
+        check(dev.lumenmc.backpacks.bucket.BackpackBucket.isBucket(bucket) && ModItems.isOurs(bucket) && !BackpackData.isBackpack(bucket), "bucket: a vanilla bucket marked as ours");
+        check(!dev.lumenmc.backpacks.bucket.BackpackBucket.isBucket(new ItemStack(Items.BUCKET)), "bucket: a plain bucket is not one");
+
+        // place with a full-ish tank: one source, one use
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, W, 3);
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).getFluidState().isSource() && level.getBlockState(spot).is(net.minecraft.world.level.block.Blocks.WATER), "bucket: places a water source");
+        check(dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 2, "bucket: placing uses 1 (3 -> 2)");
+        check(bucket.is(Items.BUCKET) && dev.lumenmc.backpacks.bucket.BackpackBucket.isBucket(b.getItemInHand(hand)), "bucket: still the same special bucket");
+        // pick it back up: recharge
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).isAir(), "bucket: picks the source up");
+        check(dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 3, "bucket: picking up recharges 1 (2 -> 3)");
+        check(BackpackTooltip.lines(bag, 5).stream().anyMatch(c -> c.getString().contains("3/64")), "tanks: the backpack tooltip shows them");
+
+        // full tank refuses to pick up
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, W, 64);
+        level.setBlock(spot, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState(), 3);
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).is(net.minecraft.world.level.block.Blocks.WATER) && dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 64, "bucket: a full tank leaves the source alone");
+        level.setBlock(spot, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+
+        // lava: switch mode, empty tank does nothing, then use
+        b.setShiftKeyDown(true);
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        b.setShiftKeyDown(false);
+        check(dev.lumenmc.backpacks.bucket.BackpackBucket.mode(bucket) == L, "bucket: shift + use switches to lava");
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).isAir(), "bucket: an empty tank places nothing");
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, L, 1);
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).is(net.minecraft.world.level.block.Blocks.LAVA) && dev.lumenmc.backpacks.bucket.Tanks.get(bag, L) == 0, "bucket: places lava with the last use, tank at 0");
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).isAir() && dev.lumenmc.backpacks.bucket.Tanks.get(bag, L) == 1, "bucket: lava source picked up again");
+        check(dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 64, "tanks: water untouched by lava use");
+
+        // picking a source of the other fluid switches the mode and fills that tank
+        level.setBlock(spot, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState(), 3);
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, W, 10);
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(dev.lumenmc.backpacks.bucket.BackpackBucket.mode(bucket) == W && dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 11, "bucket: picking water while in lava mode refills water and switches the mode");
+
+        // survives the vanilla traps
+        check(net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker().interact(b, level, hand, new net.minecraft.world.entity.animal.cow.Cow(net.minecraft.world.entity.EntityTypes.COW, level), null) == net.minecraft.world.InteractionResult.FAIL, "bucket: cannot be used on a cow (it would turn into milk)");
+        level.setBlock(spot, net.minecraft.world.level.block.Blocks.CAULDRON.defaultBlockState(), 3);
+        check(net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.invoker().interact(b, level, hand,
+                new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(spot), net.minecraft.core.Direction.UP, spot, false)) == net.minecraft.world.InteractionResult.FAIL, "bucket: cannot be used on a cauldron");
+        level.setBlock(spot, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+
+        // no backpack: nothing happens; the switch off: nothing happens
+        WornBackpack.take(b);
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).isAir(), "bucket: without a backpack it does nothing");
+        WornBackpack.set(b, bag);
+        Config.INSTANCE.bucket.enabled = false;
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).isAir(), "bucket: switched off in the config");
+        Config.INSTANCE.bucket.enabled = true;
+
+        // carried (not worn) backpack works too, creative is free
+        WornBackpack.take(b);
+        b.getInventory().setItem(3, bag);
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, W, 2);
+        dev.lumenmc.backpacks.bucket.BucketUse.use(b, level, hand, bucket);
+        check(level.getBlockState(spot).is(net.minecraft.world.level.block.Blocks.WATER) && dev.lumenmc.backpacks.bucket.Tanks.get(bag, W) == 1, "bucket: a carried backpack works");
+        level.setBlock(spot, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        b.getInventory().setItem(3, ItemStack.EMPTY);
+        WornBackpack.set(b, bag);
+        // the tanks survive being stored on the stack and read back
+        ItemStack copy = bag.copy();
+        check(dev.lumenmc.backpacks.bucket.Tanks.get(copy, W) == 1 && dev.lumenmc.backpacks.bucket.Tanks.get(copy, L) == 1, "tanks: travel with the backpack stack");
+        check(BackpackData.isBackpack(copy), "tanks: the backpack is still a backpack");
+        level.setBlock(spot, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
     }
 }

@@ -128,6 +128,29 @@ class ItemsTest {
     }
 
     @Test
+    void theBucketRecipeResultIsExactlyTheStackTheCodeBuilds() throws Exception {
+        var ops = RegistryOps.create(JsonOps.INSTANCE, net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
+        JsonElement json = JsonParser.parseString(Files.readString(Path.of("src/main/resources/data/lumenbackpacks/recipe/backpack_bucket.json")))
+                .getAsJsonObject().get("result");
+        ItemStack parsed = ItemStack.CODEC.parse(ops, json).getOrThrow();
+        ItemStack built = dev.lumenmc.backpacks.bucket.BackpackBucket.create();
+        assertTrue(ItemStack.matches(parsed, built), "bucket recipe differs from the code stack\n recipe=" + parsed.getComponents() + "\n code=" + built.getComponents());
+    }
+
+    @Test
+    void tanksClampAndCount() {
+        ItemStack bag = ModItems.backpack();
+        var w = dev.lumenmc.backpacks.bucket.Tanks.Fluid.WATER;
+        assertEquals(0, dev.lumenmc.backpacks.bucket.Tanks.get(bag, w));
+        assertFalse(dev.lumenmc.backpacks.bucket.Tanks.use(bag, w));
+        dev.lumenmc.backpacks.bucket.Tanks.set(bag, w, 9999);
+        assertEquals(dev.lumenmc.backpacks.bucket.Tanks.capacity(), dev.lumenmc.backpacks.bucket.Tanks.get(bag, w));
+        assertFalse(dev.lumenmc.backpacks.bucket.Tanks.fill(bag, w));
+        assertTrue(dev.lumenmc.backpacks.bucket.Tanks.use(bag, w));
+        assertTrue(BackpackData.isBackpack(bag));
+    }
+
+    @Test
     void noOwnEntriesInTheVanillaRegistries() {
         for (var reg : List.of(BuiltInRegistries.ITEM, BuiltInRegistries.MENU, BuiltInRegistries.DATA_COMPONENT_TYPE)) {
             for (Identifier key : reg.keySet()) assertNotEquals("lumenbackpacks", key.getNamespace(), "registered: " + key);

@@ -34,6 +34,15 @@ Both work with the **worn** backpack only, for survival players, and have a swit
 - **Void** (off by default): an item you pick up whose type is on your Void list is discarded. No trash can, nothing is kept. An empty list never discards anything, not even as a black list.
 - **Filters page**: open it with a right click on the book of the control row (or the hopper button on the powers page). Each function has its switch (green ON / red OFF), a white/black list button and ghost item slots: click with an item on the cursor to add its type, click with an empty cursor to remove it. Ghosts are vanilla items marked in `custom_data` and can never be taken out. The lists live in the backpack's `custom_data`.
 
+## Backpack bucket and tanks
+The backpack carries two tanks, **water** and **lava**, 64 sources each (`bucket.capacity` in the config). They are used through the **Backpack Bucket**, a vanilla bucket with data, so players without the mod see a renamed bucket.
+- **Recipe:** 2 iron ingots, 2 leather, 1 bucket, 1 ender pearl (`data/lumenbackpacks/recipe/backpack_bucket.json`).
+- **Right click on a water or lava source:** picks it up into the matching tank (1 source = 1 use). A full tank refuses.
+- **Right click anywhere else:** places one source of the bucket's mode and uses one up. An empty tank does nothing: pick up a source to refill it.
+- **Shift + right click:** switches the mode between water and lava (picking up the other liquid switches it too).
+- It draws from the **worn** backpack, or the first one you carry. The tooltip of the backpack shows both tanks; the bucket's shows the mode and its tank. Creative players place without using the tank (`bucket.creativeFree`).
+- The bucket cannot milk a cow, be used on a cauldron or be eaten by a dispenser (each would turn it into a plain bucket), and, like the backpack, survives fire and lava as a dropped item. `bucket.enabled` switches the whole thing off.
+
 ## Wide window
 With the mod on the client (and the server not turning it off with `wideWindow: false`), the backpack opens as its own screen: all storage rows at once, **12 columns x 9 rows** by default (108 slots fit exactly), the control buttons grouped in a column at the right (look and wear / tools / capacity, pages, ender chest), a capacity bar (percentage in use, green / amber / red, with a "full" notice) under the grid and the page name next to the title. The look is the light vanilla inventory one; empty tool slots show a faint tool icon. With a server on 0.13+ all **five** tool slots are in the control column. If your screen is too short for every row, only the rows that fit show and the mouse wheel scrolls them. Change it in `config/lumenbackpacks-client.json`: `wideWindow` (`false` = the scrolling chest), `wideColumns` (6 to 18, default 12), `wideRows` (default 9); if the rows or your screen height do not hold the whole backpack, more columns are used. Players without the mod see the vanilla scrolling chest window, unchanged.
 
