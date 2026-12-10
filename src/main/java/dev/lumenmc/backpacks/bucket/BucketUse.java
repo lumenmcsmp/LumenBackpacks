@@ -17,6 +17,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.animal.cow.AbstractCow;
+import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
@@ -37,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * What the backpack bucket does. Right click on a water or lava source picks it up into the matching tank of the backpack (one source =
  * one use, a full tank refuses); right click anywhere else places one source of the bucket's mode, using one up (an empty tank does
- * nothing); Shift + right click switches the mode. The vanilla things an empty bucket would do (milk a cow, fill from a cauldron, be
+ * nothing); Shift + right click switches the mode. The vanilla things an empty bucket would do (milk a cow or goat, fill from a cauldron, be
  * eaten by a dispenser) are switched off for it, since they would turn it into a plain bucket.
  */
 public final class BucketUse {
@@ -52,7 +54,8 @@ public final class BucketUse {
             return InteractionResult.SUCCESS_SERVER;
         });
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
-                BackpackBucket.isBucket(player.getItemInHand(hand)) ? InteractionResult.FAIL : InteractionResult.PASS);
+                BackpackBucket.isBucket(player.getItemInHand(hand)) && (entity instanceof AbstractCow || entity instanceof Goat)
+                        ? InteractionResult.FAIL : InteractionResult.PASS);
         UseBlockCallback.EVENT.register((player, level, hand, hit) ->
                 BackpackBucket.isBucket(player.getItemInHand(hand)) && level.getBlockState(hit.getBlockPos()).getBlock() instanceof AbstractCauldronBlock
                         ? InteractionResult.FAIL : InteractionResult.PASS);

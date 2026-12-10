@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.3
+- Fix: the backpack bucket blocked right click on every entity (villagers, horses...); now only on cows and goats, where an empty bucket would milk.
+
 ## 0.15.2
 - Two water tanks are now the default (`bucket.waterTanks` = 2: water holds 128, lava 64). Set it to 1 for the old 64.
 
