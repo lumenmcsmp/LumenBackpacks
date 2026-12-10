@@ -1321,8 +1321,8 @@ public class ServerTest implements ModInitializer {
         // -- command / inventory button path: toggle without a window
         check(BackpackAccess.toggleWear(v) && WornBackpack.get(v).isEmpty() && inv.contains(s -> s == bag), "toggleWear with no window takes the worn backpack off");
         check(BackpackAccess.toggleWear(v) && WornBackpack.get(v) == bag, "toggleWear with no window wears the carried one");
-        check(server.getCommands().getDispatcher().getRoot().getChild("backpack") != null, "/backpack exists");
-        server.getCommands().performPrefixedCommand(v.createCommandSourceStack(), "backpack");
+        check(server.getCommands().getDispatcher().getRoot().getChild("lumenbackpack") != null, "/backpack exists");
+        server.getCommands().performPrefixedCommand(v.createCommandSourceStack(), "lumenbackpack");
         check(v.containerMenu instanceof BackpackMenu, "/backpack opens the worn backpack");
         // -- the window: buttons are fillers, never items
         BackpackMenu m = (BackpackMenu) v.containerMenu;

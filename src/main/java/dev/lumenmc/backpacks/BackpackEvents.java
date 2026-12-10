@@ -38,8 +38,8 @@ public final class BackpackEvents {
             BackpackAccess.useInHand(sp, hand);
             return InteractionResult.SUCCESS_SERVER;
         });
-        // /backpack: the way to open the worn backpack without the mod (no key, no inventory button)
-        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("backpack")
+        // /lumenbackpack: the way to open the worn backpack without the mod (no key, no inventory button)
+        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("lumenbackpack")
                 .requires(Commands.hasPermission(Commands.LEVEL_ALL))
                 .executes(ctx -> BackpackAccess.openPreferred(ctx.getSource().getPlayerOrException()) ? 1 : 0)
                 .then(Commands.literal("open").executes(ctx -> BackpackAccess.openPreferred(ctx.getSource().getPlayerOrException()) ? 1 : 0))

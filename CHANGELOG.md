@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Every command now starts with `/lumen` (see the README); the old short names and aliases were removed.
+
 ## 0.16.0
 - **Up to 216 storage slots (27 x 8).** `storageSlots` accepts 27, 54, 81, 108, 135, 162, 189 or 216; the default is now **162** (27 x 6, was 108). An existing `storageSlots` in a server config is kept as written (a server on 108 stays on 108 until you change it). A backpack never shrinks below what its items need, and raising the value grows the existing ones.
 - Nothing already saved moves. The code now works on a logical layout (storage `0..215`, then the fixed slots) and `BackpackData.read/write` convert it to the **saved** one, which is unchanged for what existed: storage `0..107`, the fixed slots `108..119`, and the new storage `108..215` saved at `120..227`. An old backpack reads exactly as before; a backpack with the added slots **cannot be downgraded** (0.15 and older would ignore them and drop them on the next change).
