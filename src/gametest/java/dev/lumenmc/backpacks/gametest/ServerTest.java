@@ -157,8 +157,8 @@ public class ServerTest implements ModInitializer {
         inv.setItem(10, bag);
         check(BackpackAccess.openFromInventory(p, 10) && menu() != null, "open a carried backpack");
         BackpackMenu m = menu();
-        check(cfg.storageSlots == 108 && m.totalStorageSlots() == 108 && m.visibleStorageSlots() == 45 && m.maxScroll() == 7,
-                "default size 108: the window shows 5 rows and scrolls 7");
+        check(cfg.storageSlots == 162 && m.totalStorageSlots() == 162 && m.visibleStorageSlots() == 45 && m.maxScroll() == 13,
+                "default size 162: the window shows 5 rows and scrolls 13");
         check(m.slots.size() == m.storageSlots() + 9 + 36, "menu has storage + control row + 36 player slots");
         check(m.getType() == net.minecraft.world.inventory.MenuType.GENERIC_9x6, "the window is a vanilla chest menu type (5 rows + control row)");
         check(m instanceof net.minecraft.world.inventory.ChestMenu, "BackpackMenu is a ChestMenu");
@@ -1667,7 +1667,7 @@ public class ServerTest implements ModInitializer {
         Map<String, Integer> cb = census(b);
         check(out.result() == dev.lumenmc.backpacks.MigrationClaim.Result.DELIVERED && out.backpacks() == 1 && backpacksOwned(b) == 1 && !fileClaimed(f),
                 "overflow: one backpack now, the rest waits in the file (" + out + ")");
-        check(BackpackLayout.effectiveSize(WornBackpack.get(b)) == 108, "overflow: the delivered backpack has the default 108 slots (the claim fills 54)");
+        check(BackpackLayout.effectiveSize(WornBackpack.get(b)) == 162, "overflow: the delivered backpack has the default 162 slots (the claim fills 54)");
         check(dev.lumenmc.backpacks.MigrationClaim.claim(b, f, dev.lumenmc.backpacks.MigrationClaim::deliver).result() == dev.lumenmc.backpacks.MigrationClaim.Result.DEFERRED
                 && backpacksOwned(b) == 1, "overflow: nothing more while the player has a backpack");
         int cobble = cb.getOrDefault("minecraft:cobblestone", 0), gems = cb.getOrDefault("minecraft:diamond", 0), given = 1;
@@ -2459,15 +2459,16 @@ public class ServerTest implements ModInitializer {
         // leftovers in retired slots (full storage) can be taken back from the powers page; nothing can be put in
         ItemStack full = ModItems.backpack();
         var all = BackpackData.read(full);
-        for (int i = 0; i < 108; i++) all.set(i, new ItemStack(Items.STONE, 64));
-        all.set(108, new ItemStack(Items.BEACON));
+        for (int i = 0; i < BackpackLayout.STORAGE_MAX; i++) all.set(i, new ItemStack(Items.STONE, 64));
+        int retired = BackpackLayout.logicalIndex(108);
+        all.set(retired, new ItemStack(Items.BEACON));
         BackpackData.write(full, all);
         m = openBag(q, full);
         m.showPage(1);
         m.clicked(BackpackView.U_LEFTOVER, 0, ContainerInput.PICKUP, q);
-        check(m.getCarried().is(Items.BEACON) && BackpackData.read(full).get(108).isEmpty(), "the retired power slot gives its leftover back");
+        check(m.getCarried().is(Items.BEACON) && BackpackData.read(full).get(retired).isEmpty(), "the retired power slot gives its leftover back");
         m.clicked(BackpackView.U_LEFTOVER, 0, ContainerInput.PICKUP, q);
-        check(m.getCarried().is(Items.BEACON) && BackpackData.read(full).get(108).isEmpty(), "and takes nothing back");
+        check(m.getCarried().is(Items.BEACON) && BackpackData.read(full).get(retired).isEmpty(), "and takes nothing back");
         m.setCarried(ItemStack.EMPTY);
         q.closeContainer();
     }
@@ -2524,9 +2525,9 @@ public class ServerTest implements ModInitializer {
         raw.set(2, Gems.legacy("core"));
         raw.set(107, new ItemStack(Items.APPLE, 2));
         for (Upgrade u : Upgrade.values()) raw.set(u.slot(), Gems.legacy(u.kind()));
-        raw.set(BackpackLayout.ABILITY_SLOT, Gems.legacy("magnet"));
-        raw.set(BackpackLayout.TOOL_SLOT, new ItemStack(Items.IRON_PICKAXE));
-        raw.set(BackpackLayout.toolSlot(4), new ItemStack(Items.IRON_AXE));
+        raw.set(BackpackLayout.savedIndex(BackpackLayout.ABILITY_SLOT), Gems.legacy("magnet"));
+        raw.set(BackpackLayout.savedIndex(BackpackLayout.TOOL_SLOT), new ItemStack(Items.IRON_PICKAXE));
+        raw.set(BackpackLayout.savedIndex(BackpackLayout.toolSlot(4)), new ItemStack(Items.IRON_AXE));
         bag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(raw));
         return bag;
     }
@@ -2632,7 +2633,7 @@ public class ServerTest implements ModInitializer {
         ItemStack berriesBag = oldBackpack();
         net.minecraft.core.NonNullList<ItemStack> nn = net.minecraft.core.NonNullList.withSize(BackpackLayout.TOTAL, ItemStack.EMPTY);
         berriesBag.get(DataComponents.CONTAINER).copyInto(nn);
-        nn.set(BackpackLayout.ABILITY_SLOT, new ItemStack(Items.SWEET_BERRIES)); // the old vanilla ability item instead of a gem
+        nn.set(BackpackLayout.savedIndex(BackpackLayout.ABILITY_SLOT), new ItemStack(Items.SWEET_BERRIES)); // the old vanilla ability item instead of a gem
         berriesBag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(nn));
         var openBefore = exact(rawOf(berriesBag));
         BackpackMenu m = openBag(o, berriesBag);
@@ -3651,7 +3652,7 @@ public class ServerTest implements ModInitializer {
         check(ok && part.isEmpty(), t + "a full store returns true");
         ItemStack bigBag = WornBackpack.get(sv);
         var cont = BackpackData.read(bigBag);
-        for (int i = 0; i < BackpackLayout.STORAGE_MAX; i++) cont.set(i, i < 107 ? new ItemStack(Items.DIRT, 64) : ItemStack.EMPTY);
+        for (int i = 0; i < BackpackLayout.STORAGE_MAX; i++) cont.set(i, i < BackpackLayout.effectiveSize(bigBag) - 1 ? new ItemStack(Items.DIRT, 64) : ItemStack.EMPTY);
         BackpackData.write(bigBag, cont);
         ItemStack halfFit = new ItemStack(Items.GOLD_INGOT, 100);
         ok = sv.getInventory().add(halfFit);
