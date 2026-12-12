@@ -104,7 +104,7 @@
   "lumenbackpacks.ui.furnace.tip": "A furnace you carry: real furnace recipes, fuel and experience. It keeps smelting while closed (up to 30 minutes are played back when you open it again). Its contents stay in the backpack",
   "lumenbackpacks.ui.hide": "Hide backpack",
   "lumenbackpacks.ui.hide.off": "Show backpack",
-  "lumenbackpacks.ui.hide.tip": "Hides the worn backpack from your back, for you and for everybody else. It stays worn and keeps working. Click again to show it (also /lumenbackpack hide)",
+  "lumenbackpacks.ui.hide.tip": "Hides the worn backpack from your back, for you and for everybody else. It stays worn and keeps working. Click again to show it (also /lumen backpack hide)",
   "lumenbackpacks.msg.hidden": "Backpack hidden",
   "lumenbackpacks.msg.shown": "Backpack shown",
   "lumenbackpacks.msg.hide_needs_worn": "Wear the backpack first",

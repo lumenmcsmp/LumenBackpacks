@@ -104,7 +104,7 @@
   "lumenbackpacks.ui.furnace.tip": "Un horno que llevás encima: recetas, combustible y experiencia de un horno de verdad. Sigue fundiendo con la ventana cerrada (al abrirlo se recuperan hasta 30 minutos). Lo que tiene adentro queda en la mochila",
   "lumenbackpacks.ui.hide": "Esconder mochila",
   "lumenbackpacks.ui.hide.off": "Mostrar mochila",
-  "lumenbackpacks.ui.hide.tip": "Esconde la mochila de tu espalda, para vos y para los demás. Sigue puesta y funcionando. Click de nuevo para mostrarla (también /lumenbackpack hide)",
+  "lumenbackpacks.ui.hide.tip": "Esconde la mochila de tu espalda, para vos y para los demás. Sigue puesta y funcionando. Click de nuevo para mostrarla (también /lumen backpack hide)",
   "lumenbackpacks.msg.hidden": "Mochila escondida",
   "lumenbackpacks.msg.shown": "Mochila visible",
   "lumenbackpacks.msg.hide_needs_worn": "Ponete la mochila primero",

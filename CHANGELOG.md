@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.0
+- Commands: everything the mod offers now hangs from the single `/lumen` root (see the table in LumenMC `docs/COMANDOS.md`). The old `/lumen*` roots are gone, with no aliases.
+
 ## 0.19.0
 - **Hide the backpack.** A new button on the powers page (worn backpack only) and `/lumenbackpack hide` hide the worn backpack from your back, for you and for everybody who sees you. It stays worn and keeps working. Click again to show it. The flag lives on the backpack (`custom_data`), so it follows it; others receive a marker skin instead of the real one (a client without this version draws the default look).
 

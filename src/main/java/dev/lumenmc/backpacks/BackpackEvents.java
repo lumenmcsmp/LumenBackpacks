@@ -38,8 +38,8 @@ public final class BackpackEvents {
             BackpackAccess.useInHand(sp, hand);
             return InteractionResult.SUCCESS_SERVER;
         });
-        // /lumenbackpack: the way to open the worn backpack without the mod (no key, no inventory button)
-        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("lumenbackpack")
+        // /lumen backpack: the way to open the worn backpack without the mod (no key, no inventory button)
+        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> dispatcher.register(Commands.literal("lumen").then(Commands.literal("backpack")
                 .requires(Commands.hasPermission(Commands.LEVEL_ALL))
                 .executes(ctx -> BackpackAccess.openPreferred(ctx.getSource().getPlayerOrException()) ? 1 : 0)
                 .then(Commands.literal("open").executes(ctx -> BackpackAccess.openPreferred(ctx.getSource().getPlayerOrException()) ? 1 : 0))
@@ -50,7 +50,7 @@ public final class BackpackEvents {
                     return slot >= 0 && BackpackAccess.equip(p, slot) ? 1 : 0;
                 }))
                 .then(Commands.literal("hide").executes(ctx -> BackpackAccess.toggleHidden(ctx.getSource().getPlayerOrException()) ? 1 : 0))
-                .then(Commands.literal("takeoff").executes(ctx -> BackpackAccess.unequip(ctx.getSource().getPlayerOrException()) ? 1 : 0))));
+                .then(Commands.literal("takeoff").executes(ctx -> BackpackAccess.unequip(ctx.getSource().getPlayerOrException()) ? 1 : 0)))));
         guardDispenser();
         dev.lumenmc.backpacks.bucket.BucketUse.init();
         ServerLifecycleEvents.SERVER_STARTING.register(server -> BackpackSize.use(server.registryAccess()));
