@@ -217,7 +217,8 @@ public class BackpackMenu extends ChestMenu {
         fill = fill(bag);
         StringBuilder sig = new StringBuilder(lang).append('|').append(view.page()).append('|').append(view.scrollRow()).append('|')
                 .append(skin).append('|').append(worn).append('|').append(ender)
-                .append('|').append(Config.INSTANCE.strawBed.enabled).append(Config.INSTANCE.strawBed.requireHayBale);
+                .append('|').append(Config.INSTANCE.strawBed.enabled).append(Config.INSTANCE.strawBed.requireHayBale)
+                .append(Config.INSTANCE.workstations.craftingTable).append(Config.INSTANCE.workstations.stonecutter).append(Config.INSTANCE.workstations.furnace);
         for (Upgrade u : Upgrade.values()) sig.append('|').append(upgradeOn(u)).append(PowerRegistry.isEnabled(u.id()));
         sig.append('|').append(ItemStack.hashItemAndComponents(container.getItem(BackpackLayout.ABILITY_SLOT)));
         for (Ability a : Ability.values()) sig.append(a.enabled());
@@ -259,6 +260,9 @@ public class BackpackMenu extends ChestMenu {
         for (Upgrade u : Upgrade.values()) {
             view.setFiller(BackpackView.U_POWER + u.ordinal(), UiItems.powerToggle(lang, u, upgradeOn(u), !PowerRegistry.isEnabled(u.id())));
         }
+        if (Config.INSTANCE.workstations.craftingTable) view.setFiller(BackpackView.U_CRAFT, UiItems.craftingTable(lang));
+        if (Config.INSTANCE.workstations.stonecutter) view.setFiller(BackpackView.U_STONE, UiItems.stonecutter(lang));
+        if (Config.INSTANCE.workstations.furnace) view.setFiller(BackpackView.U_FURNACE, UiItems.furnace(lang));
         if (Config.INSTANCE.strawBed.enabled) view.setFiller(BackpackView.U_BED, UiItems.strawBed(lang, Config.INSTANCE.strawBed.requireHayBale));
         if (mode == BackpackView.MODE_ROW) view.setFiller(BackpackView.U_ENDER, UiItems.ender(lang, ender));
     }
@@ -375,6 +379,15 @@ public class BackpackMenu extends ChestMenu {
             }
             else if (view.page() == 1 && slot == BackpackView.U_ENDER && view.mode() == BackpackView.MODE_ROW) {
                 if (worn() && owner != null && EnderChestPower.available(owner)) BackpackAccess.powerAction(owner, BackpackAccess.POWER_ENDER);
+            }
+            else if (view.page() == 1 && slot == BackpackView.U_CRAFT && Config.INSTANCE.workstations.craftingTable) {
+                if (owner != null) Workstations.openCrafting(owner);
+            }
+            else if (view.page() == 1 && slot == BackpackView.U_STONE && Config.INSTANCE.workstations.stonecutter) {
+                if (owner != null) Workstations.openStonecutter(owner);
+            }
+            else if (view.page() == 1 && slot == BackpackView.U_FURNACE && Config.INSTANCE.workstations.furnace) {
+                if (owner != null) PortableFurnaces.open(owner, container.owner());
             }
             else if (view.page() == 1 && slot == BackpackView.U_BED && Config.INSTANCE.strawBed.enabled) {
                 if (StrawBeds.deploy(owner, container) == StrawBeds.Result.OK) owner.closeContainer();

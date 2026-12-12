@@ -49,6 +49,9 @@ With the mod on the client (and the server not turning it off with `wideWindow: 
 ## Tool belt wheel
 With the mod on the client: assign **Tool belt wheel** in Controls (no default key), hold it, move the mouse towards one of the five tool slots and release. The tool goes to your main hand and what you held waits in that slot. The server validates it (worn backpack, tool slots on, no window open). Without the mod, AutoSwitch picks tools for you as before.
 
+## Portable workstations
+On the powers page (third row, left) there are three buttons: **crafting table**, **stonecutter** and **furnace** (vanilla items, so they also show for players without the mod). Each opens the vanilla window anywhere. What you leave in the crafting grid or the stonecutter comes back to you when you close it. The furnace is a real furnace that lives in the backpack: it smelts while its window is open and, when you open it again, the time that passed is played back (up to 30 minutes). Its items and progress are saved on the backpack. Config: `workstations` (`craftingTable`, `stonecutter`, `furnace`, all `true`).
+
 ## Straw bed button
 On the **powers page**, top left, there is a straw bed button (a vanilla straw bed item, so it also shows for players without the mod; it needs `powerSlot`). Click it and a vanilla **straw bed** is laid on free ground next to you (facing first, two free blocks in a row on solid floor; it never replaces or breaks a block) and you go to sleep with the game's own bed code: night or thunderstorm only, no monsters near, not too far, Overworld only (elsewhere it vanishes). It does **not** move your respawn point, does not count for villagers, gives no advancement and is never an item. The bed disappears when you get up, the night passes or you leave it. Safety net: every bed is written to `<world>/lumenbackpacks/strawbeds.json` before it is placed and removed from there when its blocks are gone; on death, disconnect, being moved away, server stop or start, and when its chunk loads, anything left is removed (only blocks that are still a straw bed; anything else on those spots is left alone). Refused in adventure and spectator mode, near the spawn protection and outside the world border. Config: `strawBed` (see Server config).
 
@@ -134,6 +137,7 @@ Things the server does so the chest does not behave like a chest: placing it is 
 | `rightClickEquips` | `true` | Right click with the backpack in hand wears it (when the back slot is free); Shift + right click opens it. `false` flips both |
 | `defaultSkin` | `lumenbackpacks:forest` | Skin for backpacks that never picked one |
 | `tooltipLines` | `5` | Item lines in the tooltip |
+| `workstations` | `craftingTable`, `stonecutter`, `furnace` | Portable workstation buttons of the powers page (all `true`) |
 | `strawBed` | see below | Straw bed button: `enabled` (`true`), `cooldownSeconds` (`10`, per player), `requireHayBale` (`false`; when `true` a use takes 1 hay bale from the open backpack or the inventory, only if the player really goes to sleep) |
 | `overflow` | `{enabled: true}` | Global switch of Save in backpack: when `false` nobody's pickups go to the backpack |
 | `voidItems` | `{enabled: true, notify: false}` | Global switch of Void; `notify` shows an action bar notice of what was discarded |

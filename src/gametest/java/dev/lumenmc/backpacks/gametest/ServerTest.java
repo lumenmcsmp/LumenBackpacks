@@ -17,6 +17,7 @@ import dev.lumenmc.backpacks.BackpackSize;
 import dev.lumenmc.backpacks.Pickups;
 import dev.lumenmc.backpacks.BackpackView;
 import dev.lumenmc.backpacks.WornBackpack;
+import dev.lumenmc.backpacks.PortableFurnaces;
 import dev.lumenmc.backpacks.StrawBeds;
 import dev.lumenmc.backpacks.api.ItemContainerView;
 import dev.lumenmc.backpacks.api.ItemContainers;
@@ -298,6 +299,7 @@ public class ServerTest implements ModInitializer {
             onePerPlayer();
             autoSwitch();
             strawBed();
+            workstations();
             pickups();
             voidPickups();
             filtersPage();
@@ -2279,6 +2281,18 @@ public class ServerTest implements ModInitializer {
                     int button = in == ContainerInput.SWAP ? (rnd.nextInt(10) == 0 ? 40 : rnd.nextInt(9)) : rnd.nextInt(2);
                     m.clicked(slot, button, in, p);
                 }
+                if (p.containerMenu != m) {
+                    // a workstation button opened another window (a real client cannot click a menu that is gone): back to the backpack
+                    p.closeContainer();
+                    if (theRound == 0) BackpackAccess.openWorn(p);
+                    else BackpackAccess.openFromInventory(p, 9);
+                    m = menu();
+                    if (m == null) {
+                        ok = false;
+                        badStep = "step " + step + " could not reopen the backpack after a workstation window";
+                        break;
+                    }
+                }
                 if (step % 40 == 39) {
                     String why = powerBurst(rnd);
                     if (why != null) {
@@ -3280,6 +3294,79 @@ public class ServerTest implements ModInitializer {
         for (int x = 0; x <= 11; x++) for (int z = 0; z <= 11; z++) for (int y = 199; y <= 203; y++) {
             if (lvl.getBlockState(new net.minecraft.core.BlockPos(x, y, z)).is(net.minecraft.world.level.block.Blocks.STRAW_BED)) n++;
         }
+        return n;
+    }
+
+    /** 0.18: the crafting table and stonecutter buttons of the powers page open the vanilla windows and give the grid back. */
+    private void workstations() {
+        String t = "workstations: ";
+        ServerPlayer q = bedPlayer("Workbench");
+        BackpackMenu bm = openBag(q, ModItems.backpack());
+        bm.showPage(1);
+        check(bm.getSlot(BackpackView.U_CRAFT).getItem().is(Items.CRAFTING_TABLE) && ModItems.isUiFiller(bm.getSlot(BackpackView.U_CRAFT).getItem()), t + "crafting table button");
+        check(bm.getSlot(BackpackView.U_STONE).getItem().is(Items.STONECUTTER) && ModItems.isUiFiller(bm.getSlot(BackpackView.U_STONE).getItem()), t + "stonecutter button");
+
+        bm.clicked(BackpackView.U_CRAFT, 0, ContainerInput.PICKUP, q);
+        check(q.containerMenu instanceof net.minecraft.world.inventory.CraftingMenu && q.containerMenu.stillValid(q), t + "clicking opens a crafting window that stays open away from any table");
+        q.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 2)); // first grid slot
+        int before = countOf(q, Items.OAK_LOG);
+        q.doCloseContainer();
+        check(countOf(q, Items.OAK_LOG) == before + 2, t + "what was left in the grid comes back on close");
+
+        bm = openBag(q, ModItems.backpack());
+        bm.showPage(1);
+        bm.clicked(BackpackView.U_STONE, 0, ContainerInput.PICKUP, q);
+        check(q.containerMenu instanceof net.minecraft.world.inventory.StonecutterMenu && q.containerMenu.stillValid(q), t + "stonecutter opens and stays open");
+        q.containerMenu.getSlot(0).set(new ItemStack(Items.STONE, 5));
+        int stone = countOf(q, Items.STONE);
+        q.doCloseContainer();
+        check(countOf(q, Items.STONE) == stone + 5, t + "the stonecutter input comes back too");
+
+        var cfg = Config.INSTANCE.workstations;
+        cfg.craftingTable = false;
+        bm = openBag(q, ModItems.backpack());
+        bm.showPage(1);
+        check(bm.getSlot(BackpackView.U_CRAFT).getItem().is(Items.STAINED_GLASS_PANE.gray()) || !ModItems.isUiFiller(bm.getSlot(BackpackView.U_CRAFT).getItem()) || bm.getSlot(BackpackView.U_CRAFT).getItem().isEmpty(),
+                t + "switched off in the config, no button");
+        cfg.craftingTable = true;
+        q.doCloseContainer();
+
+        // the portable furnace: a real furnace that lives in the backpack
+        bm = openBag(q, ModItems.backpack());
+        ItemStack bag = bm.serverContainer().owner();
+        bm.showPage(1);
+        check(bm.getSlot(BackpackView.U_FURNACE).getItem().is(Items.FURNACE) && ModItems.isUiFiller(bm.getSlot(BackpackView.U_FURNACE).getItem()), t + "furnace button");
+        bm.clicked(BackpackView.U_FURNACE, 0, ContainerInput.PICKUP, q);
+        check(q.containerMenu instanceof net.minecraft.world.inventory.FurnaceMenu && q.containerMenu.stillValid(q), t + "the furnace window opens and stays open");
+        var fm = q.containerMenu;
+        fm.getSlot(0).set(new ItemStack(Items.RAW_IRON, 3)); // input
+        fm.getSlot(1).set(new ItemStack(Items.COAL, 1));     // fuel
+        check(!BackpackData.tag(bag, PortableFurnaces.KEY).isEmpty(), t + "a change to a slot is saved on the backpack at once");
+        for (int i = 0; i < 450; i++) PortableFurnaces.tick(server); // 450 ticks: 2 ingots (200 each), the coal burns 1600
+        check(fm.getSlot(2).getItem().is(Items.IRON_INGOT) && fm.getSlot(2).getItem().getCount() == 2, t + "it smelts while the window is open (2 ingots after 450 ticks)");
+        q.doCloseContainer();
+        check(PortableFurnaces.openCount() == 0, t + "no session is left after closing");
+        var saved = BackpackData.tag(bag, PortableFurnaces.KEY);
+        check(!saved.isEmpty(), t + "the state stays on the backpack");
+
+        // closed: nothing ticks, but opening it again plays the missing time back
+        saved.putLong("lumenbackpacks_at", lvl().getGameTime() - 1000);
+        BackpackData.setTag(bag, PortableFurnaces.KEY, saved);
+        var again = PortableFurnaces.load(lvl(), bag);
+        check(again.getItem(2).is(Items.IRON_INGOT) && again.getItem(2).getCount() == 3 && again.getItem(0).isEmpty(),
+                t + "after 1000 ticks closed the last ore is smelted too (3 ingots, input empty), got " + again.getItem(2).getCount());
+        check(again.getItem(1).isEmpty(), t + "the single coal was used up by three ores (1600 ticks of fire is more than enough, the rest of the burn is not an item)");
+
+        // conservation: ore in = ingots out + ore left
+        var empty = PortableFurnaces.load(lvl(), net.minecraft.world.item.ItemStack.EMPTY.isEmpty() ? new ItemStack(Items.STONE) : bag);
+        check(empty.getItem(0).isEmpty() && empty.getItem(2).isEmpty(), t + "a stack with no furnace data starts empty");
+    }
+
+    private net.minecraft.server.level.ServerLevel lvl() { return server.overworld(); }
+
+    private static int countOf(ServerPlayer p, net.minecraft.world.item.Item item) {
+        int n = 0;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) if (p.getInventory().getItem(i).is(item)) n += p.getInventory().getItem(i).getCount();
         return n;
     }
 

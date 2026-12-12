@@ -259,6 +259,18 @@ final class UiItems {
                 : make(Items.STRAW_BED, text(lang, "lumenbackpacks.ui.bed"), text(lang, "lumenbackpacks.ui.bed.tip"));
     }
 
+    static ItemStack craftingTable(String lang) {
+        return make(Items.CRAFTING_TABLE, text(lang, "lumenbackpacks.ui.craft"), text(lang, "lumenbackpacks.ui.craft.tip"));
+    }
+
+    static ItemStack stonecutter(String lang) {
+        return make(Items.STONECUTTER, text(lang, "lumenbackpacks.ui.stone"), text(lang, "lumenbackpacks.ui.stone.tip"));
+    }
+
+    static ItemStack furnace(String lang) {
+        return make(Items.FURNACE, text(lang, "lumenbackpacks.ui.furnace"), text(lang, "lumenbackpacks.ui.furnace.tip"));
+    }
+
     static ItemStack ender(String lang, boolean available) {
         if (!available) return pad(Items.STAINED_GLASS_PANE.gray());
         return make(Items.ENDER_CHEST, text(lang, "lumenbackpacks.button.ender"), text(lang, "lumenbackpacks.button.ender.tip"));

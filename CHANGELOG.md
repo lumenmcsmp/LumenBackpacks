@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+- **Portable workstations** on the powers page (third row, left): **crafting table**, **stonecutter** and **furnace**. Each opens the vanilla window, so players without the mod get them too. Config `workstations.craftingTable`, `workstations.stonecutter`, `workstations.furnace` (all `true`).
+- Crafting table and stonecutter work anywhere; what you leave in them comes back to you when you close the window (vanilla code).
+- The furnace is a real vanilla furnace (recipes, fuel, speed, experience) stored in the backpack's `custom_data`, not in the world. It ticks while its window is open; when you open it again the time that passed is played back (up to 30 minutes), so it behaves as if it had kept smelting. Items and progress are saved on the backpack itself, so they can never be in two places.
+- Tests: buttons, windows that stay open away from any block, grid/input returned on close, furnace smelting open and closed; the fuzz reopens the backpack when a button opens another window.
+
 ## 0.17.0
 - Every command now starts with `/lumen` (see the README); the old short names and aliases were removed.
 

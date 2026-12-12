@@ -26,6 +26,7 @@ public final class LumenBackpacks implements ModInitializer {
         ItemContainers.init();
         PowerRegistry.init();
         PowerTicker.init();
+        PortableFurnaces.init();
         dev.lumenmc.backpacks.ability.Abilities.init();
         Net.init();
         dev.lumenmc.backpacks.power.AutoSwitch.init();

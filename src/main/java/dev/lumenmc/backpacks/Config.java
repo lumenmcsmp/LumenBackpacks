@@ -55,6 +55,15 @@ public final class Config {
         public boolean requireHayBale = false;
     }
 
+    /** Portable workstations of the powers page: each one opens the vanilla window (works for clients without the mod). */
+    public Workstations workstations = new Workstations();
+
+    public static final class Workstations {
+        public boolean craftingTable = true;
+        public boolean stonecutter = true;
+        public boolean furnace = true;
+    }
+
     /** Clients with the mod may get the wide window (all rows at once, no scrolling) when they ask for it. */
     public boolean wideWindow = true;
 
@@ -143,6 +152,7 @@ public final class Config {
         if (abilities == null) abilities = new LinkedHashMap<>();
         abilities.values().removeIf(v -> v == null);
         if (strawBed == null) strawBed = new StrawBed();
+        if (workstations == null) workstations = new Workstations();
         if (bucket == null) bucket = new Bucket();
         if (bucket.capacity < 1) bucket.capacity = 1;
         if (bucket.capacity > 100000) bucket.capacity = 100000;

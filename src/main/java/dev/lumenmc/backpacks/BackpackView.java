@@ -64,6 +64,8 @@ public final class BackpackView implements Container {
      * downwards) give back what a backpack of an older version left in a retired slot (108, 112..116) and could not move.
      */
     public static final int U_BED = 0, U_FILTERS = 1, U_POWER = 2, U_ABILITY_LABEL = 8, U_ABILITY = 17, U_LEFTOVER = 26, LEFTOVER_CELLS = 5;
+    /** Powers page, view slots of the portable workstation buttons (third row, left): crafting table, stonecutter. */
+    public static final int U_CRAFT = 18, U_STONE = 19, U_FURNACE = 20;
     /** Powers page (five-tool chest window), view slot of the ender chest button. */
     public static final int U_ENDER = 7;
     /** Powers page, view slots of tool slots 4 and 5 (left of the abilities, old control row shape only). */
