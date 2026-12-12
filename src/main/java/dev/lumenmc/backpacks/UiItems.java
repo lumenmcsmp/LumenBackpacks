@@ -259,6 +259,10 @@ final class UiItems {
                 : make(Items.STRAW_BED, text(lang, "lumenbackpacks.ui.bed"), text(lang, "lumenbackpacks.ui.bed.tip"));
     }
 
+    static ItemStack hide(String lang, boolean hidden) {
+        return make(hidden ? Items.ENDER_EYE : Items.ENDER_PEARL, text(lang, hidden ? "lumenbackpacks.ui.hide.off" : "lumenbackpacks.ui.hide"), text(lang, "lumenbackpacks.ui.hide.tip"));
+    }
+
     static ItemStack craftingTable(String lang) {
         return make(Items.CRAFTING_TABLE, text(lang, "lumenbackpacks.ui.craft"), text(lang, "lumenbackpacks.ui.craft.tip"));
     }

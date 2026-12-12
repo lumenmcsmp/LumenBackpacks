@@ -49,6 +49,9 @@ With the mod on the client (and the server not turning it off with `wideWindow: 
 ## Tool belt wheel
 With the mod on the client: assign **Tool belt wheel** in Controls (no default key), hold it, move the mouse towards one of the five tool slots and release. The tool goes to your main hand and what you held waits in that slot. The server validates it (worn backpack, tool slots on, no window open). Without the mod, AutoSwitch picks tools for you as before.
 
+## Hide the backpack
+On the powers page (worn backpack), the **ender pearl / eye** button, or `/lumenbackpack hide`, hides the worn backpack from your back (you and everybody else stop seeing it) without taking it off: powers, abilities and contents keep working. Click again to show it. Client-only alternative: `showWornBackpacks` in `lumenbackpacks-client.json` hides every backpack on your own screen.
+
 ## Portable workstations
 On the powers page (third row, left) there are three buttons: **crafting table**, **stonecutter** and **furnace** (vanilla items, so they also show for players without the mod). Each opens the vanilla window anywhere. What you leave in the crafting grid or the stonecutter comes back to you when you close it. The furnace is a real furnace that lives in the backpack: it smelts while its window is open and, when you open it again, the time that passed is played back (up to 30 minutes). Its items and progress are saved on the backpack. Config: `workstations` (`craftingTable`, `stonecutter`, `furnace`, all `true`).
 

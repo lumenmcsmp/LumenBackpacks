@@ -49,6 +49,7 @@ public final class BackpackEvents {
                     if (slot < 0) BackpackAccess.msg(p, "lumenbackpacks.msg.none");
                     return slot >= 0 && BackpackAccess.equip(p, slot) ? 1 : 0;
                 }))
+                .then(Commands.literal("hide").executes(ctx -> BackpackAccess.toggleHidden(ctx.getSource().getPlayerOrException()) ? 1 : 0))
                 .then(Commands.literal("takeoff").executes(ctx -> BackpackAccess.unequip(ctx.getSource().getPlayerOrException()) ? 1 : 0))));
         guardDispenser();
         dev.lumenmc.backpacks.bucket.BucketUse.init();

@@ -224,6 +224,23 @@ public final class BackpackAccess {
         return true;
     }
 
+    /** Hides or shows the worn backpack on the wearer's back (for everybody who sees them, and for them). It stays worn and keeps working. */
+    public static boolean toggleHidden(ServerPlayer player) {
+        ItemStack worn = WornBackpack.get(player);
+        if (worn.isEmpty()) {
+            msg(player, "lumenbackpacks.msg.hide_needs_worn");
+            return false;
+        }
+        boolean now = !BackpackData.hidden(worn);
+        BackpackData.setHidden(worn, now);
+        WornBackpack.set(player, worn); // re-sync the look
+        player.getInventory().setChanged();
+        msg(player, now ? "lumenbackpacks.msg.hidden" : "lumenbackpacks.msg.shown");
+        BackpackMenu menu = openMenu(player);
+        if (menu != null) menu.refreshUi();
+        return true;
+    }
+
     // ---- powers ----
 
     /** Action of {@code PowerRequest}: open the ender chest (worn backpack with that upgrade only). */

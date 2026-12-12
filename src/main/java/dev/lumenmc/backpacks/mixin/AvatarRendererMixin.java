@@ -25,7 +25,8 @@ public abstract class AvatarRendererMixin {
         Identifier texture = null;
         if (entity instanceof Player player && ClientConfig.get().showWornBackpacks) {
             ItemStack worn = WornBackpack.get(player);
-            if (!worn.isEmpty()) texture = ClientSkins.textureFor(BackpackData.skin(worn));
+            Identifier skin = worn.isEmpty() ? null : BackpackData.skin(worn);
+            if (!worn.isEmpty() && !BackpackData.HIDDEN_MARK.equals(skin)) texture = ClientSkins.textureFor(skin);
         }
         state.setData(BackpackLayer.TEXTURE, texture);
     }

@@ -121,6 +121,22 @@ public final class BackpackData {
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(t));
     }
 
+    private static final String HIDDEN_KEY = "lumenbackpacks_hidden";
+    /** Skin id the others receive instead of the real one when the wearer hides the backpack (a client that does not know it draws the default look). */
+    public static final Identifier HIDDEN_MARK = Identifier.fromNamespaceAndPath("lumenbackpacks", "hidden");
+
+    /** True when the wearer chose not to draw this backpack on the back (it stays worn and works as usual). */
+    public static boolean hidden(ItemStack backpack) {
+        return data(backpack).getBooleanOr(HIDDEN_KEY, false);
+    }
+
+    public static void setHidden(ItemStack backpack, boolean hidden) {
+        edit(backpack, t -> {
+            if (hidden) t.putBoolean(HIDDEN_KEY, true);
+            else t.remove(HIDDEN_KEY);
+        });
+    }
+
     /** The skin id stored on the backpack, or null when it has none (the default applies). */
     public static Identifier skin(ItemStack backpack) {
         String s = data(backpack).getStringOr(SKIN_KEY, "");

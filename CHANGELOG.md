@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.19.0
+- **Hide the backpack.** A new button on the powers page (worn backpack only) and `/lumenbackpack hide` hide the worn backpack from your back, for you and for everybody who sees you. It stays worn and keeps working. Click again to show it. The flag lives on the backpack (`custom_data`), so it follows it; others receive a marker skin instead of the real one (a client without this version draws the default look).
+
 ## 0.18.0
 - **Portable workstations** on the powers page (third row, left): **crafting table**, **stonecutter** and **furnace**. Each opens the vanilla window, so players without the mod get them too. Config `workstations.craftingTable`, `workstations.stonecutter`, `workstations.furnace` (all `true`).
 - Crafting table and stonecutter work anywhere; what you leave in them comes back to you when you close the window (vanilla code).

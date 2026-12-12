@@ -218,7 +218,7 @@ public class BackpackMenu extends ChestMenu {
         StringBuilder sig = new StringBuilder(lang).append('|').append(view.page()).append('|').append(view.scrollRow()).append('|')
                 .append(skin).append('|').append(worn).append('|').append(ender)
                 .append('|').append(Config.INSTANCE.strawBed.enabled).append(Config.INSTANCE.strawBed.requireHayBale)
-                .append(Config.INSTANCE.workstations.craftingTable).append(Config.INSTANCE.workstations.stonecutter).append(Config.INSTANCE.workstations.furnace);
+                .append(Config.INSTANCE.workstations.craftingTable).append(Config.INSTANCE.workstations.stonecutter).append(Config.INSTANCE.workstations.furnace).append(BackpackData.hidden(bag));
         for (Upgrade u : Upgrade.values()) sig.append('|').append(upgradeOn(u)).append(PowerRegistry.isEnabled(u.id()));
         sig.append('|').append(ItemStack.hashItemAndComponents(container.getItem(BackpackLayout.ABILITY_SLOT)));
         for (Ability a : Ability.values()) sig.append(a.enabled());
@@ -260,6 +260,7 @@ public class BackpackMenu extends ChestMenu {
         for (Upgrade u : Upgrade.values()) {
             view.setFiller(BackpackView.U_POWER + u.ordinal(), UiItems.powerToggle(lang, u, upgradeOn(u), !PowerRegistry.isEnabled(u.id())));
         }
+        if (worn) view.setFiller(BackpackView.U_HIDE, UiItems.hide(lang, BackpackData.hidden(bag)));
         if (Config.INSTANCE.workstations.craftingTable) view.setFiller(BackpackView.U_CRAFT, UiItems.craftingTable(lang));
         if (Config.INSTANCE.workstations.stonecutter) view.setFiller(BackpackView.U_STONE, UiItems.stonecutter(lang));
         if (Config.INSTANCE.workstations.furnace) view.setFiller(BackpackView.U_FURNACE, UiItems.furnace(lang));
@@ -385,6 +386,9 @@ public class BackpackMenu extends ChestMenu {
             }
             else if (view.page() == 1 && slot == BackpackView.U_STONE && Config.INSTANCE.workstations.stonecutter) {
                 if (owner != null) Workstations.openStonecutter(owner);
+            }
+            else if (view.page() == 1 && slot == BackpackView.U_HIDE && worn()) {
+                BackpackAccess.toggleHidden(owner);
             }
             else if (view.page() == 1 && slot == BackpackView.U_FURNACE && Config.INSTANCE.workstations.furnace) {
                 if (owner != null) PortableFurnaces.open(owner, container.owner());

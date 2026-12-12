@@ -300,6 +300,7 @@ public class ServerTest implements ModInitializer {
             autoSwitch();
             strawBed();
             workstations();
+            hideBackpack();
             pickups();
             voidPickups();
             filtersPage();
@@ -3363,6 +3364,25 @@ public class ServerTest implements ModInitializer {
     }
 
     private net.minecraft.server.level.ServerLevel lvl() { return server.overworld(); }
+
+    /** 0.19: hide the worn backpack from the back (flag on the backpack, synced as a marker skin). */
+    private void hideBackpack() {
+        String t = "hide: ";
+        ServerPlayer q = newPlayer("Hider");
+        check(!BackpackAccess.toggleHidden(q), t + "nothing worn: refused");
+        ItemStack bag = ModItems.backpack();
+        BackpackData.setSkin(bag, dev.lumenmc.backpacks.LumenBackpacks.id("forest"));
+        dev.lumenmc.backpacks.WornBackpack.set(q, bag);
+        check(BackpackAccess.toggleHidden(q) && BackpackData.hidden(dev.lumenmc.backpacks.WornBackpack.get(q)), t + "toggled on");
+        check(dev.lumenmc.backpacks.WornBackpack.has(q), t + "still worn");
+        BackpackMenu m = BackpackAccess.openWorn(q) ? (BackpackMenu) q.containerMenu : null;
+        check(m != null, t + "opens as usual");
+        m.showPage(1);
+        check(m.getSlot(BackpackView.U_HIDE).getItem().is(Items.ENDER_EYE), t + "the button shows the hidden state");
+        m.clicked(BackpackView.U_HIDE, 0, ContainerInput.PICKUP, q);
+        check(!BackpackData.hidden(dev.lumenmc.backpacks.WornBackpack.get(q)) && m.getSlot(BackpackView.U_HIDE).getItem().is(Items.ENDER_PEARL), t + "the button shows it again");
+        q.doCloseContainer();
+    }
 
     private static int countOf(ServerPlayer p, net.minecraft.world.item.Item item) {
         int n = 0;

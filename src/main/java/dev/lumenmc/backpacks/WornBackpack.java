@@ -26,7 +26,7 @@ public final class WornBackpack {
 
     private static StreamCodec<RegistryFriendlyByteBuf, ItemStack> lightCodec() {
         return StreamCodec.of((buf, stack) -> {
-            Identifier skin = BackpackData.skin(stack);
+            Identifier skin = BackpackData.hidden(stack) ? BackpackData.HIDDEN_MARK : BackpackData.skin(stack);
             buf.writeUtf(skin == null ? "" : skin.toString());
         }, buf -> {
             ItemStack stack = ModItems.backpack();
